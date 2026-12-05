@@ -3,12 +3,20 @@ import { TITLE_BAR_HEIGHT, TRAFFIC_LIGHT_INSET } from "../../../electron/windowC
 import { tabLabel } from "../tabs/tabModel";
 import "./TabBar.css";
 
-// A saved drawing is named after its file. An unsaved one stays "Untitled",
-// with the same leading dot once it has unsaved changes.
-const labelFor = (tab) => {
-  const name = tabLabel(tab.filePath ?? tab.initialFilePath);
-  return tab.dirty ? `• ${name}` : name;
-};
+// Drawn as SVG so they sit on the pixel grid like Excalidraw's own toolbar icons.
+const CloseIcon = () => (
+  <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+    <path d="M1 1l6 6M7 1L1 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
+
+const PlusIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+    <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const nameFor = (tab) => tabLabel(tab.filePath ?? tab.initialFilePath);
 
 const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew }) => {
   const canAdd = canAddTab(tabs.length);
@@ -26,12 +34,13 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
     >
       {tabs.map((tab) => {
         const active = tab.id === activeId;
-        const label = labelFor(tab);
+        const name = nameFor(tab);
         return (
           <div
             key={tab.id}
             className="drawing-tab"
             data-active={active ? "true" : "false"}
+            data-dirty={tab.dirty ? "true" : "false"}
             role="presentation"
             onAuxClick={(event) => {
               if (event.button !== 1) return;
@@ -43,19 +52,22 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
               type="button"
               role="tab"
               aria-selected={active}
-              title={label}
+              title={tab.dirty ? `${name} — Edited` : name}
               className="drawing-tab-main"
               onClick={() => onSelect(tab.id)}
             >
-              <span className="drawing-tab-label">{label}</span>
+              <span className="drawing-tab-label">{name}</span>
+              {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
             </button>
+            {/* Unsaved tabs show a dot here, which turns into the close button on hover. */}
             <button
               type="button"
-              aria-label={`Close ${tabLabel(tab.filePath ?? tab.initialFilePath)}`}
+              aria-label={`Close ${name}`}
               className="drawing-tab-close"
               onClick={() => onClose(tab.id)}
             >
-              ×
+              <span className="drawing-tab-dot" aria-hidden="true" />
+              <CloseIcon />
             </button>
           </div>
         );
@@ -63,11 +75,12 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
       <button
         type="button"
         aria-label="New tab"
+        title="New tab (⌘T)"
         className="drawing-tab-new"
         disabled={!canAdd}
         onClick={onNew}
       >
-        +
+        <PlusIcon />
       </button>
     </div>
   );
