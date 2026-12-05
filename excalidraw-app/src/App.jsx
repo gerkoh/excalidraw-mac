@@ -3,6 +3,7 @@ import TabBar from "./components/TabBar";
 import TabCanvas from "./components/TabCanvas";
 import useTheme from "./hooks/useTheme";
 import { useLibraryInstalls } from "./hooks/useLibrary";
+import useClaudeBridge from "./mcp/useClaudeBridge";
 import { canAddTab } from "../../electron/tabSession.js";
 import {
   addBlankTab,
@@ -221,6 +222,9 @@ export default function App() {
 
   const onActiveApi = useCallback((api) => setActiveApi(api), []);
 
+  // Claude Code / Claude Desktop drawing in this window's tabs (relayed by main over IPC)
+  const claude = useClaudeBridge({ sessionRef, commit, openPath });
+
   if (!session || theme === undefined) return null;
 
   return (
@@ -229,6 +233,7 @@ export default function App() {
         theme={theme}
         tabs={session.tabs}
         activeId={session.activeId}
+        claudeTabIds={claude.editingTabIds}
         trafficLights={!fullScreen}
         onSelect={(tabId) => commit({ ...session, activeId: tabId })}
         onClose={closeTabById}
@@ -246,6 +251,7 @@ export default function App() {
               onState={(state) => onTabState(tab.id, state)}
               onReady={(actions) => onReady(tab.id, actions)}
               onActiveApi={onActiveApi}
+              onApi={claude.apiReporter(tab.id)}
               onThemeChange={handleAppThemeChange}
             />
           </CanvasLayer>

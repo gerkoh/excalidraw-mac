@@ -66,6 +66,8 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     saveLibrary: vi.fn(() => Promise.resolve(true)),
     takePendingLibraryInstalls: vi.fn(() => Promise.resolve([])),
     onLibraryInstallRequested: noopSubscribe,
+    onMcpRequest: noopSubscribe,
+    sendMcpResponse: vi.fn(),
     getTheme: vi.fn(() => Promise.resolve(theme)),
     setThemePreference: vi.fn(),
     onThemeChanged: vi.fn((callback) => {
