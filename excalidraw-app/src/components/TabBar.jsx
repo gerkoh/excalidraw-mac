@@ -18,7 +18,16 @@ const PlusIcon = () => (
 
 const nameFor = (tab) => tabLabel(tab.filePath ?? tab.initialFilePath);
 
-const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew }) => {
+const TabBar = ({
+  theme,
+  tabs,
+  activeId,
+  claudeTabIds,
+  trafficLights,
+  onSelect,
+  onClose,
+  onNew,
+}) => {
   const canAdd = canAddTab(tabs.length);
   return (
     <div
@@ -35,6 +44,7 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
       {tabs.map((tab) => {
         const active = tab.id === activeId;
         const name = nameFor(tab);
+        const claudeEditing = claudeTabIds?.has(tab.id) ?? false;
         return (
           <div
             key={tab.id}
@@ -58,6 +68,14 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
             >
               <span className="drawing-tab-label">{name}</span>
               {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
+              {claudeEditing && (
+                <>
+                  <span className="drawing-tab-claude" aria-hidden="true">
+                    Claude
+                  </span>
+                  <span className="drawing-tab-sr"> (Claude edited)</span>
+                </>
+              )}
             </button>
             {/* Unsaved tabs show a dot here, which turns into the close button on hover. */}
             <button

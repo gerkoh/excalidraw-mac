@@ -89,6 +89,38 @@
   white-space: nowrap;
 }
 
+/* Lays the label and the Claude marker out in one row. */
+.drawing-tab-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawing-tab-label {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Shown for a few seconds after Claude changes a drawing, so edits to hidden tabs are noticed. */
+.drawing-tab-claude {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(168, 165, 255, 0.18);
+  color: var(--tab-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  animation: drawing-tab-claude-in 160ms ease-out;
+}
+
+@keyframes drawing-tab-claude-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
 /* Spoken by screen readers, not drawn. */
 .drawing-tab-sr {
   position: absolute;
@@ -213,6 +245,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .drawing-tab-claude {
+    animation: none;
+  }
   .drawing-tab,
   .drawing-tab-new,
   .drawing-tab-close svg {
