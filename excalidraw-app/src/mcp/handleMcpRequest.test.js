@@ -1,0 +1,119 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../test/excalidrawTextStubs";
+
+const { handleMcpRequest } = await import("./handleMcpRequest");
+
+// A stand-in for one tab's Excalidraw editor: keeps the scene and records updates.
+const fakeApi = () => {
+  let scene = [];
+  return {
+    updates: [],
+    getSceneElementsIncludingDeleted: () => scene,
+    getSceneElements: () => scene.filter((element) => !element.isDeleted),
+    updateScene(update) {
+      this.updates.push(update);
+      scene = update.elements;
+    },
+    scrollToContent: vi.fn(),
+  };
+};
+
+let apis;
+let session;
+let ctx;
+
+beforeEach(() => {
+  apis = { "tab-1": fakeApi(), "tab-2": fakeApi() };
+  session = {
+    activeId: "tab-1",
+    tabs: [
+      { id: "tab-1", filePath: "/d/plan.excalidraw", dirty: false },
+      { id: "tab-2", filePath: null, initialFilePath: null, dirty: true },
+    ],
+  };
+  ctx = {
+    getSession: () => session,
+    waitForApi: async (tabId) => apis[tabId],
+    addTab: vi.fn(() => "tab-3"),
+    openPath: vi.fn(async () => "tab-4"),
+    markClaudeEdit: vi.fn(),
+    exportPng: vi.fn(async () => "iVBORw0KGgo="),
+  };
+});
+
+describe("handleMcpRequest", () => {
+  it("lists tabs with names, paths, unsaved state and which is active", async () => {
+    expect(await handleMcpRequest(ctx, "list_tabs")).toEqual({
+      tabs: [
+        {
+          tabId: "tab-1",
+          name: "plan",
+          filePath: "/d/plan.excalidraw",
+          unsaved: false,
+          active: true,
+        },
+        { tabId: "tab-2", name: "Untitled", filePath: null, unsaved: true, active: false },
+      ],
+    });
+  });
+
+  it("draws into the active tab by default as one undoable step, and marks the tab", async () => {
+    const result = await handleMcpRequest(ctx, "draw_diagram", {
+      nodes: [
+        { id: "a", label: "Browser" },
+        { id: "b", label: "API" },
+      ],
+      edges: [{ from: "a", to: "b" }],
+    });
+    expect(result.tabId).toBe("tab-1");
+    expect(result.addedIds).toEqual(expect.arrayContaining(["a", "b"]));
+    const api = apis["tab-1"];
+    expect(api.updates).toHaveLength(1);
+    expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
+    expect(api.scrollToContent).toHaveBeenCalled();
+    expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1");
+    expect(apis["tab-2"].updates).toHaveLength(0);
+  });
+
+  it("targets a hidden tab by id and reads it back", async () => {
+    await handleMcpRequest(ctx, "add_elements", {
+      tabId: "tab-2",
+      elements: [{ id: "note", type: "text", x: 0, y: 0, text: "hello" }],
+    });
+    const read = await handleMcpRequest(ctx, "read_drawing", { tabId: "tab-2" });
+    expect(read.active).toBe(false);
+    expect(read.elements).toEqual([expect.objectContaining({ id: "note", text: "hello" })]);
+  });
+
+  it("updates and deletes elements", async () => {
+    await handleMcpRequest(ctx, "add_elements", {
+      elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 100, height: 50 }],
+    });
+    await handleMcpRequest(ctx, "update_elements", { updates: [{ id: "box", x: 40 }] });
+    expect((await handleMcpRequest(ctx, "read_drawing")).elements[0].x).toBe(40);
+    await handleMcpRequest(ctx, "delete_elements", { ids: ["box"] });
+    expect((await handleMcpRequest(ctx, "read_drawing")).elements).toEqual([]);
+  });
+
+  it("opens tabs and files through the app, and exports a PNG", async () => {
+    expect(await handleMcpRequest(ctx, "new_tab")).toEqual({ tabId: "tab-3" });
+    expect(await handleMcpRequest(ctx, "open_file", { filePath: "/d/x.excalidraw" })).toEqual({
+      tabId: "tab-4",
+    });
+    expect(ctx.openPath).toHaveBeenCalledWith("/d/x.excalidraw");
+    expect(await handleMcpRequest(ctx, "view_drawing")).toEqual({
+      tabId: "tab-1",
+      image: "iVBORw0KGgo=",
+      mimeType: "image/png",
+    });
+  });
+
+  it("explains bad requests", async () => {
+    await expect(handleMcpRequest(ctx, "format_disk")).rejects.toThrow(/Unknown method/);
+    await expect(handleMcpRequest(ctx, "read_drawing", { tabId: "tab-9" })).rejects.toThrow(
+      /list_tabs/,
+    );
+    ctx.addTab = () => null;
+    await expect(handleMcpRequest(ctx, "new_tab")).rejects.toThrow(/most tabs/);
+  });
+});
