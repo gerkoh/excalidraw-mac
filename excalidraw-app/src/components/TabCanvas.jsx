@@ -17,6 +17,7 @@ const TabCanvas = ({
   onState,
   onReady,
   onActiveApi,
+  onApi,
   onThemeChange,
 }) => {
   const [excalidrawAPI, setExcalidrawAPI] = useState(null);
@@ -60,6 +61,13 @@ const TabCanvas = ({
   useEffect(() => {
     if (active && excalidrawAPI) onActiveApi(excalidrawAPI);
   }, [active, excalidrawAPI, onActiveApi]);
+
+  // Every tab's editor, active or hidden, so Claude can draw in any open drawing.
+  useEffect(() => {
+    if (!excalidrawAPI || !onApi) return undefined;
+    onApi(excalidrawAPI);
+    return () => onApi(null);
+  }, [excalidrawAPI, onApi]);
 
   const handleChange = useCallback(
     (sceneElements, appState) => {
