@@ -8,7 +8,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "vite build",
+    "build": "vite build && vite build --config mcp/vite.config.mjs",
     "dmg": "electron-builder",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -54,7 +54,11 @@
     "appId": "com.geraldkoh.excalidrawmac",
     "icon": "excalidraw-app/icon.png",
     "extraResources": [
-      "config.json"
+      "config.json",
+      {
+        "from": "mcp/dist/excalidraw-mac-mcp.cjs",
+        "to": "mcp/excalidraw-mac-mcp.cjs"
+      }
     ],
     "protocols": [
       {

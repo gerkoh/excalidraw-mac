@@ -78,10 +78,11 @@ export default [
 
   // Vite + Vitest config (ESM, Node)
   {
-    files: ["vite.config.mjs", "vitest.config.mjs"],
+    files: ["vite.config.mjs", "vitest.config.mjs", "mcp/vite.config.mjs"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
+      globals: { URL: "readonly" },
     },
   },
 
@@ -110,6 +111,6 @@ export default [
 
   // Ignore build output & dependencies
   {
-    ignores: ["node_modules/", "dist/", "excalidraw-app/dist/"],
+    ignores: ["node_modules/", "dist/", "excalidraw-app/dist/", "mcp/dist/"],
   },
 ];
