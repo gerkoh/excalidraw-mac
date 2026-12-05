@@ -78,4 +78,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // The event carries no data; call takePendingLibraryInstalls() to get the requests.
   takePendingLibraryInstalls: () => ipcRenderer.invoke("take-pending-library-installs"),
   onLibraryInstallRequested: subscribe("library-install-requested"),
+
+  // Claude MCP bridge: main relays a tool call ({ requestId, method, params }) and the
+  // renderer answers with { requestId, result } or { requestId, error }
+  onMcpRequest: subscribe("mcp-request"),
+  sendMcpResponse: (response) => ipcRenderer.send("mcp-response", response),
 });

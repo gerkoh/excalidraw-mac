@@ -1,6 +1,7 @@
 const {
   app,
   BrowserWindow,
+  clipboard,
   ipcMain,
   dialog,
   Menu,
@@ -8,6 +9,8 @@ const {
   shell,
   systemPreferences,
 } = require("electron");
+const fs = require("fs");
+const net = require("net");
 const path = require("path");
 const { pathToFileURL } = require("url");
 // electron-store v12 is ESM-only. Electron 45's Node can require() it;
@@ -34,6 +37,12 @@ const { windowChromeOptions } = require("./electron/windowChrome");
 const { getLibraryPath } = require("./electron/libraryStore");
 const { registerLibraryIpcHandlers } = require("./electron/libraryIpc");
 const {
+  SOCKET_FILE_NAME,
+  createMcpSocketServer,
+  createRendererRouter,
+} = require("./electron/mcpBridge");
+const { buildConnectionInfo } = require("./electron/mcpConnect");
+const {
   registerLibraryProtocolClient,
   createLibraryInstallQueue,
   handleLibraryInstallUrl,
@@ -45,6 +54,9 @@ let store;
 let recordCurrentFile;
 // View -> Appearance preference + effective theme (initialized with store)
 let theme;
+// Claude MCP bridge: routes requests to windows, and the socket the bridge script connects to
+let mcpRouter;
+let mcpServer;
 
 // config file path — in dev, config.json is in project root (__dirname);
 // in production, electron-builder copies it to Contents/Resources/
@@ -183,6 +195,11 @@ const registerIpcHandlers = () => {
 
   ipcMain.handle("get-theme", () => theme.getEffectiveTheme());
 
+  // a window's answer to a request relayed from the Claude MCP bridge
+  ipcMain.on("mcp-response", (event, payload) =>
+    mcpRouter.handleResponse(event.sender.id, payload),
+  );
+
   // Excalidraw's in-app theme toggle maps onto an explicit Light/Dark preference
   ipcMain.on("set-theme-preference", (_event, preference) => theme.setPreference(preference));
 
@@ -287,6 +304,7 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
 
   win.on("closed", () => {
     sessions.delete(webContentsId);
+    mcpRouter?.forgetWindow(webContentsId);
     syncMenu();
   });
   win.webContents.on("render-process-gone", () => session.handleRendererGone());
@@ -315,8 +333,60 @@ const buildMenu = () => {
     },
     themePreference: theme.getPreference(),
     setThemePreference: (preference) => theme.setPreference(preference),
+    claudeEditsAllowed: claudeEditsAllowed(),
+    setClaudeEditsAllowed: (allowed) => setClaudeEditsAllowed(allowed),
+    showConnectToClaude: () => showConnectToClaude(),
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+};
+
+// --- Claude (MCP bridge) ---
+
+const mcpSocketPath = () => path.join(app.getPath("userData"), SOCKET_FILE_NAME);
+
+const claudeEditsAllowed = () => store?.get("allowClaudeEdits") !== false;
+
+const syncMcpServer = async () => {
+  try {
+    if (claudeEditsAllowed()) await mcpServer.start();
+    else await mcpServer.stop();
+  } catch (err) {
+    console.error("[main] Claude connection unavailable:", err);
+  }
+};
+
+const setClaudeEditsAllowed = (allowed) => {
+  store.set("allowClaudeEdits", Boolean(allowed));
+  syncMcpServer();
+  buildMenu();
+};
+
+const showConnectToClaude = async () => {
+  const info = buildConnectionInfo({
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    resourcesPath: process.resourcesPath,
+    appDir: __dirname,
+    socketPath: mcpSocketPath(),
+  });
+  const parent = BrowserWindow.getFocusedWindow() ?? undefined;
+  const { response } = await dialog.showMessageBox(parent, {
+    type: "info",
+    message: "Connect Claude to excalidraw-mac",
+    detail:
+      "Claude Code or Claude Desktop can then read and draw in your open tabs. " +
+      "Changes are autosaved like your own, and ⌘Z undoes them.\n\n" +
+      "Claude Code: paste the copied command into a terminal.\n" +
+      "Claude Desktop: add the copied entry to claude_desktop_config.json, then restart it." +
+      (claudeEditsAllowed()
+        ? ""
+        : "\n\nClaude edits are off: turn on File → Allow Claude to Edit Drawings."),
+    buttons: ["Copy Claude Code Command", "Copy Claude Desktop Config", "Close"],
+    defaultId: 0,
+    cancelId: 2,
+  });
+  if (response === 0) clipboard.writeText(info.claudeCodeCommand);
+  if (response === 1) clipboard.writeText(info.desktopConfig);
 };
 
 // --- App Lifecycle ---
@@ -402,6 +472,20 @@ app.whenReady().then(async () => {
   });
   theme.init();
 
+  mcpRouter = createRendererRouter({
+    getWindows: () => BrowserWindow.getAllWindows(),
+    getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
+    isAllowedPath,
+    isReadableFile,
+  });
+  mcpServer = createMcpSocketServer({
+    net,
+    fs,
+    socketPath: mcpSocketPath(),
+    handle: (method, params) => mcpRouter.route(method, params),
+  });
+  syncMcpServer();
+
   registerIpcHandlers();
   buildMenu();
   createWindow();
@@ -411,6 +495,11 @@ app.whenReady().then(async () => {
       createWindow();
     }
   });
+});
+
+// removes the socket file, so the bridge reports "not running" instead of hanging
+app.on("will-quit", () => {
+  mcpServer?.stop();
 });
 
 app.on("window-all-closed", () => {

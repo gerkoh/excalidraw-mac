@@ -16,6 +16,9 @@ const buildMenuTemplate = ({
   prepareToDiscardContents = async () => true,
   themePreference,
   setThemePreference,
+  claudeEditsAllowed = true,
+  setClaudeEditsAllowed = () => {},
+  showConnectToClaude = () => {},
 }) => {
   const sendToFocusedWindow = (channel) => {
     const win = getFocusedWindow();
@@ -114,6 +117,15 @@ const buildMenuTemplate = ({
             if (win) win.close();
           },
         },
+        { type: "separator" },
+        // Off closes the socket the Claude MCP bridge connects to.
+        {
+          id: "allow-claude-edits",
+          label: "Allow Claude to Edit Drawings",
+          type: "checkbox",
+          checked: claudeEditsAllowed,
+          click: (item) => setClaudeEditsAllowed(item.checked),
+        },
       ],
     },
     {
@@ -153,6 +165,10 @@ const buildMenuTemplate = ({
       ],
     },
     { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] },
+    {
+      role: "help",
+      submenu: [{ label: "Connect to Claude…", click: () => showConnectToClaude() }],
+    },
   ];
 };
 

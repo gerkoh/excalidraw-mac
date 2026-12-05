@@ -47,14 +47,15 @@ const setup = ({
 };
 
 describe("buildMenuTemplate", () => {
-  it("has the app, File, Edit, View and Window menus in order", () => {
+  it("has the app, File, Edit, View, Window and Help menus in order", () => {
     const { template } = setup();
-    expect(template.map((menu) => menu.label)).toEqual([
+    expect(template.map((menu) => menu.label ?? menu.role)).toEqual([
       "excalidraw-mac",
       "File",
       "Edit",
       "View",
       "Window",
+      "help",
     ]);
   });
 
@@ -75,7 +76,7 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.close).not.toHaveBeenCalled();
   });
 
-  it("has New, New Tab, Open…, Save, Close Tab and Close Window in the File menu", () => {
+  it("has New, New Tab, Open…, Save, Close Tab, Close Window and the Claude toggle in the File menu", () => {
     const { findMenu } = setup();
     expect(findMenu("File").submenu.map((item) => item.label ?? item.type)).toEqual([
       "New",
@@ -89,6 +90,8 @@ describe("buildMenuTemplate", () => {
       "separator",
       "Close Tab",
       "Close Window",
+      "separator",
+      "Allow Claude to Edit Drawings",
     ]);
   });
 
@@ -352,5 +355,36 @@ describe("buildMenuTemplate", () => {
         "appearance-dark",
       ]);
     });
+  });
+});
+
+describe("buildMenuTemplate: Claude", () => {
+  const build = (overrides = {}) =>
+    buildMenuTemplate({
+      appName: "excalidraw-mac",
+      getFocusedWindow: () => null,
+      themePreference: "system",
+      setThemePreference: vi.fn(),
+      ...overrides,
+    });
+  const fileItem = (template, label) =>
+    template.find((menu) => menu.label === "File").submenu.find((item) => item.label === label);
+
+  it("shows whether Claude may edit drawings, and passes the new choice on", () => {
+    const setClaudeEditsAllowed = vi.fn();
+    const on = fileItem(build({ setClaudeEditsAllowed }), "Allow Claude to Edit Drawings");
+    expect(on).toMatchObject({ type: "checkbox", checked: true, id: "allow-claude-edits" });
+    on.click({ checked: false });
+    expect(setClaudeEditsAllowed).toHaveBeenCalledWith(false);
+
+    const off = fileItem(build({ claudeEditsAllowed: false }), "Allow Claude to Edit Drawings");
+    expect(off.checked).toBe(false);
+  });
+
+  it("offers Help → Connect to Claude…", () => {
+    const showConnectToClaude = vi.fn();
+    const help = build({ showConnectToClaude }).find((menu) => menu.role === "help");
+    help.submenu.find((item) => item.label === "Connect to Claude…").click();
+    expect(showConnectToClaude).toHaveBeenCalledTimes(1);
   });
 });

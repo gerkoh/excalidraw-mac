@@ -85,6 +85,8 @@ describe("preload", () => {
         "saveLibrary",
         "takePendingLibraryInstalls",
         "onLibraryInstallRequested",
+        "onMcpRequest",
+        "sendMcpResponse",
       ].sort(),
     );
     Object.values(api).forEach((value) => expect(value).toBeTypeOf("function"));
@@ -193,6 +195,11 @@ describe("preload", () => {
     it.each([
       ["setThemePreference", ["dark"], ["set-theme-preference", "dark"]],
       ["setThemePreference", ["system"], ["set-theme-preference", "system"]],
+      [
+        "sendMcpResponse",
+        [{ requestId: 3, result: { tabs: [] } }],
+        ["mcp-response", { requestId: 3, result: { tabs: [] } }],
+      ],
     ])("%s(%j) sends (not invokes) the right channel", (method, args, expected) => {
       loadPreload();
       expect(api[method](...args)).toBeUndefined();
@@ -217,6 +224,7 @@ describe("preload", () => {
       ["onBeforeClose", "before-close"],
       ["onSaveAsRequest", "save-as-request"],
       ["onLibraryInstallRequested", "library-install-requested"],
+      ["onMcpRequest", "mcp-request"],
     ];
 
     it.each(listeners)("%s registers the callback on %s", (method, channel) => {
