@@ -29,6 +29,7 @@ export default [
         clearInterval: "readonly",
         Array: "readonly",
         fetch: "readonly",
+        FileReader: "readonly",
       },
     },
     settings: {
@@ -44,7 +45,7 @@ export default [
 
   // Electron main process + preload (CommonJS, Node globals)
   {
-    files: ["main.js", "preload.js", "electron/**/*.js"],
+    files: ["main.js", "preload.js", "electron/**/*.js", "mcp/**/*.cjs"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "commonjs",
@@ -96,6 +97,7 @@ export default [
         console: "readonly",
         process: "readonly",
         HTMLCanvasElement: "readonly",
+        document: "readonly",
         URL: "readonly",
         Blob: "readonly",
         fetch: "readonly",
