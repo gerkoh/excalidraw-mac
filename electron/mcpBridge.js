@@ -1,0 +1,251 @@
+// Lets the MCP bridge script (run by Claude Code or Claude Desktop) reach the running app.
+//
+//   bridge script ──newline-delimited JSON over a Unix socket──▶ socket server (here)
+//   ──IPC "mcp-request"──▶ the window that owns the tab ──"mcp-response"──▶ back the same way
+//
+// The socket lives in the app's data folder and is chmod 600, so only this user can connect.
+// Electron and Node are injected, so all of this runs in unit tests.
+
+const MCP_METHODS = [
+  "list_tabs",
+  "read_drawing",
+  "view_drawing",
+  "add_elements",
+  "draw_diagram",
+  "update_elements",
+  "delete_elements",
+  "new_tab",
+  "open_file",
+];
+
+const SOCKET_FILE_NAME = "mcp.sock";
+// A view_drawing PNG is the largest reply; requests are far smaller.
+const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
+const RENDERER_TIMEOUT_MS = 15000;
+
+// Tab ids are only unique within a window, so Claude sees "w<webContentsId>:<tabId>".
+const toGlobalTabId = (webContentsId, tabId) => `w${webContentsId}:${tabId}`;
+const parseGlobalTabId = (globalId) => {
+  const match = /^w(\d+):(.+)$/.exec(String(globalId));
+  return match ? { webContentsId: Number(match[1]), tabId: match[2] } : null;
+};
+
+// --- Routing: which window handles a request ---
+
+const createRendererRouter = ({
+  getWindows,
+  getFocusedWindow,
+  isAllowedPath,
+  isReadableFile,
+  timeoutMs = RENDERER_TIMEOUT_MS,
+}) => {
+  let nextRequestId = 1;
+  const pending = new Map();
+
+  const liveWindows = () => getWindows().filter((win) => !win.isDestroyed());
+
+  const defaultWindow = () => {
+    const focused = getFocusedWindow();
+    if (focused && !focused.isDestroyed()) return focused;
+    const [first] = liveWindows();
+    if (!first) throw new Error("excalidraw-mac has no open window. Open one, then try again.");
+    return first;
+  };
+
+  const windowById = (webContentsId) => {
+    const win = liveWindows().find((candidate) => candidate.webContents.id === webContentsId);
+    if (!win) throw new Error("That tab's window has been closed. Call list_tabs again.");
+    return win;
+  };
+
+  const ask = (win, method, params) =>
+    new Promise((resolve, reject) => {
+      const requestId = nextRequestId++;
+      const timer = setTimeout(() => {
+        pending.delete(requestId);
+        reject(new Error("excalidraw-mac did not answer in time."));
+      }, timeoutMs);
+      pending.set(requestId, { resolve, reject, timer, webContentsId: win.webContents.id });
+      win.webContents.send("mcp-request", { requestId, method, params });
+    });
+
+  // Called by main's ipcMain "mcp-response" listener.
+  const handleResponse = (webContentsId, { requestId, result, error } = {}) => {
+    const entry = pending.get(requestId);
+    // only the window that was asked may answer
+    if (!entry || entry.webContentsId !== webContentsId) return;
+    pending.delete(requestId);
+    clearTimeout(entry.timer);
+    if (error) entry.reject(new Error(error));
+    else entry.resolve(result);
+  };
+
+  const globalize = (win, result) =>
+    result && typeof result.tabId === "string"
+      ? { ...result, tabId: toGlobalTabId(win.webContents.id, result.tabId) }
+      : result;
+
+  const route = async (method, params = {}) => {
+    if (!MCP_METHODS.includes(method)) throw new Error(`Unknown method "${method}".`);
+
+    if (method === "list_tabs") {
+      const windows = liveWindows();
+      const focused = getFocusedWindow();
+      const perWindow = await Promise.all(
+        windows.map(async (win, index) => {
+          const { tabs } = await ask(win, "list_tabs", {});
+          return tabs.map((tab) => ({
+            ...tab,
+            tabId: toGlobalTabId(win.webContents.id, tab.tabId),
+            window: index + 1,
+            focusedWindow: win === focused,
+          }));
+        }),
+      );
+      return { tabs: perWindow.flat() };
+    }
+
+    if (method === "open_file") {
+      const { filePath } = params;
+      if (typeof filePath !== "string" || !isAllowedPath(filePath)) {
+        throw new Error("Only absolute paths to .excalidraw files can be opened.");
+      }
+      if (!isReadableFile(filePath)) throw new Error(`Cannot read ${filePath}.`);
+    }
+
+    let win;
+    let forwarded = params;
+    if (params.tabId !== undefined && params.tabId !== null) {
+      const parsed = parseGlobalTabId(params.tabId);
+      if (!parsed) throw new Error(`"${params.tabId}" is not a tab id. Call list_tabs first.`);
+      win = windowById(parsed.webContentsId);
+      forwarded = { ...params, tabId: parsed.tabId };
+    } else {
+      win = defaultWindow();
+    }
+    return globalize(win, await ask(win, method, forwarded));
+  };
+
+  // A closed window can't answer; fail its requests now instead of at the timeout.
+  const forgetWindow = (webContentsId) => {
+    for (const [requestId, entry] of pending) {
+      if (entry.webContentsId !== webContentsId) continue;
+      pending.delete(requestId);
+      clearTimeout(entry.timer);
+      entry.reject(new Error("The window closed before it answered."));
+    }
+  };
+
+  return { route, handleResponse, forgetWindow };
+};
+
+// --- Socket server ---
+
+const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) => {
+  let server = null;
+  const sockets = new Set();
+
+  const reply = (socket, message) => {
+    if (!socket.destroyed) socket.write(`${JSON.stringify(message)}\n`);
+  };
+
+  const onLine = async (socket, line) => {
+    let request;
+    try {
+      request = JSON.parse(line);
+    } catch {
+      reply(socket, { id: null, error: { message: "Malformed request." } });
+      return;
+    }
+    const { id, method, params } = request ?? {};
+    try {
+      const result = await handle(method, params ?? {});
+      reply(socket, { id, result });
+    } catch (err) {
+      reply(socket, { id, error: { message: err?.message ?? String(err) } });
+    }
+  };
+
+  const onConnection = (socket) => {
+    sockets.add(socket);
+    socket.setEncoding("utf8");
+    let buffer = "";
+    socket.on("data", (chunk) => {
+      buffer += chunk;
+      if (buffer.length > MAX_REQUEST_BYTES) {
+        reply(socket, { id: null, error: { message: "Request too large." } });
+        socket.destroy();
+        return;
+      }
+      let newline;
+      while ((newline = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (line) onLine(socket, line);
+      }
+    });
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => sockets.delete(socket));
+  };
+
+  // A socket file left by a crash would make listen() fail with EADDRINUSE.
+  const removeStaleSocket = () => {
+    try {
+      fs.unlinkSync(socketPath);
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+    }
+  };
+
+  const start = () =>
+    new Promise((resolve, reject) => {
+      if (server) {
+        resolve();
+        return;
+      }
+      removeStaleSocket();
+      const next = net.createServer(onConnection);
+      next.once("error", (err) => {
+        log.error("[mcp] Could not open the Claude connection socket:", err);
+        reject(err);
+      });
+      next.listen(socketPath, () => {
+        try {
+          fs.chmodSync(socketPath, 0o600);
+        } catch (err) {
+          next.close();
+          reject(err);
+          return;
+        }
+        server = next;
+        resolve();
+      });
+    });
+
+  const stop = () =>
+    new Promise((resolve) => {
+      if (!server) {
+        resolve();
+        return;
+      }
+      const closing = server;
+      server = null;
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+      closing.close(() => {
+        removeStaleSocket();
+        resolve();
+      });
+    });
+
+  return { start, stop, isRunning: () => server !== null };
+};
+
+module.exports = {
+  MCP_METHODS,
+  SOCKET_FILE_NAME,
+  createMcpSocketServer,
+  createRendererRouter,
+  parseGlobalTabId,
+  toGlobalTabId,
+};
