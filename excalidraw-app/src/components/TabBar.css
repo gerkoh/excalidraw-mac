@@ -1,26 +1,24 @@
-/* The title bar stays dark in both themes. Tabs are pills that float in the
-   strip instead of joining the canvas, so they look right over a white or a
-   dark drawing. */
+/* The title bar stays dark in both themes. The tabs sit in one rounded track, with the
+   active tab as a lighter pill inside it, so they look right over a white or a dark drawing. */
 
 .drawing-tabs {
   --tab-bar-bg: #1b1b1d;
   --tab-text: #8e8e93;
   --tab-text-strong: #f2f2f7;
+  --tab-track: rgba(255, 255, 255, 0.045);
   --tab-hover: rgba(255, 255, 255, 0.06);
-  --tab-active: rgba(255, 255, 255, 0.11);
-  --tab-control-hover: rgba(255, 255, 255, 0.12);
+  --tab-active: rgba(255, 255, 255, 0.12);
+  --tab-control-hover: rgba(255, 255, 255, 0.14);
+  --tab-divider: rgba(255, 255, 255, 0.12);
   --tab-accent: #a8a5ff; /* Excalidraw's dark-mode brand violet */
 
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   box-sizing: border-box;
   padding-right: 8px;
   flex-shrink: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
   user-select: none;
-  scrollbar-width: none;
   background: var(--tab-bar-bg);
   color: var(--tab-text);
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
@@ -33,19 +31,30 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.drawing-tabs::-webkit-scrollbar {
-  display: none;
+/* --- The track holding every tab --- */
+
+.drawing-tabs-track {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 32px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 11px;
+  background: var(--tab-track);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  overflow: hidden;
 }
 
 .drawing-tab {
-  -webkit-app-region: no-drag;
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 200px;
-  min-width: 64px;
-  height: 28px;
-  border-radius: 7px;
+  flex: 0 1 230px;
+  min-width: 96px;
+  height: 26px;
+  border-radius: 8px;
   color: var(--tab-text);
   transition:
     background-color 120ms ease,
@@ -62,17 +71,40 @@
   color: var(--tab-text-strong);
   box-shadow:
     inset 0 0.5px 0 rgba(255, 255, 255, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.25);
+    0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
+/* Divider between neighbouring tabs, hidden next to the active or hovered tab. */
+.drawing-tab + .drawing-tab::before {
+  content: "";
+  position: absolute;
+  left: -0.5px;
+  top: 7px;
+  width: 1px;
+  height: 12px;
+  background: var(--tab-divider);
+  transition: opacity 120ms ease;
+}
+
+.drawing-tab[data-active="true"]::before,
+.drawing-tab:hover::before,
+.drawing-tab[data-active="true"] + .drawing-tab::before,
+.drawing-tab:hover + .drawing-tab::before {
+  opacity: 0;
+}
+
+/* --- Inside a tab: icon, title, shortcut badge / close button --- */
+
 .drawing-tab-main {
-  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: 1;
   min-width: 0;
   height: 100%;
   padding: 0 4px 0 12px;
   border: none;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -82,11 +114,42 @@
   outline: none;
 }
 
+/* Unsaved changes: a dot in the end slot, hidden while the close button or a badge is there. */
+.drawing-tab-dot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.drawing-tab[data-dirty="true"] .drawing-tab-dot {
+  opacity: 0.85;
+}
+
+.drawing-tab[data-active="true"][data-dirty="true"] .drawing-tab-dot {
+  background: var(--tab-accent);
+  opacity: 1;
+}
+
+.drawing-tab[data-dirty="true"]:hover .drawing-tab-dot,
+.drawing-tab[data-dirty="true"]:focus-within .drawing-tab-dot,
+.drawing-tabs[data-shortcuts="true"] .drawing-tab[data-dirty="true"] .drawing-tab-dot {
+  opacity: 0;
+}
+
+/* Long titles fade out at the end instead of being cut off with an ellipsis. */
 .drawing-tab-label {
-  display: block;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
 }
 
 /* Spoken by screen readers, not drawn. */
@@ -99,15 +162,44 @@
   white-space: nowrap;
 }
 
-.drawing-tab-close {
-  -webkit-app-region: no-drag;
+/* The badge and the close button share one slot at the end of the tab. */
+.drawing-tab-end {
   position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  width: 18px;
+  min-width: 26px;
   height: 18px;
   margin-right: 5px;
+}
+
+.drawing-tab-key {
+  padding: 1px 4px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.5);
+  font:
+    500 10.5px/14px -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.drawing-tabs[data-shortcuts="true"] .drawing-tab-key {
+  opacity: 1;
+}
+
+.drawing-tab-close {
+  -webkit-app-region: no-drag;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: none;
   border-radius: 5px;
@@ -115,62 +207,27 @@
   color: inherit;
   cursor: default;
   outline: none;
-}
-
-.drawing-tab-close svg {
   opacity: 0;
   transition: opacity 100ms ease;
 }
 
-.drawing-tab-dot {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+.drawing-tab:hover .drawing-tab-close,
+.drawing-tab:focus-within .drawing-tab-close {
+  opacity: 0.8;
+}
+
+/* While ⌘ is held the badges take the slot, even on the hovered tab. */
+.drawing-tabs[data-shortcuts="true"] .drawing-tab-close {
   opacity: 0;
-}
-
-/* Clean tabs: the × shows on the active tab and on hover. */
-.drawing-tab[data-active="true"] .drawing-tab-close svg,
-.drawing-tab:hover .drawing-tab-close svg,
-.drawing-tab:focus-within .drawing-tab-close svg {
-  opacity: 0.75;
-}
-
-/* Unsaved tabs: a dot sits in the close slot until the pointer reaches the tab. */
-.drawing-tab[data-dirty="true"] .drawing-tab-dot {
-  opacity: 0.85;
-}
-
-.drawing-tab[data-dirty="true"][data-active="true"] .drawing-tab-dot {
-  background: var(--tab-accent);
-  opacity: 1;
-}
-
-.drawing-tab[data-dirty="true"] .drawing-tab-close svg {
-  opacity: 0;
-}
-
-.drawing-tab[data-dirty="true"]:hover .drawing-tab-dot,
-.drawing-tab[data-dirty="true"]:focus-within .drawing-tab-dot {
-  opacity: 0;
-}
-
-.drawing-tab[data-dirty="true"]:hover .drawing-tab-close svg,
-.drawing-tab[data-dirty="true"]:focus-within .drawing-tab-close svg {
-  opacity: 0.75;
+  pointer-events: none;
 }
 
 .drawing-tab .drawing-tab-close:hover {
   background: var(--tab-control-hover);
-}
-
-.drawing-tab .drawing-tab-close:hover svg {
   opacity: 1;
 }
+
+/* --- New tab --- */
 
 .drawing-tab-new {
   -webkit-app-region: no-drag;
@@ -179,10 +236,9 @@
   flex: none;
   width: 28px;
   height: 28px;
-  margin-left: 2px;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--tab-text);
   cursor: default;
@@ -205,6 +261,61 @@
   opacity: 0.3;
 }
 
+/* --- Hover card: full name, folder and save state --- */
+
+.drawing-tab-card {
+  position: fixed;
+  z-index: 1000;
+  max-width: 360px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(40, 40, 43, 0.96);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+    0 8px 24px rgba(0, 0, 0, 0.4);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  color: var(--tab-text-strong);
+  pointer-events: none;
+  animation: drawing-tab-card-in 120ms ease-out;
+}
+
+.drawing-tab-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.drawing-tab-card-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.drawing-tab-card-path {
+  flex: 1;
+  min-width: 0;
+  color: var(--tab-text);
+  overflow-wrap: anywhere;
+}
+
+.drawing-tab-card-status {
+  flex: none;
+  color: var(--tab-text);
+}
+
+@keyframes drawing-tab-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
 /* Keyboard focus gets a visible ring; mouse clicks do not. */
 .drawing-tab-main:focus-visible,
 .drawing-tab-close:focus-visible,
@@ -214,8 +325,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .drawing-tab,
+  .drawing-tab::before,
   .drawing-tab-new,
-  .drawing-tab-close svg {
+  .drawing-tab-key,
+  .drawing-tab-dot,
+  .drawing-tab-close {
     transition: none;
+  }
+  .drawing-tab-card {
+    animation: none;
   }
 }

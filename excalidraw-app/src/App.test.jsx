@@ -56,6 +56,7 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     onMenuOpen: noopSubscribe,
     onMenuSave: noopSubscribe,
     onMenuSaveAs: noopSubscribe,
+    onMenuSelectTab: noopSubscribe,
     onOpenFile: noopSubscribe,
     onActivateTab: noopSubscribe,
     onSaveAsRequest: noopSubscribe,

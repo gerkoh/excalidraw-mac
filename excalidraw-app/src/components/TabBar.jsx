@@ -1,7 +1,11 @@
-import { canAddTab } from "../../../electron/tabSession.js";
+import { useEffect, useRef, useState } from "react";
+import { canAddTab, MAX_TABS } from "../../../electron/tabSession.js";
 import { TITLE_BAR_HEIGHT, TRAFFIC_LIGHT_INSET } from "../../../electron/windowChrome.js";
 import { tabLabel } from "../tabs/tabModel";
 import "./TabBar.css";
+
+// How long the pointer rests on a tab before its card appears.
+const HOVER_CARD_DELAY_MS = 450;
 
 // Drawn as SVG so they sit on the pixel grid like Excalidraw's own toolbar icons.
 const CloseIcon = () => (
@@ -17,14 +21,70 @@ const PlusIcon = () => (
 );
 
 const nameFor = (tab) => tabLabel(tab.filePath ?? tab.initialFilePath);
+const pathFor = (tab) => tab.filePath ?? tab.initialFilePath ?? null;
+
+// "/Users/me/Drawings/plan.excalidraw" -> "~/Drawings"
+const folderFor = (filePath) => {
+  if (!filePath) return null;
+  const folder = filePath.slice(0, filePath.lastIndexOf("/")) || "/";
+  return folder.replace(/^\/Users\/[^/]+/, "~");
+};
+
+const statusFor = (tab) => {
+  if (!pathFor(tab)) return "Not saved yet";
+  return tab.dirty ? "Edited" : "Saved";
+};
+
+// ⌘1…⌘8 match the tab's position; the window can hold at most MAX_TABS (8) tabs.
+const shortcutFor = (index) => (index < MAX_TABS ? `⌘${index + 1}` : null);
 
 const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew }) => {
   const canAdd = canAddTab(tabs.length);
+  const [card, setCard] = useState(null);
+  const hoverTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+
+  // The ⌘N badges show only while ⌘ is held, as in Rex, so the tabs stay quiet otherwise.
+  const [commandHeld, setCommandHeld] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event) => setCommandHeld(event.key === "Meta" || event.metaKey);
+    const onKeyUp = (event) => {
+      if (event.key === "Meta" || !event.metaKey) setCommandHeld(false);
+    };
+    // ⌘Tab to another app never delivers the key-up here.
+    const release = () => setCommandHeld(false);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", release);
+    };
+  }, []);
+
+  const showCardLater = (tabId, element) => {
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => {
+      const rect = element.getBoundingClientRect();
+      setCard({ tabId, left: rect.left, top: rect.bottom + 6 });
+    }, HOVER_CARD_DELAY_MS);
+  };
+
+  const hideCard = () => {
+    clearTimeout(hoverTimer.current);
+    setCard(null);
+  };
+
+  const cardTab = card && tabs.find((tab) => tab.id === card.tabId);
+
   return (
     <div
       role="tablist"
       aria-label="Drawings"
       className={`drawing-tabs drawing-tabs-${theme === "dark" ? "dark" : "light"}`}
+      data-shortcuts={commandHeld ? "true" : "false"}
       style={{
         height: TITLE_BAR_HEIGHT,
         paddingLeft: trafficLights ? TRAFFIC_LIGHT_INSET : 8,
@@ -32,46 +92,59 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
         WebkitAppRegion: "drag",
       }}
     >
-      {tabs.map((tab) => {
-        const active = tab.id === activeId;
-        const name = nameFor(tab);
-        return (
-          <div
-            key={tab.id}
-            className="drawing-tab"
-            data-active={active ? "true" : "false"}
-            data-dirty={tab.dirty ? "true" : "false"}
-            role="presentation"
-            onAuxClick={(event) => {
-              if (event.button !== 1) return;
-              event.preventDefault();
-              onClose(tab.id);
-            }}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={active}
-              title={tab.dirty ? `${name} — Edited` : name}
-              className="drawing-tab-main"
-              onClick={() => onSelect(tab.id)}
+      <div className="drawing-tabs-track" role="presentation">
+        {tabs.map((tab, index) => {
+          const active = tab.id === activeId;
+          const name = nameFor(tab);
+          const shortcut = shortcutFor(index);
+          return (
+            <div
+              key={tab.id}
+              className="drawing-tab"
+              data-active={active ? "true" : "false"}
+              data-dirty={tab.dirty ? "true" : "false"}
+              role="presentation"
+              onMouseEnter={(event) => showCardLater(tab.id, event.currentTarget)}
+              onMouseLeave={hideCard}
+              onMouseDown={hideCard}
+              onAuxClick={(event) => {
+                if (event.button !== 1) return;
+                event.preventDefault();
+                onClose(tab.id);
+              }}
             >
-              <span className="drawing-tab-label">{name}</span>
-              {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
-            </button>
-            {/* Unsaved tabs show a dot here, which turns into the close button on hover. */}
-            <button
-              type="button"
-              aria-label={`Close ${name}`}
-              className="drawing-tab-close"
-              onClick={() => onClose(tab.id)}
-            >
-              <span className="drawing-tab-dot" aria-hidden="true" />
-              <CloseIcon />
-            </button>
-          </div>
-        );
-      })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-describedby={card?.tabId === tab.id ? "drawing-tab-card" : undefined}
+                className="drawing-tab-main"
+                onClick={() => onSelect(tab.id)}
+              >
+                <span className="drawing-tab-label">{name}</span>
+                {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
+              </button>
+              {/* One slot: the unsaved dot, the close button on hover, the ⌘N badge while ⌘ is held. */}
+              <span className="drawing-tab-end">
+                <span className="drawing-tab-dot" aria-hidden="true" />
+                {shortcut && (
+                  <kbd className="drawing-tab-key" aria-hidden="true">
+                    {shortcut}
+                  </kbd>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Close ${name}`}
+                  className="drawing-tab-close"
+                  onClick={() => onClose(tab.id)}
+                >
+                  <CloseIcon />
+                </button>
+              </span>
+            </div>
+          );
+        })}
+      </div>
       <button
         type="button"
         aria-label="New tab"
@@ -82,6 +155,22 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
       >
         <PlusIcon />
       </button>
+      {cardTab && (
+        <div
+          id="drawing-tab-card"
+          role="tooltip"
+          className="drawing-tab-card"
+          style={{ left: card.left, top: card.top }}
+        >
+          <div className="drawing-tab-card-title">{nameFor(cardTab)}</div>
+          <div className="drawing-tab-card-row">
+            <span className="drawing-tab-card-path">
+              {folderFor(pathFor(cardTab)) ?? "Untitled drawing"}
+            </span>
+            <span className="drawing-tab-card-status">{statusFor(cardTab)}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
