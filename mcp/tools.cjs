@@ -10,15 +10,55 @@ const tabId = z
 
 const color = z.string().describe('A CSS hex color such as "#1971c2", or "transparent".');
 
+const arrowhead = z.enum(["arrow", "triangle", "dot", "bar", "diamond", "none"]);
+const fontFamily = z
+  .enum(["hand-drawn", "normal", "code"])
+  .describe('Font of text and labels: "hand-drawn" (default), "normal" or "code".');
+const textAlign = z.enum(["left", "center", "right"]);
+
 const elementSpec = z.object({
   id: z.string().optional().describe("Your own id for this element, so arrows can point at it."),
-  type: z.enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line"]),
-  x: z.number(),
-  y: z.number(),
+  type: z.enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line", "frame"]),
+  x: z
+    .number()
+    .optional()
+    .describe("Required, except for a frame with children (it is sized to fit them)."),
+  y: z.number().optional().describe("Required, except for a frame with children."),
   width: z.number().positive().optional(),
   height: z.number().optional(),
   text: z.string().optional().describe('Text content, for type "text".'),
-  label: z.string().optional().describe("Text centered inside a shape, or written along an arrow."),
+  label: z
+    .string()
+    .optional()
+    .describe("Text centered inside a shape, written along an arrow, or a frame's title."),
+  children: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "For a frame: ids of shapes and text in this call to put inside it. The frame is sized " +
+        "around them and they move with it.",
+    ),
+  group: z
+    .string()
+    .optional()
+    .describe("Any name: elements with the same group are selected and moved together."),
+  points: z
+    .array(z.tuple([z.number(), z.number()]))
+    .min(2)
+    .max(50)
+    .optional()
+    .describe(
+      "For arrows and lines: waypoints relative to x/y, from first to last, so the line bends " +
+        "(e.g. [[0,0],[0,80],[200,80]]). With from/to, only the middle points are used as bends.",
+    ),
+  curved: z
+    .boolean()
+    .optional()
+    .describe("Arrows and lines: smooth curves (default) or sharp corners (default with points)."),
+  startArrowhead: arrowhead.optional().describe('Arrowhead at the start (default "none").'),
+  endArrowhead: arrowhead.optional().describe('Arrowhead at the end (default "arrow").'),
+  fontFamily: fontFamily.optional(),
+  textAlign: textAlign.optional(),
   from: z
     .string()
     .optional()
@@ -57,6 +97,10 @@ const elementUpdate = z.object({
   roughness: z.number().min(0).max(2).optional(),
   opacity: z.number().min(0).max(100).optional(),
   fontSize: z.number().min(8).max(120).optional(),
+  startArrowhead: arrowhead.optional(),
+  endArrowhead: arrowhead.optional(),
+  fontFamily: fontFamily.optional(),
+  textAlign: textAlign.optional(),
 });
 
 const TOOLS = [
@@ -100,9 +144,31 @@ const TOOLS = [
         .min(1)
         .max(80),
       edges: z
-        .array(z.object({ from: z.string(), to: z.string(), label: z.string().optional() }))
+        .array(
+          z.object({
+            from: z.string(),
+            to: z.string(),
+            label: z.string().optional(),
+            style: z.enum(["solid", "dashed", "dotted"]).optional(),
+            twoWay: z.boolean().optional().describe("Arrowheads at both ends."),
+          }),
+        )
         .max(160)
         .optional(),
+      groups: z
+        .array(
+          z.object({
+            id: z.string(),
+            label: z.string().optional().describe("Title shown on the frame."),
+            nodes: z.array(z.string()).min(1).describe("Ids of the nodes in this group."),
+          }),
+        )
+        .max(20)
+        .optional()
+        .describe(
+          'Boxes around related nodes, e.g. "Control plane" or "Worker node 1": each becomes a ' +
+            "titled frame and its nodes are laid out together. A node belongs to at most one group.",
+        ),
       direction: z
         .enum(["LR", "TB", "RL", "BT"])
         .optional()

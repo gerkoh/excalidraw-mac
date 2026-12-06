@@ -1,5 +1,6 @@
 import dagre from "@dagrejs/dagre";
 import {
+  FONT_FAMILY,
   convertToExcalidrawElements,
   restoreElements,
   getCommonBounds,
@@ -54,6 +55,52 @@ export const summarizeElements = (elements) => {
   );
 };
 
+// Fonts Claude can pick, by what they look like. Looked up when used, not at load, so code
+// that stubs out Excalidraw (the App tests) can still import this module.
+const FONT_NAMES = { "hand-drawn": "Excalifont", normal: "Nunito", code: "Comic Shanns" };
+export const fontFamilyId = (name) => FONT_FAMILY[FONT_NAMES[name]];
+
+// Space between a frame's edge and the elements inside it.
+const FRAME_PADDING = 28;
+
+// Every element needs a position, except a frame drawn around its children.
+const checkPositions = (specs) => {
+  for (const spec of specs) {
+    const sizedByChildren = spec.type === "frame" && spec.children?.length;
+    if (!sizedByChildren && (typeof spec.x !== "number" || typeof spec.y !== "number")) {
+      throw new Error(`Element ${spec.id ?? `(${spec.type})`} needs x and y.`);
+    }
+  }
+};
+
+// A frame with children is sized to fit them (after placement), so Claude doesn't have to.
+const sizeFrames = (specs) => {
+  const byId = new Map(specs.filter((spec) => spec.id).map((spec) => [spec.id, spec]));
+  return specs.map((spec) => {
+    if (spec.type !== "frame" || !spec.children?.length) return spec;
+    const members = spec.children.map((id) => {
+      const member = byId.get(id);
+      if (!member || member.type === "frame" || member.type === "arrow" || member.type === "line") {
+        throw new Error(
+          `Frame ${spec.id ?? "(no id)"} lists "${id}", which is not a shape or text in this call.`,
+        );
+      }
+      return member;
+    });
+    const minX = Math.min(...members.map((m) => m.x));
+    const minY = Math.min(...members.map((m) => m.y));
+    const maxX = Math.max(...members.map((m) => m.x + (m.width ?? 0)));
+    const maxY = Math.max(...members.map((m) => m.y + (m.height ?? 0)));
+    return {
+      ...spec,
+      x: minX - FRAME_PADDING,
+      y: minY - FRAME_PADDING,
+      width: maxX - minX + FRAME_PADDING * 2,
+      height: maxY - minY + FRAME_PADDING * 2,
+    };
+  });
+};
+
 // --- Arrow geometry ---
 
 // Elements an arrow end can be bound to (Excalidraw binds arrows to these, not to lines).
@@ -90,11 +137,14 @@ const edgePoint = (shape, toward) => {
 // (dagre's path around other nodes), to the end shape's outline. An end not bound to a
 // shape stays where the spec put it.
 const arrowPath = (spec, startShape, endShape) => {
-  const route = spec.route ?? [];
+  // Claude's own waypoints are relative to x/y: the first and last are the loose ends,
+  // the ones between are bends.
+  const waypoints = spec.points?.map(([px, py]) => ({ x: spec.x + px, y: spec.y + py }));
+  const route = spec.route ?? waypoints?.slice(1, -1) ?? [];
   const width = spec.width ?? 100;
   const height = spec.height ?? 0;
-  const looseStart = { x: spec.x, y: spec.y };
-  const looseEnd = { x: spec.x + width, y: spec.y + height };
+  const looseStart = waypoints?.[0] ?? { x: spec.x, y: spec.y };
+  const looseEnd = waypoints?.at(-1) ?? { x: spec.x + width, y: spec.y + height };
   const aim = (fallback) => (shape) => (shape ? centerOf(shape) : fallback);
   const towardStart = route[0] ?? aim(looseEnd)(endShape);
   const towardEnd = route[route.length - 1] ?? aim(looseStart)(startShape);
@@ -107,12 +157,33 @@ const arrowPath = (spec, startShape, endShape) => {
 // `from`/`to` are left out here and bound after conversion, so ends can attach to elements
 // that already exist as well as to ones made in the same call.
 const toSkeleton = (spec, shapeFor) => {
-  const { label, from, to, text, ...rest } = spec;
+  const { label, from, to, text, group, fontFamily, curved, ...rest } = spec;
   const skeleton = { ...rest };
-  // route is only an input to arrowPath, not an Excalidraw field
+  // route and points are inputs to arrowPath; the converted element gets its own points
   delete skeleton.route;
-  if (spec.type === "text") skeleton.text = text ?? label ?? "";
-  else if (label) skeleton.label = { text: label };
+  delete skeleton.points;
+  if (group) skeleton.groupIds = [group];
+  if (fontFamily) skeleton.fontFamily = fontFamilyId(fontFamily);
+  for (const end of ["startArrowhead", "endArrowhead"]) {
+    if (spec[end] === "none") skeleton[end] = null;
+  }
+  if (spec.type === "frame") {
+    // a frame's title is its name, drawn above it, not a label inside it
+    if (label) skeleton.name = label;
+  } else if (spec.type === "text") {
+    skeleton.text = text ?? label ?? "";
+  } else if (label) {
+    skeleton.label = {
+      text: label,
+      ...(skeleton.fontFamily && { fontFamily: skeleton.fontFamily }),
+      ...(spec.fontSize && { fontSize: spec.fontSize }),
+    };
+  }
+  // Excalidraw's arrows are curved by default; bent arrows read better with sharp corners.
+  if (spec.type === "arrow" || spec.type === "line") {
+    const sharp = curved === false || (curved === undefined && (spec.points?.length ?? 0) > 2);
+    skeleton.roundness = sharp ? null : { type: 2 };
+  }
   // Rounded corners, like the boxes draw_diagram makes, so mixed drawings look consistent.
   if (spec.type === "rectangle" && spec.roundness === undefined) skeleton.roundness = { type: 3 };
   if (spec.type === "arrow" || spec.type === "line") {
@@ -141,7 +212,9 @@ const boundsOf = (elements) => {
 
 // Rough bounds of specs before conversion: shapes and text only, since arrows follow them.
 const specBounds = (specs) => {
-  const boxes = specs.filter((spec) => spec.type !== "arrow" && spec.type !== "line");
+  const boxes = specs.filter(
+    (spec) => spec.type !== "arrow" && spec.type !== "line" && spec.type !== "frame",
+  );
   if (boxes.length === 0) return null;
   return {
     minX: Math.min(...boxes.map((spec) => spec.x)),
@@ -159,8 +232,8 @@ const placeBesideExisting = (existing, specs) => {
   const dy = current.minY - incoming.minY;
   return specs.map((spec) => ({
     ...spec,
-    x: spec.x + dx,
-    y: spec.y + dy,
+    ...(spec.x !== undefined && { x: spec.x + dx }),
+    ...(spec.y !== undefined && { y: spec.y + dy }),
     ...(spec.route && { route: spec.route.map((p) => ({ x: p.x + dx, y: p.y + dy })) }),
   }));
 };
@@ -250,6 +323,7 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
   let prepared = specs.map((spec) =>
     spec.id || !(spec.from || spec.to) ? spec : { ...spec, id: generatedId() },
   );
+  checkPositions(prepared);
   checkReferences(prepared, existingById);
 
   // Moving the new elements would detach them from the existing ones they connect to.
@@ -259,6 +333,8 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
   if (placement === "auto" && !connectsToExisting) {
     prepared = placeBesideExisting(existing, prepared);
   }
+
+  prepared = sizeFrames(prepared);
 
   const newShapes = new Map(prepared.filter((spec) => spec.id).map((spec) => [spec.id, spec]));
   const shapeFor = (id) => (id ? (newShapes.get(id) ?? existingById.get(id)) : null);
@@ -322,7 +398,7 @@ const segmentHitsBox = (a, b, box, pad) => {
 };
 
 // nodes: [{ id, label, shape? }], edges: [{ from, to, label? }]
-export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
+export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = [] }) => {
   if (!Array.isArray(nodes) || nodes.length === 0) throw new Error("A diagram needs nodes.");
   const ids = new Set();
   for (const node of nodes) {
@@ -367,7 +443,19 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
   };
 
   // A multigraph, so two edges between the same nodes keep their own labels and routes.
-  const graph = new dagre.graphlib.Graph({ multigraph: true });
+  // Groups ("Control plane", "Worker node 1") are dagre clusters: their nodes are laid out
+  // together, and each becomes a titled frame around them.
+  const groupOf = new Map();
+  for (const group of groups) {
+    if (ids.has(group.id)) throw new Error(`Group "${group.id}" has the same id as a node.`);
+    for (const member of group.nodes ?? []) {
+      if (!ids.has(member)) throw new Error(`Group "${group.id}" lists unknown node "${member}".`);
+      if (groupOf.has(member)) throw new Error(`Node "${member}" is in more than one group.`);
+      groupOf.set(member, group.id);
+    }
+  }
+
+  const graph = new dagre.graphlib.Graph({ multigraph: true, compound: groups.length > 0 });
   graph.setGraph({
     rankdir: direction,
     nodesep: 70,
@@ -377,6 +465,8 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
     marginy: 0,
   });
   for (const node of nodes) graph.setNode(node.id, sizeOf(node));
+  for (const group of groups) graph.setNode(group.id, {});
+  for (const [member, groupId] of groupOf) graph.setParent(member, groupId);
   // Labelled edges get room for the label, so dagre keeps nodes clear of it.
   edges.forEach((edge, index) => {
     const label = edge.label ? textSize(edge.label) : { width: 0, height: 0 };
@@ -474,10 +564,22 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
       to: edge.to,
       ...(route.length > 0 && { route }),
       ...(edge.label && { label: edge.label }),
+      ...(edge.style && edge.style !== "solid" && { strokeStyle: edge.style }),
+      ...(edge.twoWay && { startArrowhead: "arrow" }),
     };
   });
 
-  return [...shapes, ...arrows];
+  // Each group's frame wraps its nodes; it goes first so the nodes draw on top of it.
+  const frames = groups
+    .filter((group) => group.nodes?.length)
+    .map((group) => ({
+      id: group.id,
+      type: "frame",
+      label: group.label ?? group.id,
+      children: group.nodes,
+    }));
+
+  return [...frames, ...shapes, ...arrows];
 };
 
 // Fields Claude may change on an existing element. Geometry, text and style only:
@@ -497,6 +599,9 @@ const EDITABLE_FIELDS = [
   "opacity",
   "fontSize",
   "text",
+  "textAlign",
+  "startArrowhead",
+  "endArrowhead",
 ];
 
 export const updateElements = (existing, updates) => {
@@ -511,6 +616,25 @@ export const updateElements = (existing, updates) => {
       throw new Error(`Element "${id}" is a ${element.type}; set "label" to change its text.`);
     }
     if (patch.text !== undefined) patch.originalText = patch.text;
+    for (const end of ["startArrowhead", "endArrowhead"]) {
+      if (patch[end] === "none") patch[end] = null;
+    }
+    if (fields.fontFamily !== undefined) patch.fontFamily = fontFamilyId(fields.fontFamily);
+
+    // On a labelled shape, text styling belongs to its label (a separate text element).
+    const boundLabel = element.boundElements?.find((entry) => entry.type === "text");
+    if (element.type !== "text" && boundLabel) {
+      const textPatch = {};
+      for (const key of ["fontFamily", "fontSize", "textAlign"]) {
+        if (key in patch) {
+          textPatch[key] = patch[key];
+          delete patch[key];
+        }
+      }
+      if (Object.keys(textPatch).length) {
+        changes.set(boundLabel.id, { ...(changes.get(boundLabel.id) ?? {}), ...textPatch });
+      }
+    }
     changes.set(id, { ...(changes.get(id) ?? {}), ...patch });
 
     // A shape's label is a separate text element bound to it.
@@ -525,7 +649,9 @@ export const updateElements = (existing, updates) => {
   );
   return remeasureText(
     updated,
-    [...changes].filter(([, patch]) => "text" in patch),
+    [...changes].filter(
+      ([, patch]) => "text" in patch || "fontFamily" in patch || "fontSize" in patch,
+    ),
   );
 };
 

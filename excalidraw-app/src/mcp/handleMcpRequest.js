@@ -76,7 +76,12 @@ const defaultExportPng = async (api) => {
 const loadDrawingFonts = async (sampleText) => {
   if (!document.fonts?.load) return;
   try {
-    await document.fonts.load("20px Excalifont", sampleText || "Aa");
+    // the three fonts Claude can pick: hand-drawn, normal and code
+    await Promise.all(
+      ["Excalifont", "Nunito", "Comic Shanns"].map((family) =>
+        document.fonts.load(`20px ${family}`, sampleText || "Aa"),
+      ),
+    );
   } catch (err) {
     console.warn("[mcp] Could not preload the drawing font:", err);
   }
@@ -141,11 +146,12 @@ const handlers = {
     return { tabId: tab.id, addedIds: idsOf(result.added) };
   },
 
-  draw_diagram: async (ctx, { tabId, nodes, edges, direction } = {}) => {
-    const specs = layoutDiagram({ nodes, edges, direction });
+  draw_diagram: async (ctx, { tabId, nodes, edges, direction, groups } = {}) => {
+    const specs = layoutDiagram({ nodes, edges, direction, groups });
     const { api, tab, result } = await editTab(ctx, tabId, (scene) => addElements(scene, specs), {
       nodes,
       edges,
+      groups,
     });
     showAdded(api, result.added);
     return { tabId: tab.id, addedIds: idsOf(result.added) };
