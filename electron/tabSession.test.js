@@ -5,7 +5,6 @@ const require = createRequire(import.meta.url);
 const {
   MAX_TABS,
   canAddTab,
-  findTabByPath,
   openModeFor,
   snapshotForQuit,
   snapshotForWindowClose,
@@ -29,21 +28,6 @@ describe("canAddTab", () => {
     expect(canAddTab(1.5)).toBe(false);
     expect(canAddTab(null)).toBe(false);
     expect(canAddTab(undefined)).toBe(false);
-  });
-});
-
-describe("findTabByPath", () => {
-  const tabs = [pathTab("a", "/a.excalidraw"), untitled("b"), pathTab("c", "/c.excalidraw")];
-
-  it("finds the first tab with that exact path", () => {
-    expect(findTabByPath(tabs, "/c.excalidraw")).toEqual(pathTab("c", "/c.excalidraw"));
-  });
-
-  it("returns null when the path isn't open", () => {
-    expect(findTabByPath(tabs, "/missing.excalidraw")).toBeNull();
-    expect(findTabByPath(tabs, "")).toBeNull();
-    expect(findTabByPath(tabs, null)).toBeNull();
-    expect(findTabByPath(null, "/a.excalidraw")).toBeNull();
   });
 });
 

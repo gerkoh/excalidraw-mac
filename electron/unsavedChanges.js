@@ -7,16 +7,6 @@ const DEFAULT_DOCUMENT_STATE = Object.freeze({
   hasContent: false,
 });
 
-// IPC payloads come from the renderer, so anything that isn't strictly `true` is false
-const normalizeDocumentState = (raw) => {
-  if (!raw || typeof raw !== "object") return DEFAULT_DOCUMENT_STATE;
-  return {
-    dirty: raw.dirty === true,
-    hasFilePath: raw.hasFilePath === true,
-    hasContent: raw.hasContent === true,
-  };
-};
-
 // --- "Save changes?" decision ---
 
 // files with a path are auto-saved; only untitled, non-empty, edited drawings can lose work
@@ -73,7 +63,6 @@ const confirmUnsavedChanges = async (state, showMessageBox) => {
 
 module.exports = {
   DEFAULT_DOCUMENT_STATE,
-  normalizeDocumentState,
   needsSavePrompt,
   UNSAVED_CHOICES,
   UNSAVED_ACTIONS,
