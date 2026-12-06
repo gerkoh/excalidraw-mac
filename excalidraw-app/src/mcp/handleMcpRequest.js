@@ -70,14 +70,27 @@ const defaultExportPng = async (api) => {
   }
 };
 
+// Excalidraw loads its hand-drawn font only when a drawing first uses it, and text measured
+// before then gets the narrower fallback font's width: labels come out clipped and arrow
+// lines run through them. So the font, with the glyphs this request uses, loads first.
+const loadDrawingFonts = async (sampleText) => {
+  if (!document.fonts?.load) return;
+  try {
+    await document.fonts.load("20px Excalifont", sampleText || "Aa");
+  } catch (err) {
+    console.warn("[mcp] Could not preload the drawing font:", err);
+  }
+};
+
 // One undoable step, so ⌘Z takes back exactly what Claude did in this call.
 const applyScene = (api, elements) => {
   api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
 };
 
-const editTab = async (ctx, tabId, edit) => {
+const editTab = async (ctx, tabId, edit, params) => {
   const { tab } = resolveTab(ctx, tabId);
   const api = await ctx.waitForApi(tab.id);
+  await (ctx.loadFonts ?? loadDrawingFonts)(JSON.stringify(params ?? {}));
   const result = edit(api.getSceneElementsIncludingDeleted());
   applyScene(api, result.elements);
   ctx.markClaudeEdit(tab.id);
@@ -118,8 +131,11 @@ const handlers = {
   },
 
   add_elements: async (ctx, { tabId, elements, placement } = {}) => {
-    const { api, tab, result } = await editTab(ctx, tabId, (scene) =>
-      addElements(scene, elements, { placement }),
+    const { api, tab, result } = await editTab(
+      ctx,
+      tabId,
+      (scene) => addElements(scene, elements, { placement }),
+      elements,
     );
     showAdded(api, result.added);
     return { tabId: tab.id, addedIds: idsOf(result.added) };
@@ -127,16 +143,22 @@ const handlers = {
 
   draw_diagram: async (ctx, { tabId, nodes, edges, direction } = {}) => {
     const specs = layoutDiagram({ nodes, edges, direction });
-    const { api, tab, result } = await editTab(ctx, tabId, (scene) => addElements(scene, specs));
+    const { api, tab, result } = await editTab(ctx, tabId, (scene) => addElements(scene, specs), {
+      nodes,
+      edges,
+    });
     showAdded(api, result.added);
     return { tabId: tab.id, addedIds: idsOf(result.added) };
   },
 
   update_elements: async (ctx, { tabId, updates } = {}) => {
     if (!Array.isArray(updates) || updates.length === 0) throw new Error("No updates given.");
-    const { tab } = await editTab(ctx, tabId, (scene) => ({
-      elements: updateElements(scene, updates),
-    }));
+    const { tab } = await editTab(
+      ctx,
+      tabId,
+      (scene) => ({ elements: updateElements(scene, updates) }),
+      updates,
+    );
     return { tabId: tab.id, updatedIds: updates.map((update) => update.id) };
   },
 

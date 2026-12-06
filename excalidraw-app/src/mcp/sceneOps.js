@@ -1,6 +1,7 @@
 import dagre from "@dagrejs/dagre";
 import {
   convertToExcalidrawElements,
+  restoreElements,
   getCommonBounds,
   getNonDeletedElements,
   newElementWith,
@@ -515,9 +516,34 @@ export const updateElements = (existing, updates) => {
       changes.set(bound.id, { ...(changes.get(bound.id) ?? {}), text: label, originalText: label });
     }
   }
-  return existing.map((element) =>
+  const updated = existing.map((element) =>
     changes.has(element.id) ? newElementWith(element, changes.get(element.id)) : element,
   );
+  return remeasureText(
+    updated,
+    [...changes].filter(([, patch]) => "text" in patch),
+  );
+};
+
+// New text needs a new size (and a label, its container's wrapping); Excalidraw redoes both
+// when restoring with refreshDimensions. Only the changed text and its container are passed.
+const remeasureText = (elements, changedText) => {
+  if (changedText.length === 0) return elements;
+  const textIds = new Set(changedText.map(([id]) => id));
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const subset = [...textIds].flatMap((id) => {
+    const text = byId.get(id);
+    const container = text.containerId ? byId.get(text.containerId) : null;
+    return container ? [container, text] : [text];
+  });
+  const remeasured = new Map(
+    // refreshDimensions only runs alongside repairBindings. That pass may also edit the
+    // container's bindings (it can't see the arrows), so only the text is kept from it.
+    restoreElements(subset, null, { refreshDimensions: true, repairBindings: true })
+      .filter((element) => textIds.has(element.id))
+      .map((element) => [element.id, element]),
+  );
+  return elements.map((element) => remeasured.get(element.id) ?? element);
 };
 
 export const deleteElements = (existing, ids) => {

@@ -181,6 +181,14 @@ describe("updateElements and deleteElements", () => {
     expect(summarizeElements(after).find((e) => e.id === "a").label).toBe("New");
   });
 
+  it("re-measures a label when its text changes", () => {
+    const before = scene();
+    const labelOf = (elements) =>
+      elements.find((element) => element.type === "text" && element.containerId === "a");
+    const after = updateElements(before, [{ id: "a", label: "A much longer label" }]);
+    expect(labelOf(after).width).toBeGreaterThan(labelOf(before).width);
+  });
+
   it("refuses unknown ids and text on shapes", () => {
     expect(() => updateElements(scene(), [{ id: "zzz", x: 1 }])).toThrow(/No element/);
     expect(() => updateElements(scene(), [{ id: "a", text: "hi" }])).toThrow(/set "label"/);

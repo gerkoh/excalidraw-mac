@@ -38,6 +38,7 @@ beforeEach(() => {
     openPath: vi.fn(async () => "tab-4"),
     markClaudeEdit: vi.fn(),
     exportPng: vi.fn(async () => "iVBORw0KGgo="),
+    loadFonts: vi.fn(async () => {}),
   };
 });
 
@@ -73,6 +74,8 @@ describe("handleMcpRequest", () => {
     expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
     expect(api.scrollToContent).toHaveBeenCalled();
     expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1");
+    // the drawing font loads, with the request's text, before anything is measured
+    expect(ctx.loadFonts).toHaveBeenCalledWith(expect.stringContaining("Browser"));
     expect(apis["tab-2"].updates).toHaveLength(0);
   });
 
