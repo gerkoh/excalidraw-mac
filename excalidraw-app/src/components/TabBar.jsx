@@ -20,20 +20,6 @@ const PlusIcon = () => (
   </svg>
 );
 
-// A hand-drawn squiggle on a violet tile: the drawing's icon, like the app icon on a Rex tab.
-const DrawingIcon = () => (
-  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-    <path
-      d="M1.5 7.5c1.2-3.4 2.4-5 3.2-5 .9 0-.6 4 .4 4 .8 0 1.4-1.3 2.4-2.6"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-
 const nameFor = (tab) => tabLabel(tab.filePath ?? tab.initialFilePath);
 const pathFor = (tab) => tab.filePath ?? tab.initialFilePath ?? null;
 
@@ -59,6 +45,25 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
 
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
+  // The ⌘N badges show only while ⌘ is held, as in Rex, so the tabs stay quiet otherwise.
+  const [commandHeld, setCommandHeld] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event) => setCommandHeld(event.key === "Meta" || event.metaKey);
+    const onKeyUp = (event) => {
+      if (event.key === "Meta" || !event.metaKey) setCommandHeld(false);
+    };
+    // ⌘Tab to another app never delivers the key-up here.
+    const release = () => setCommandHeld(false);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", release);
+    };
+  }, []);
+
   const showCardLater = (tabId, element) => {
     clearTimeout(hoverTimer.current);
     hoverTimer.current = setTimeout(() => {
@@ -79,6 +84,7 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
       role="tablist"
       aria-label="Drawings"
       className={`drawing-tabs drawing-tabs-${theme === "dark" ? "dark" : "light"}`}
+      data-shortcuts={commandHeld ? "true" : "false"}
       style={{
         height: TITLE_BAR_HEIGHT,
         paddingLeft: trafficLights ? TRAFFIC_LIGHT_INSET : 8,
@@ -115,16 +121,12 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
                 className="drawing-tab-main"
                 onClick={() => onSelect(tab.id)}
               >
-                <span className="drawing-tab-icon">
-                  <DrawingIcon />
-                  {/* unsaved changes: a dot on the icon's corner */}
-                  <span className="drawing-tab-dot" aria-hidden="true" />
-                </span>
                 <span className="drawing-tab-label">{name}</span>
                 {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
               </button>
-              {/* The shortcut badge, which gives way to the close button on hover. */}
+              {/* One slot: the unsaved dot, the close button on hover, the ⌘N badge while ⌘ is held. */}
               <span className="drawing-tab-end">
+                <span className="drawing-tab-dot" aria-hidden="true" />
                 {shortcut && (
                   <kbd className="drawing-tab-key" aria-hidden="true">
                     {shortcut}

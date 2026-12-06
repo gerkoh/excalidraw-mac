@@ -36,6 +36,21 @@ describe("TabBar", () => {
     ).toEqual(["⌘1", "⌘2", "⌘3"]);
   });
 
+  it("shows the ⌘ badges only while ⌘ is held", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
+    expect(bar.dataset.shortcuts).toBe("false");
+    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    expect(bar.dataset.shortcuts).toBe("true");
+    fireEvent.keyUp(window, { key: "Meta", metaKey: false });
+    expect(bar.dataset.shortcuts).toBe("false");
+
+    // switching apps with ⌘Tab never sends the key-up
+    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    fireEvent.blur(window);
+    expect(bar.dataset.shortcuts).toBe("false");
+  });
+
   it("marks unsaved drawings for sight and for screen readers", () => {
     renderBar();
     expect(screen.getByRole("tab", { name: /^notes\s*\(edited\)$/ })).toBeTruthy();

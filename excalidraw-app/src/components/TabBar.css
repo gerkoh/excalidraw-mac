@@ -11,7 +11,6 @@
   --tab-control-hover: rgba(255, 255, 255, 0.14);
   --tab-divider: rgba(255, 255, 255, 0.12);
   --tab-accent: #a8a5ff; /* Excalidraw's dark-mode brand violet */
-  --tab-icon: #6965db; /* Excalidraw's brand violet */
 
   display: flex;
   align-items: center;
@@ -103,7 +102,7 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 4px 0 6px;
+  padding: 0 4px 0 12px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -115,37 +114,32 @@
   outline: none;
 }
 
-.drawing-tab-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: linear-gradient(180deg, #7b78e6, var(--tab-icon));
-  color: #fff;
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
-}
-
-.drawing-tab:not([data-active="true"]) .drawing-tab-icon {
-  opacity: 0.85;
-}
-
+/* Unsaved changes: a dot in the end slot, hidden while the close button or a badge is there. */
 .drawing-tab-dot {
   position: absolute;
-  top: -2px;
-  right: -2px;
+  inset: 0;
+  margin: auto;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--tab-text-strong);
-  box-shadow: 0 0 0 1.5px var(--tab-bar-bg);
+  background: currentColor;
   opacity: 0;
+  transition: opacity 100ms ease;
 }
 
 .drawing-tab[data-dirty="true"] .drawing-tab-dot {
+  opacity: 0.85;
+}
+
+.drawing-tab[data-active="true"][data-dirty="true"] .drawing-tab-dot {
+  background: var(--tab-accent);
   opacity: 1;
+}
+
+.drawing-tab[data-dirty="true"]:hover .drawing-tab-dot,
+.drawing-tab[data-dirty="true"]:focus-within .drawing-tab-dot,
+.drawing-tabs[data-shortcuts="true"] .drawing-tab[data-dirty="true"] .drawing-tab-dot {
+  opacity: 0;
 }
 
 /* Long titles fade out at the end instead of being cut off with an ellipsis. */
@@ -189,7 +183,12 @@
     BlinkMacSystemFont,
     sans-serif;
   letter-spacing: 0.02em;
+  opacity: 0;
   transition: opacity 100ms ease;
+}
+
+.drawing-tabs[data-shortcuts="true"] .drawing-tab-key {
+  opacity: 1;
 }
 
 .drawing-tab-close {
@@ -212,14 +211,15 @@
   transition: opacity 100ms ease;
 }
 
-.drawing-tab:hover .drawing-tab-key,
-.drawing-tab:focus-within .drawing-tab-key {
-  opacity: 0;
-}
-
 .drawing-tab:hover .drawing-tab-close,
 .drawing-tab:focus-within .drawing-tab-close {
   opacity: 0.8;
+}
+
+/* While ⌘ is held the badges take the slot, even on the hovered tab. */
+.drawing-tabs[data-shortcuts="true"] .drawing-tab-close {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .drawing-tab .drawing-tab-close:hover {
@@ -328,6 +328,7 @@
   .drawing-tab::before,
   .drawing-tab-new,
   .drawing-tab-key,
+  .drawing-tab-dot,
   .drawing-tab-close {
     transition: none;
   }
