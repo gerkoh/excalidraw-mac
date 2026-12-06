@@ -38,7 +38,16 @@ const statusFor = (tab) => {
 // ⌘1…⌘8 match the tab's position; the window can hold at most MAX_TABS (8) tabs.
 const shortcutFor = (index) => (index < MAX_TABS ? `⌘${index + 1}` : null);
 
-const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew }) => {
+const TabBar = ({
+  theme,
+  tabs,
+  activeId,
+  claudeTabIds,
+  trafficLights,
+  onSelect,
+  onClose,
+  onNew,
+}) => {
   const canAdd = canAddTab(tabs.length);
   const [card, setCard] = useState(null);
   const hoverTimer = useRef(null);
@@ -97,6 +106,7 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
           const active = tab.id === activeId;
           const name = nameFor(tab);
           const shortcut = shortcutFor(index);
+          const claudeEditing = claudeTabIds?.has(tab.id) ?? false;
           return (
             <div
               key={tab.id}
@@ -123,6 +133,14 @@ const TabBar = ({ theme, tabs, activeId, trafficLights, onSelect, onClose, onNew
               >
                 <span className="drawing-tab-label">{name}</span>
                 {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
+                {claudeEditing && (
+                  <>
+                    <span className="drawing-tab-claude" aria-hidden="true">
+                      Claude
+                    </span>
+                    <span className="drawing-tab-sr"> (Claude edited)</span>
+                  </>
+                )}
               </button>
               {/* One slot: the unsaved dot, the close button on hover, the ⌘N badge while ⌘ is held. */}
               <span className="drawing-tab-end">

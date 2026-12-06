@@ -29,6 +29,10 @@ export default [
         clearInterval: "readonly",
         Array: "readonly",
         fetch: "readonly",
+        URL: "readonly",
+        Blob: "readonly",
+        Image: "readonly",
+        XMLSerializer: "readonly",
       },
     },
     settings: {
@@ -44,7 +48,7 @@ export default [
 
   // Electron main process + preload (CommonJS, Node globals)
   {
-    files: ["main.js", "preload.js", "electron/**/*.js"],
+    files: ["main.js", "preload.js", "electron/**/*.js", "mcp/**/*.cjs"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "commonjs",
@@ -77,10 +81,11 @@ export default [
 
   // Vite + Vitest config (ESM, Node)
   {
-    files: ["vite.config.mjs", "vitest.config.mjs"],
+    files: ["vite.config.mjs", "vitest.config.mjs", "mcp/vite.config.mjs"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
+      globals: { URL: "readonly" },
     },
   },
 
@@ -96,6 +101,8 @@ export default [
         console: "readonly",
         process: "readonly",
         HTMLCanvasElement: "readonly",
+        document: "readonly",
+        setTimeout: "readonly",
         URL: "readonly",
         Blob: "readonly",
         fetch: "readonly",
@@ -108,6 +115,6 @@ export default [
 
   // Ignore build output & dependencies
   {
-    ignores: ["node_modules/", "dist/", "excalidraw-app/dist/"],
+    ignores: ["node_modules/", "dist/", "excalidraw-app/dist/", "mcp/dist/"],
   },
 ];

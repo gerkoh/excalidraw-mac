@@ -1,0 +1,278 @@
+import fs from "fs";
+import net from "net";
+import os from "os";
+import path from "path";
+import { createRequire } from "module";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const require = createRequire(import.meta.url);
+const {
+  createMcpSocketServer,
+  createRendererRouter,
+  parseGlobalTabId,
+  toGlobalTabId,
+} = require("./mcpBridge");
+
+// --- socket server, against a real Unix socket ---
+
+const connect = (socketPath) =>
+  new Promise((resolve, reject) => {
+    const socket = net.createConnection(socketPath, () => resolve(socket));
+    socket.once("error", reject);
+  });
+
+const request = (socket, message) =>
+  new Promise((resolve) => {
+    let buffer = "";
+    const onData = (chunk) => {
+      buffer += chunk;
+      const newline = buffer.indexOf("\n");
+      if (newline === -1) return;
+      socket.off("data", onData);
+      resolve(JSON.parse(buffer.slice(0, newline)));
+    };
+    socket.setEncoding("utf8");
+    socket.on("data", onData);
+    socket.write(typeof message === "string" ? message : `${JSON.stringify(message)}\n`);
+  });
+
+describe("createMcpSocketServer", () => {
+  let dir;
+  let socketPath;
+  let server;
+  let client;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-"));
+    socketPath = path.join(dir, "mcp.sock");
+  });
+
+  afterEach(async () => {
+    client?.destroy();
+    await server?.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("answers requests with results and errors, on an owner-only socket", async () => {
+    const handle = vi.fn(async (method, params) => {
+      if (method === "boom") throw new Error("nope");
+      return { echo: params };
+    });
+    server = createMcpSocketServer({ net, fs, socketPath, handle });
+    await server.start();
+    expect(fs.statSync(socketPath).mode & 0o777).toBe(0o600);
+
+    client = await connect(socketPath);
+    expect(await request(client, { id: 1, method: "list_tabs", params: { a: 1 } })).toEqual({
+      id: 1,
+      result: { echo: { a: 1 } },
+    });
+    expect(await request(client, { id: 2, method: "boom" })).toEqual({
+      id: 2,
+      error: { message: "nope" },
+    });
+    expect(await request(client, "not json\n")).toEqual({
+      id: null,
+      error: { message: "Malformed request." },
+    });
+  });
+
+  it("leaves another running copy's socket alone", async () => {
+    const other = createMcpSocketServer({ net, fs, socketPath, handle: async () => "other" });
+    await other.start();
+    server = createMcpSocketServer({ net, fs, socketPath, handle: async () => "mine" });
+    await expect(server.start()).rejects.toThrow(/Another copy/);
+    client = await connect(socketPath);
+    expect(await request(client, { id: 1, method: "list_tabs" })).toEqual({
+      id: 1,
+      result: "other",
+    });
+    client.destroy();
+    await other.stop();
+  });
+
+  it("replaces a stale socket file and removes the socket on stop", async () => {
+    fs.writeFileSync(socketPath, "left over from a crash");
+    server = createMcpSocketServer({ net, fs, socketPath, handle: async () => ({}) });
+    await server.start();
+    expect(server.isRunning()).toBe(true);
+    await server.stop();
+    expect(server.isRunning()).toBe(false);
+    expect(fs.existsSync(socketPath)).toBe(false);
+  });
+});
+
+// --- routing between windows ---
+
+const fakeWindow = (id, answer) => {
+  const win = {
+    webContents: {
+      id,
+      send: vi.fn((channel, { requestId, method, params }) => {
+        Promise.resolve()
+          .then(() => answer(method, params))
+          .then(
+            (result) => router.handleResponse(id, { requestId, result }),
+            (err) => router.handleResponse(id, { requestId, error: err.message }),
+          );
+      }),
+    },
+    isDestroyed: () => false,
+  };
+  return win;
+};
+
+let router;
+
+describe("createRendererRouter", () => {
+  let windows;
+  let focused;
+
+  beforeEach(() => {
+    windows = [
+      fakeWindow(7, (method, params) =>
+        method === "list_tabs"
+          ? { tabs: [{ tabId: "tab-1", name: "plan" }] }
+          : { tabId: params.tabId ?? "tab-1", method },
+      ),
+      fakeWindow(9, (method) =>
+        method === "list_tabs" ? { tabs: [{ tabId: "tab-1", name: "other" }] } : { tabId: "tab-5" },
+      ),
+    ];
+    focused = windows[1];
+    router = createRendererRouter({
+      getWindows: () => windows,
+      getFocusedWindow: () => focused,
+      isAllowedPath: (p) => p.endsWith(".excalidraw") && p.startsWith("/"),
+      isReadableFile: (p) => p !== "/missing.excalidraw",
+      timeoutMs: 50,
+    });
+    for (const win of windows) router.markReady(win.webContents.id);
+  });
+
+  it("waits for the first window when tabs are listed right after launch", async () => {
+    windows = [];
+    const answer = router.route("list_tabs");
+    await Promise.resolve();
+    windows = [fakeWindow(12, () => ({ tabs: [{ tabId: "tab-1", name: "plan" }] }))];
+    router.markReady(12);
+    expect((await answer).tabs).toEqual([
+      { tabId: "w12:tab-1", name: "plan", window: 1, focusedWindow: false },
+    ]);
+  });
+
+  it("holds a request until a loading window says it is ready", async () => {
+    const win = fakeWindow(11, () => ({ tabs: [] }));
+    windows = [win];
+    router.markNotReady(11);
+    const answer = router.route("list_tabs");
+    await Promise.resolve();
+    expect(win.webContents.send).not.toHaveBeenCalled();
+    router.markReady(11);
+    expect(await answer).toEqual({ tabs: [] });
+  });
+
+  it("lists every window's tabs with window-qualified ids", async () => {
+    expect(await router.route("list_tabs")).toEqual({
+      tabs: [
+        { tabId: "w7:tab-1", name: "plan", window: 1, focusedWindow: false },
+        { tabId: "w9:tab-1", name: "other", window: 2, focusedWindow: true },
+      ],
+    });
+  });
+
+  it("sends a tab's request to its own window, and others to the focused window", async () => {
+    expect(await router.route("read_drawing", { tabId: "w7:tab-1" })).toEqual({
+      tabId: "w7:tab-1",
+      method: "read_drawing",
+    });
+    expect(windows[0].webContents.send).toHaveBeenLastCalledWith("mcp-request", {
+      requestId: expect.any(Number),
+      method: "read_drawing",
+      params: { tabId: "tab-1" },
+    });
+    expect(await router.route("new_tab")).toEqual({ tabId: "w9:tab-5" });
+  });
+
+  it("writes an exported image through main, next to the drawing", async () => {
+    const writeExport = vi.fn(async ({ drawingPath, format }) => ({
+      path: drawingPath.replace(".excalidraw", `.${format}`),
+      format,
+      bytes: 3,
+    }));
+    windows = [
+      fakeWindow(4, () => ({
+        tabId: "tab-2",
+        drawingPath: "/d/plan.excalidraw",
+        format: "png",
+        data: "AAAA",
+        width: 800,
+        height: 600,
+      })),
+    ];
+    router = createRendererRouter({
+      getWindows: () => windows,
+      getFocusedWindow: () => windows[0],
+      isAllowedPath: () => true,
+      isReadableFile: () => true,
+      writeExport,
+      timeoutMs: 50,
+    });
+    router.markReady(4);
+    expect(await router.route("export_image", { fileName: "cover", includeImage: true })).toEqual({
+      tabId: "w4:tab-2",
+      path: "/d/plan.png",
+      format: "png",
+      bytes: 3,
+      width: 800,
+      height: 600,
+      image: "AAAA",
+    });
+    expect(writeExport).toHaveBeenCalledWith({
+      drawingPath: "/d/plan.excalidraw",
+      format: "png",
+      data: "AAAA",
+      fileName: "cover",
+    });
+  });
+
+  it("refuses unknown methods, bad tab ids and files it may not open", async () => {
+    await expect(router.route("rm_rf")).rejects.toThrow(/Unknown method/);
+    await expect(router.route("read_drawing", { tabId: "tab-1" })).rejects.toThrow(/list_tabs/);
+    await expect(router.route("read_drawing", { tabId: "w99:tab-1" })).rejects.toThrow(/closed/);
+    await expect(router.route("open_file", { filePath: "/etc/passwd" })).rejects.toThrow(
+      /\.excalidraw/,
+    );
+    await expect(router.route("open_file", { filePath: "/missing.excalidraw" })).rejects.toThrow(
+      /Cannot read/,
+    );
+  });
+
+  it("times out when a window never answers, and ignores answers from the wrong window", async () => {
+    windows = [{ webContents: { id: 3, send: vi.fn() }, isDestroyed: () => false }];
+    focused = null;
+    router.markReady(3);
+    const pending = router.route("list_tabs");
+    await Promise.resolve();
+    const { requestId } = windows[0].webContents.send.mock.calls[0][1];
+    router.handleResponse(4, { requestId, result: { tabs: [] } });
+    await expect(pending).rejects.toThrow(/did not answer/);
+  });
+
+  it("fails a closed window's requests right away", async () => {
+    windows = [{ webContents: { id: 3, send: vi.fn() }, isDestroyed: () => false }];
+    const pending = router.route("view_drawing", { tabId: "w3:tab-1" });
+    router.forgetWindow(3);
+    await expect(pending).rejects.toThrow(/closed/);
+  });
+});
+
+describe("tab ids", () => {
+  it("round-trips window-qualified ids", () => {
+    expect(parseGlobalTabId(toGlobalTabId(12, "tab-4"))).toEqual({
+      webContentsId: 12,
+      tabId: "tab-4",
+    });
+    expect(parseGlobalTabId("tab-4")).toBeNull();
+  });
+});

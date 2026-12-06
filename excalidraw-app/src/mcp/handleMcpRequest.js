@@ -1,0 +1,266 @@
+import { CaptureUpdateAction, exportToSvg, getCommonBounds } from "@excalidraw/excalidraw";
+import { tabLabel } from "../tabs/tabModel";
+import {
+  addElements,
+  deleteElements,
+  layoutDiagram,
+  summarizeElements,
+  updateElements,
+} from "./sceneOps";
+
+// Runs one request from Claude (relayed by main over IPC) against this window's tabs.
+// Tab ids here are this window's own ("tab-3"); main adds the window prefix.
+//
+// ctx: {
+//   getSession(): { tabs, activeId }
+//   waitForApi(tabId): Promise<ExcalidrawImperativeAPI>   resolves once the tab's canvas is ready
+//   addTab(): string | null                               new tab id, or null at the tab cap
+//   openPath(filePath): Promise<string | null>            id of the tab showing that file
+//   markClaudeEdit(tabId): void                           flashes the "Claude" marker on the tab
+//   exportPng?(api): Promise<string>                      base64 PNG (injectable for tests)
+// }
+
+const describeTab = (tab, activeId) => ({
+  tabId: tab.id,
+  name: tabLabel(tab.filePath ?? tab.initialFilePath),
+  filePath: tab.filePath ?? tab.initialFilePath ?? null,
+  unsaved: Boolean(tab.dirty),
+  active: tab.id === activeId,
+});
+
+const resolveTab = (ctx, tabId) => {
+  const session = ctx.getSession();
+  if (!session) throw new Error("This window is still loading.");
+  const id = tabId ?? session.activeId;
+  const tab = session.tabs.find((candidate) => candidate.id === id);
+  if (!tab) throw new Error(`No tab with id "${tabId}". Call list_tabs for the open tabs.`);
+  return { tab, session };
+};
+
+// The longest side of view_drawing's preview, which Claude reads as an image.
+const PREVIEW_MAX_SIDE = 1600;
+// The longest side of an exported PNG: sharp in a README or on a slide, without a wide
+// diagram at scale 2 becoming an 8000-pixel file.
+const EXPORT_MAX_SIDE = 4096;
+
+// Renders the drawing through Excalidraw's SVG export, which (unlike its PNG export) cuts
+// arrow lines around their labels the way the canvas does. PNGs are drawn from that SVG.
+// Returns { data, width, height }: base64 for PNG, SVG markup for SVG.
+const defaultRenderDrawing = async (
+  api,
+  { format = "png", scale = 1, maxSide = null, background = true, dark = false } = {},
+) => {
+  const elements = api.getSceneElements();
+  if (elements.length === 0) throw new Error("The drawing is empty.");
+  const svg = await exportToSvg({
+    elements,
+    appState: { ...api.getAppState(), exportBackground: background, exportWithDarkMode: dark },
+    files: api.getFiles(),
+    exportPadding: 24,
+  });
+  const width = Number(svg.getAttribute("width"));
+  const height = Number(svg.getAttribute("height"));
+  const markup = new XMLSerializer().serializeToString(svg);
+  if (format === "svg") return { data: markup, width, height };
+
+  const factor = maxSide ? Math.min(scale, maxSide / Math.max(width, height)) : scale;
+  const url = URL.createObjectURL(new Blob([markup], { type: "image/svg+xml" }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(width * factor);
+    canvas.height = Math.round(height * factor);
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    return {
+      data: canvas.toDataURL("image/png").split(",")[1],
+      width: canvas.width,
+      height: canvas.height,
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+// Excalidraw loads its hand-drawn font only when a drawing first uses it, and text measured
+// before then gets the narrower fallback font's width: labels come out clipped and arrow
+// lines run through them. So the font, with the glyphs this request uses, loads first.
+const loadDrawingFonts = async (sampleText) => {
+  if (!document.fonts?.load) return;
+  try {
+    // the three fonts Claude can pick: hand-drawn, normal and code
+    await Promise.all(
+      ["Excalifont", "Nunito", "Comic Shanns"].map((family) =>
+        document.fonts.load(`20px ${family}`, sampleText || "Aa"),
+      ),
+    );
+  } catch (err) {
+    console.warn("[mcp] Could not preload the drawing font:", err);
+  }
+};
+
+// One undoable step, so ⌘Z takes back exactly what Claude did in this call.
+const applyScene = (api, elements) => {
+  api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+};
+
+const editTab = async (ctx, tabId, edit, params) => {
+  const { tab } = resolveTab(ctx, tabId);
+  const api = await ctx.waitForApi(tab.id);
+  await (ctx.loadFonts ?? loadDrawingFonts)(JSON.stringify(params ?? {}));
+  const result = edit(api.getSceneElementsIncludingDeleted());
+  applyScene(api, result.elements);
+  ctx.markClaudeEdit(tab.id);
+  return { api, tab, result };
+};
+
+// Share of the window the content may fill: Excalidraw's own fit counts the strip under the
+// floating toolbar as free, so a drawing that "fits" can have its top hidden by the toolbar.
+const VIEW_MARGIN = 0.85;
+
+// Scrolls and zooms so the elements fit inside the margin, never zooming in past 100% (one
+// small box shouldn't fill the screen).
+export const fitCamera = (api, elements) => {
+  const [x1, y1, x2, y2] = getCommonBounds(elements);
+  const { width, height } = api.getAppState();
+  const room = Math.min(width / Math.max(x2 - x1, 1), height / Math.max(y2 - y1, 1));
+  api.scrollToContent(elements, {
+    fitToViewport: true,
+    viewportZoomFactor: Math.min(VIEW_MARGIN, 1 / room),
+    animate: true,
+  });
+};
+
+const showAdded = (api, added) => {
+  const shapes = added.filter((element) => !element.containerId);
+  if (shapes.length > 0) fitCamera(api, shapes);
+};
+
+// Ids Claude can use: shapes, text and arrows, not the label text Excalidraw binds to them.
+const idsOf = (added) => added.filter((element) => !element.containerId).map((e) => e.id);
+
+const handlers = {
+  list_tabs: async (ctx) => {
+    const session = ctx.getSession();
+    if (!session) return { tabs: [] };
+    return { tabs: session.tabs.map((tab) => describeTab(tab, session.activeId)) };
+  },
+
+  read_drawing: async (ctx, { tabId } = {}) => {
+    const { tab, session } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    return {
+      ...describeTab(tab, session.activeId),
+      elements: summarizeElements(api.getSceneElementsIncludingDeleted()),
+    };
+  },
+
+  view_drawing: async (ctx, { tabId } = {}) => {
+    const { tab } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const { data } = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
+      format: "png",
+      scale: 2,
+      maxSide: PREVIEW_MAX_SIDE,
+    });
+    return { tabId: tab.id, image: data, mimeType: "image/png" };
+  },
+
+  // Renders the image; main writes it next to the drawing (the window has no file access).
+  export_image: async (ctx, { tabId, format = "png", scale = 2, background, darkMode } = {}) => {
+    const { tab } = resolveTab(ctx, tabId);
+    if (!tab.filePath) {
+      throw new Error("Save this drawing first (⌘S): images are written next to its file.");
+    }
+    const api = await ctx.waitForApi(tab.id);
+    const rendered = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
+      format,
+      scale,
+      maxSide: EXPORT_MAX_SIDE,
+      background: background ?? true,
+      dark: darkMode ?? false,
+    });
+    return { tabId: tab.id, drawingPath: tab.filePath, format, ...rendered };
+  },
+
+  add_elements: async (ctx, { tabId, elements, placement } = {}) => {
+    const { api, tab, result } = await editTab(
+      ctx,
+      tabId,
+      (scene) => addElements(scene, elements, { placement }),
+      elements,
+    );
+    showAdded(api, result.added);
+    return { tabId: tab.id, addedIds: idsOf(result.added) };
+  },
+
+  draw_diagram: async (ctx, { tabId, nodes, edges, direction, groups } = {}) => {
+    const specs = layoutDiagram({ nodes, edges, direction, groups });
+    const { api, tab, result } = await editTab(ctx, tabId, (scene) => addElements(scene, specs), {
+      nodes,
+      edges,
+      groups,
+    });
+    showAdded(api, result.added);
+    return { tabId: tab.id, addedIds: idsOf(result.added) };
+  },
+
+  update_elements: async (ctx, { tabId, updates } = {}) => {
+    if (!Array.isArray(updates) || updates.length === 0) throw new Error("No updates given.");
+    const { tab } = await editTab(
+      ctx,
+      tabId,
+      (scene) => ({ elements: updateElements(scene, updates) }),
+      updates,
+    );
+    return { tabId: tab.id, updatedIds: updates.map((update) => update.id) };
+  },
+
+  delete_elements: async (ctx, { tabId, ids } = {}) => {
+    if (!Array.isArray(ids) || ids.length === 0) throw new Error("No element ids given.");
+    const { tab } = await editTab(ctx, tabId, (scene) => ({
+      elements: deleteElements(scene, ids),
+    }));
+    return { tabId: tab.id, deletedIds: ids };
+  },
+
+  // Zooms and scrolls so the drawing (or the given elements) fits the window, never past
+  // 100%, and shows that tab, so the user sees the finished result.
+  fit_view: async (ctx, { tabId, ids } = {}) => {
+    const { tab, session } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const live = api.getSceneElements();
+    const wanted = Array.isArray(ids) && ids.length ? new Set(ids) : null;
+    const targets = wanted
+      ? live.filter((element) => wanted.has(element.id) || wanted.has(element.frameId))
+      : live;
+    if (targets.length === 0)
+      throw new Error(wanted ? "None of those ids are in the drawing." : "The drawing is empty.");
+    if (session.activeId !== tab.id) ctx.selectTab?.(tab.id);
+    fitCamera(api, targets);
+    return { tabId: tab.id, shown: targets.length };
+  },
+
+  new_tab: async (ctx) => {
+    const tabId = ctx.addTab();
+    if (!tabId) throw new Error("This window already has the most tabs it can hold.");
+    ctx.markClaudeEdit(tabId);
+    return { tabId };
+  },
+
+  open_file: async (ctx, { filePath } = {}) => {
+    if (typeof filePath !== "string" || filePath === "") throw new Error("No file path given.");
+    const tabId = await ctx.openPath(filePath);
+    if (!tabId) throw new Error("The file was not opened.");
+    return { tabId };
+  },
+};
+
+export const MCP_METHODS = Object.keys(handlers);
+
+export const handleMcpRequest = async (ctx, method, params) => {
+  const handler = handlers[method];
+  if (!handler) throw new Error(`Unknown method "${method}".`);
+  return handler(ctx, params ?? {});
+};

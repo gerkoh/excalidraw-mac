@@ -9,7 +9,12 @@ export default defineConfig({
         test: {
           name: "main",
           environment: "node",
-          include: ["*.test.js", "electron/**/*.test.js", "shared/**/*.test.js"],
+          include: [
+            "*.test.js",
+            "electron/**/*.test.js",
+            "shared/**/*.test.js",
+            "mcp/**/*.test.js",
+          ],
         },
       },
       {

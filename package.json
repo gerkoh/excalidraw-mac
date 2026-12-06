@@ -8,7 +8,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "vite build",
+    "build": "vite build && vite build --config mcp/vite.config.mjs",
     "dmg": "electron-builder",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -21,7 +21,9 @@
     "electron-store": "^12.0.0"
   },
   "devDependencies": {
+    "@dagrejs/dagre": "^3.1.4",
     "@excalidraw/excalidraw": "^0.18.1",
+    "@modelcontextprotocol/server": "^2.4.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.1.2",
@@ -36,7 +38,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vite": "^8.3.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "lodash-es": "^4.18.1",
@@ -61,7 +64,11 @@
       "excalidraw-app/icon.png"
     ],
     "extraResources": [
-      "config.json"
+      "config.json",
+      {
+        "from": "mcp/dist/excalidraw-mac-mcp.cjs",
+        "to": "mcp/excalidraw-mac-mcp.cjs"
+      }
     ],
     "protocols": [
       {

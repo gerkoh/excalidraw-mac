@@ -8,12 +8,13 @@ const tabs = [
   { id: "tab-3", filePath: null, initialFilePath: null, dirty: false },
 ];
 
-const renderBar = () =>
+const renderBar = (claudeTabIds) =>
   render(
     <TabBar
       theme="dark"
       tabs={tabs}
       activeId="tab-1"
+      claudeTabIds={claudeTabIds}
       trafficLights
       onSelect={vi.fn()}
       onClose={vi.fn()}
@@ -49,6 +50,15 @@ describe("TabBar", () => {
     fireEvent.keyDown(window, { key: "Meta", metaKey: true });
     fireEvent.blur(window);
     expect(bar.dataset.shortcuts).toBe("false");
+  });
+
+  it("marks the tabs Claude just edited, for sight and for screen readers", () => {
+    renderBar(new Set(["tab-2"]));
+    expect(
+      screen.getByRole("tab", { name: /^notes\s*\(edited\)\s*\(Claude edited\)$/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "plan" })).toBeTruthy();
+    expect(document.querySelectorAll(".drawing-tab-claude")).toHaveLength(1);
   });
 
   it("marks unsaved drawings for sight and for screen readers", () => {

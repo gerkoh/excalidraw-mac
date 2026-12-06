@@ -1,0 +1,484 @@
+import { describe, expect, it } from "vitest";
+import "../test/excalidrawTextStubs";
+
+const { addElements, deleteElements, layoutDiagram, summarizeElements, updateElements, wrapLabel } =
+  await import("./sceneOps");
+
+const box = (id, x, y, label) => ({ id, type: "rectangle", x, y, width: 100, height: 60, label });
+
+describe("addElements", () => {
+  it("binds arrows to shapes made in the same call and labels the shapes", () => {
+    const { elements, added } = addElements(
+      [],
+      [
+        box("a", 0, 0, "Client"),
+        box("b", 300, 0, "Server"),
+        { id: "ab", type: "arrow", x: 100, y: 30, width: 200, height: 0, from: "a", to: "b" },
+      ],
+    );
+    expect(elements).toHaveLength(added.length);
+    const arrow = added.find((e) => e.id === "ab");
+    expect(arrow.startBinding.elementId).toBe("a");
+    expect(arrow.endBinding.elementId).toBe("b");
+    const summary = summarizeElements(added);
+    expect(summary.find((e) => e.id === "a").label).toBe("Client");
+    expect(summary.find((e) => e.id === "ab")).toMatchObject({ from: "a", to: "b" });
+    // the label text element is folded into its shape
+    expect(summary).toHaveLength(3);
+  });
+
+  it("places new elements to the right of the existing drawing", () => {
+    const first = addElements([], [box("a", 0, 0, "One")]).elements;
+    const { added } = addElements(first, [box("b", 0, 0, "Two")]);
+    const shape = added.find((e) => e.id === "b");
+    expect(shape.x).toBeGreaterThan(100);
+    expect(shape.y).toBe(0);
+  });
+
+  it("keeps coordinates as given when placement is exact", () => {
+    const first = addElements([], [box("a", 0, 0)]).elements;
+    const { added } = addElements(first, [box("b", 5, 7)], { placement: "exact" });
+    expect(added[0]).toMatchObject({ x: 5, y: 7 });
+  });
+
+  it("rejects arrows to unknown or unbindable elements, and duplicate ids", () => {
+    expect(() =>
+      addElements([], [{ id: "x", type: "arrow", x: 0, y: 0, from: "nope", to: "nope" }]),
+    ).toThrow(/neither in this call nor in the drawing/);
+    const first = addElements([], [box("a", 0, 0)]).elements;
+    expect(() => addElements(first, [box("a", 0, 0)])).toThrow(/already exists/);
+    const withLine = addElements([], [{ id: "l", type: "line", x: 0, y: 0, width: 50 }]).elements;
+    expect(() =>
+      addElements(withLine, [{ id: "y", type: "arrow", x: 0, y: 0, from: "l" }]),
+    ).toThrow(/cannot attach/);
+    expect(() =>
+      addElements(first, [{ id: "r", type: "rectangle", x: 0, y: 0, from: "a" }]),
+    ).toThrow(/Only arrows and lines/);
+  });
+
+  it("connects a new arrow to shapes already in the drawing, recording both sides", () => {
+    const first = addElements([], [box("a", 0, 0, "Old"), box("b", 400, 0, "Older")]).elements;
+    const { elements, added } = addElements(first, [
+      { type: "arrow", x: 0, y: 0, from: "a", to: "b", label: "calls" },
+    ]);
+    const arrow = added.find((element) => element.type === "arrow");
+    expect(arrow.id).toMatch(/^claude-/);
+    expect(arrow.startBinding).toMatchObject({ elementId: "a" });
+    expect(arrow.endBinding).toMatchObject({ elementId: "b" });
+    const a = elements.find((element) => element.id === "a");
+    const b = elements.find((element) => element.id === "b");
+    expect(a.boundElements).toContainEqual({ id: arrow.id, type: "arrow" });
+    expect(b.boundElements).toContainEqual({ id: arrow.id, type: "arrow" });
+    // starts just right of a (x 0..100) and ends just left of b (x 400..500), not moved aside
+    expect(arrow.x).toBeGreaterThan(100);
+    expect(arrow.x).toBeLessThan(110);
+    expect(arrow.x + arrow.points.at(-1)[0]).toBeGreaterThan(390);
+    expect(arrow.x + arrow.points.at(-1)[0]).toBeLessThan(400);
+    expect(summarizeElements(elements).find((e) => e.id === arrow.id)).toMatchObject({
+      from: "a",
+      to: "b",
+      label: "calls",
+    });
+  });
+});
+
+describe("layoutDiagram", () => {
+  it("lays nodes out left to right with bound arrows", () => {
+    const specs = layoutDiagram({
+      nodes: [
+        { id: "a", label: "Browser" },
+        { id: "b", label: "API" },
+        { id: "c", label: "Database", shape: "ellipse" },
+      ],
+      edges: [
+        { from: "a", to: "b", label: "HTTPS" },
+        { from: "b", to: "c" },
+      ],
+    });
+    const { added } = addElements([], specs);
+    const shape = (id) => added.find((e) => e.id === id);
+    expect(shape("a").x).toBeLessThan(shape("b").x);
+    expect(shape("b").x).toBeLessThan(shape("c").x);
+    expect(shape("c").type).toBe("ellipse");
+    const arrows = added.filter((e) => e.type === "arrow");
+    expect(arrows).toHaveLength(2);
+    expect(arrows[0].startBinding.elementId).toBe("a");
+  });
+
+  it("sizes diamonds for their text and routes a loop back around the other nodes", () => {
+    const specs = layoutDiagram({
+      nodes: [
+        { id: "pay", label: "Payment" },
+        { id: "ok", label: "Payment ok?", shape: "diamond" },
+        { id: "done", label: "Done" },
+        { id: "retry", label: "Retry payment" },
+      ],
+      edges: [
+        { from: "pay", to: "ok" },
+        { from: "ok", to: "done", label: "yes" },
+        { from: "ok", to: "retry", label: "no" },
+        { from: "retry", to: "pay" },
+      ],
+    });
+    const diamond = specs.find((spec) => spec.id === "ok");
+    expect(diamond.width).toBeGreaterThanOrEqual(170);
+    expect(diamond.height).toBeGreaterThanOrEqual(110);
+
+    const { added } = addElements([], specs);
+    const arrows = added.filter((element) => element.type === "arrow");
+    expect(arrows.every((arrow) => arrow.startBinding && arrow.endBinding)).toBe(true);
+    // the loop back to Payment bends instead of cutting straight through the diamond
+    const loop = arrows.find((arrow) => arrow.id.startsWith("retry-to-pay"));
+    expect(loop.points.length).toBeGreaterThan(2);
+  });
+
+  it("routes a loop back below the nodes it passes, and keeps forward edges straight", () => {
+    const specs = layoutDiagram({
+      nodes: [
+        { id: "cart", label: "Cart" },
+        { id: "pay", label: "Payment" },
+        { id: "ok", label: "Payment ok?", shape: "diamond" },
+        { id: "done", label: "Done" },
+      ],
+      edges: [
+        { from: "cart", to: "pay" },
+        { from: "pay", to: "ok" },
+        { from: "ok", to: "done", label: "yes" },
+        { from: "ok", to: "pay", label: "no" },
+      ],
+    });
+    const node = (id) => specs.find((spec) => spec.id === id);
+    const lowest = Math.max(...["pay", "ok"].map((id) => node(id).y + node(id).height));
+    const loop = specs.find((spec) => spec.id.startsWith("ok-to-pay"));
+    expect(loop.route).toHaveLength(2);
+    expect(loop.route.every((point) => point.y > lowest)).toBe(true);
+    expect(specs.find((spec) => spec.id.startsWith("pay-to-ok")).route).toBeUndefined();
+    // "Payment ok?" is wrapped, so the diamond isn't stretched wide
+    expect(node("ok").label).toBe("Payment\nok?");
+    expect(node("ok").width).toBeLessThanOrEqual(200);
+  });
+
+  it("rejects edges to unknown nodes and duplicate node ids", () => {
+    expect(() => layoutDiagram({ nodes: [{ id: "a" }], edges: [{ from: "a", to: "z" }] })).toThrow(
+      /does not exist/,
+    );
+    expect(() => layoutDiagram({ nodes: [{ id: "a" }, { id: "a" }] })).toThrow(/Duplicate/);
+  });
+});
+
+describe("updateElements and deleteElements", () => {
+  const scene = () => addElements([], [box("a", 0, 0, "Old"), box("b", 300, 0, "Keep")]).elements;
+
+  it("moves, restyles and relabels a shape, bumping its version", () => {
+    const before = scene();
+    const a = before.find((e) => e.id === "a");
+    const after = updateElements(before, [
+      { id: "a", x: 50, backgroundColor: "#a5d8ff", label: "New" },
+    ]);
+    const next = after.find((e) => e.id === "a");
+    expect(next).toMatchObject({ x: 50, backgroundColor: "#a5d8ff" });
+    expect(next.version).toBeGreaterThan(a.version);
+    expect(summarizeElements(after).find((e) => e.id === "a").label).toBe("New");
+  });
+
+  it("re-measures a label when its text changes", () => {
+    const before = scene();
+    const labelOf = (elements) =>
+      elements.find((element) => element.type === "text" && element.containerId === "a");
+    const after = updateElements(before, [{ id: "a", label: "A much longer label" }]);
+    expect(labelOf(after).width).toBeGreaterThan(labelOf(before).width);
+  });
+
+  it("refuses unknown ids and text on shapes", () => {
+    expect(() => updateElements(scene(), [{ id: "zzz", x: 1 }])).toThrow(/No element/);
+    expect(() => updateElements(scene(), [{ id: "a", text: "hi" }])).toThrow(/set "label"/);
+  });
+
+  it("deletes a shape together with its label", () => {
+    const after = deleteElements(scene(), ["a"]);
+    const summary = summarizeElements(after);
+    expect(summary.map((e) => e.id)).toEqual(["b"]);
+    expect(after.filter((e) => e.isDeleted)).toHaveLength(2);
+  });
+});
+
+describe("wrapLabel", () => {
+  it("wraps long one-line labels into balanced lines and leaves the rest alone", () => {
+    expect(wrapLabel("Payment ok?", 9)).toBe("Payment\nok?");
+    expect(wrapLabel("Validate the shipping address", 16)).toBe("Validate the\nshipping address");
+    expect(wrapLabel("Cart", 9)).toBe("Cart");
+    expect(wrapLabel("Already\nsplit by hand", 5)).toBe("Already\nsplit by hand");
+  });
+});
+
+describe("rectangle corners", () => {
+  it("rounds rectangles by default, like draw_diagram's boxes", () => {
+    const { added } = addElements([], [box("r", 0, 0)]);
+    expect(added[0].roundness).toEqual({ type: 3 });
+  });
+});
+
+describe("richer drawing", () => {
+  it("groups elements, picks fonts and sets arrowheads", () => {
+    const { added } = addElements(
+      [],
+      [
+        { ...box("a", 0, 0, "API"), group: "svc", fontFamily: "code" },
+        { ...box("b", 300, 0, "DB"), group: "svc" },
+        {
+          id: "ab",
+          type: "arrow",
+          x: 0,
+          y: 0,
+          from: "a",
+          to: "b",
+          startArrowhead: "dot",
+          endArrowhead: "none",
+        },
+      ],
+      { placement: "exact" },
+    );
+    const byId = (id) => added.find((element) => element.id === id);
+    expect(byId("a").groupIds).toEqual(["svc"]);
+    expect(byId("b").groupIds).toEqual(["svc"]);
+    const apiLabel = added.find((element) => element.containerId === "a");
+    expect(apiLabel.fontFamily).toBe(8);
+    expect(byId("ab").startArrowhead).toBe("dot");
+    expect(byId("ab").endArrowhead).toBeNull();
+  });
+
+  it("draws bent arrows through waypoints with sharp corners", () => {
+    const { added } = addElements(
+      [],
+      [
+        {
+          id: "bend",
+          type: "arrow",
+          x: 10,
+          y: 20,
+          points: [
+            [0, 0],
+            [0, 80],
+            [120, 80],
+          ],
+        },
+      ],
+      { placement: "exact" },
+    );
+    const arrow = added[0];
+    expect(arrow.points).toHaveLength(3);
+    expect(arrow.x).toBe(10);
+    expect(Math.abs(arrow.points.at(-1)[0] - 120)).toBeLessThanOrEqual(1);
+    expect(arrow.roundness).toBeNull();
+  });
+
+  it("sizes a titled frame around its children and puts them in it", () => {
+    const { added } = addElements(
+      [],
+      [
+        box("a", 0, 0, "kubelet"),
+        box("b", 200, 0, "kube-proxy"),
+        { id: "node1", type: "frame", label: "Worker node 1", children: ["a", "b"] },
+      ],
+      { placement: "exact" },
+    );
+    const frame = added.find((element) => element.id === "node1");
+    expect(frame.name).toBe("Worker node 1");
+    expect(frame.x).toBeLessThan(0);
+    expect(frame.x + frame.width).toBeGreaterThan(300);
+    for (const id of ["a", "b"]) {
+      expect(added.find((element) => element.id === id).frameId).toBe("node1");
+    }
+    expect(summarizeElements(added).find((element) => element.id === "a").frameId).toBe("node1");
+  });
+
+  it("asks for positions except on frames sized by their children", () => {
+    expect(() => addElements([], [{ id: "x", type: "rectangle", width: 10, height: 10 }])).toThrow(
+      /needs x and y/,
+    );
+    expect(() => addElements([], [{ id: "f", type: "frame", children: ["missing"] }])).toThrow(
+      /not a shape or text in this call/,
+    );
+  });
+
+  it("lays out diagram groups as frames, with dashed and two-way edges", () => {
+    const specs = layoutDiagram({
+      direction: "TB",
+      nodes: [
+        { id: "api", label: "API server" },
+        { id: "etcd", label: "etcd", shape: "ellipse" },
+        { id: "kubelet", label: "kubelet" },
+        { id: "pod", label: "Pod" },
+      ],
+      edges: [
+        { from: "api", to: "etcd", twoWay: true },
+        { from: "kubelet", to: "api", style: "dashed", label: "watches" },
+        { from: "kubelet", to: "pod" },
+      ],
+      groups: [
+        { id: "control", label: "Control plane", nodes: ["api", "etcd"] },
+        { id: "worker", label: "Worker node", nodes: ["kubelet", "pod"] },
+      ],
+    });
+    const { added } = addElements([], specs);
+    const frames = added.filter((element) => element.type === "frame");
+    expect(frames.map((frame) => frame.name).sort()).toEqual(["Control plane", "Worker node"]);
+    const inFrame = (id) => added.find((element) => element.id === id).frameId;
+    expect(inFrame("api")).toBe("control");
+    expect(inFrame("pod")).toBe("worker");
+    // the two frames don't overlap
+    const [f1, f2] = frames;
+    const apart =
+      f1.x + f1.width <= f2.x ||
+      f2.x + f2.width <= f1.x ||
+      f1.y + f1.height <= f2.y ||
+      f2.y + f2.height <= f1.y;
+    expect(apart).toBe(true);
+    const arrow = (prefix) => added.find((element) => element.id.startsWith(prefix));
+    expect(arrow("api-to-etcd").startArrowhead).toBe("arrow");
+    expect(arrow("kubelet-to-api").strokeStyle).toBe("dashed");
+  });
+
+  it("rejects groups with unknown or shared nodes", () => {
+    const nodes = [{ id: "a" }, { id: "b" }];
+    expect(() => layoutDiagram({ nodes, groups: [{ id: "g", nodes: ["z"] }] })).toThrow(/unknown/);
+    expect(() =>
+      layoutDiagram({
+        nodes,
+        groups: [
+          { id: "g1", nodes: ["a"] },
+          { id: "g2", nodes: ["a"] },
+        ],
+      }),
+    ).toThrow(/more than one group/);
+  });
+});
+
+describe("updating style", () => {
+  it("restyles a shape's label and arrowheads", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "Server"),
+        box("b", 300, 0, "Client"),
+        { id: "ab", type: "arrow", x: 0, y: 0, from: "a", to: "b" },
+      ],
+      { placement: "exact" },
+    );
+    const after = updateElements(elements, [
+      { id: "a", fontFamily: "code" },
+      { id: "ab", startArrowhead: "dot", endArrowhead: "none" },
+    ]);
+    const label = after.find((element) => element.containerId === "a");
+    expect(label.fontFamily).toBe(8);
+    expect(after.find((element) => element.id === "a").fontFamily).toBeUndefined();
+    const arrow = after.find((element) => element.id === "ab");
+    expect(arrow.startArrowhead).toBe("dot");
+    expect(arrow.endArrowhead).toBeNull();
+  });
+});
+
+describe("moving and redrawing", () => {
+  const scene = () =>
+    addElements(
+      [],
+      [
+        box("a", 0, 0, "kubelet"),
+        box("b", 200, 0, "Pod"),
+        { id: "node", type: "frame", label: "Worker", children: ["a", "b"] },
+        box("api", 0, 300, "API"),
+        { id: "watch", type: "arrow", x: 0, y: 0, from: "a", to: "api" },
+      ],
+      { placement: "exact" },
+    ).elements;
+  const get = (elements, id) => elements.find((element) => element.id === id);
+
+  it("moves a frame with everything in it, and the attached end of arrows", () => {
+    const before = scene();
+    const after = updateElements(before, [{ id: "node", x: get(before, "node").x + 500 }]);
+    for (const id of ["a", "b"]) expect(get(after, id).x).toBe(get(before, id).x + 500);
+    const label = after.find((element) => element.containerId === "a");
+    expect(label.x).toBe(before.find((element) => element.containerId === "a").x + 500);
+    expect(get(after, "api").x).toBe(get(before, "api").x);
+    // the arrow's start followed kubelet; its end stayed on the API box
+    const arrowBefore = get(before, "watch");
+    const arrowAfter = get(after, "watch");
+    expect(arrowAfter.x).toBe(arrowBefore.x + 500);
+    const endAbs = (arrow) => arrow.x + arrow.points.at(-1)[0];
+    expect(endAbs(arrowAfter)).toBeCloseTo(endAbs(arrowBefore), 5);
+  });
+
+  it("straightens a bent arrow when only one end moves", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        box("b", 300, 200, "B"),
+        {
+          id: "ab",
+          type: "arrow",
+          x: 0,
+          y: 0,
+          from: "a",
+          to: "b",
+          points: [
+            [0, 0],
+            [150, 0],
+            [150, 200],
+            [300, 200],
+          ],
+        },
+      ],
+      { placement: "exact" },
+    );
+    expect(get(elements, "ab").points.length).toBeGreaterThan(2);
+    const after = updateElements(elements, [{ id: "b", x: 600 }]);
+    const arrow = get(after, "ab");
+    expect(arrow.points).toHaveLength(2);
+    // still starts at A and now ends 300 further right
+    expect(arrow.x).toBe(get(elements, "ab").x);
+    const endAbs = (el) => el.x + el.points.at(-1)[0];
+    expect(endAbs(arrow)).toBeCloseTo(endAbs(get(elements, "ab")) + 300, 5);
+  });
+
+  it("moves a whole arrow when both of its ends moved together", () => {
+    const before = scene();
+    const after = updateElements(before, [
+      { id: "node", x: get(before, "node").x + 40 },
+      { id: "api", x: get(before, "api").x + 40 },
+    ]);
+    expect(get(after, "watch").x).toBe(get(before, "watch").x + 40);
+    expect(get(after, "watch").points).toEqual(get(before, "watch").points);
+  });
+
+  it("lets a deleted element's id be drawn again", () => {
+    const deleted = deleteElements(scene(), ["b"]);
+    const { elements } = addElements(deleted, [box("b", 600, 0, "New pod")], {
+      placement: "exact",
+    });
+    const matches = elements.filter((element) => element.id === "b");
+    expect(matches).toHaveLength(1);
+    expect(matches[0].isDeleted).toBe(false);
+    expect(() => addElements(elements, [box("b", 0, 0)])).toThrow(/already exists/);
+  });
+});
+
+describe("renaming frames", () => {
+  it("renames a frame through its label, alongside other changes", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "kubelet"),
+        { id: "node", type: "frame", label: "Worker 1", children: ["a"] },
+      ],
+      { placement: "exact" },
+    );
+    const before = elements.find((element) => element.id === "node");
+    const after = updateElements(elements, [
+      { id: "node", label: "Worker node 1", x: before.x + 10 },
+    ]);
+    const frame = after.find((element) => element.id === "node");
+    expect(frame.name).toBe("Worker node 1");
+    expect(frame.x).toBe(before.x + 10);
+  });
+});

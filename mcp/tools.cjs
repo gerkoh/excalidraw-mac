@@ -1,0 +1,281 @@
+const z = require("zod/v4");
+
+// The tools Claude sees. Each one forwards to the running app; the app checks everything
+// again, so these schemas are for Claude's benefit (clear inputs) as much as for safety.
+
+const tabId = z
+  .string()
+  .optional()
+  .describe("Tab id from list_tabs. Leave out to use the active tab of the focused window.");
+
+const color = z.string().describe('A CSS hex color such as "#1971c2", or "transparent".');
+
+const arrowhead = z.enum(["arrow", "triangle", "dot", "bar", "diamond", "none"]);
+const fontFamily = z
+  .enum(["hand-drawn", "normal", "code"])
+  .describe('Font of text and labels: "hand-drawn" (default), "normal" or "code".');
+const textAlign = z.enum(["left", "center", "right"]);
+
+const elementSpec = z.object({
+  id: z.string().optional().describe("Your own id for this element, so arrows can point at it."),
+  type: z.enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line", "frame"]),
+  x: z
+    .number()
+    .optional()
+    .describe("Required, except for a frame with children (it is sized to fit them)."),
+  y: z.number().optional().describe("Required, except for a frame with children."),
+  width: z.number().positive().optional(),
+  height: z.number().optional(),
+  text: z.string().optional().describe('Text content, for type "text".'),
+  label: z
+    .string()
+    .optional()
+    .describe("Text centered inside a shape, written along an arrow, or a frame's title."),
+  children: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "For a frame: ids of shapes and text in this call to put inside it. The frame is sized " +
+        "around them and they move with it.",
+    ),
+  group: z
+    .string()
+    .optional()
+    .describe("Any name: elements with the same group are selected and moved together."),
+  points: z
+    .array(z.tuple([z.number(), z.number()]))
+    .min(2)
+    .max(50)
+    .optional()
+    .describe(
+      "For arrows and lines: waypoints relative to x/y, from first to last, so the line bends " +
+        "(e.g. [[0,0],[0,80],[200,80]]). With from/to, only the middle points are used as bends.",
+    ),
+  curved: z
+    .boolean()
+    .optional()
+    .describe("Arrows and lines: smooth curves (default) or sharp corners (default with points)."),
+  startArrowhead: arrowhead.optional().describe('Arrowhead at the start (default "none").'),
+  endArrowhead: arrowhead.optional().describe('Arrowhead at the end (default "arrow").'),
+  fontFamily: fontFamily.optional(),
+  textAlign: textAlign.optional(),
+  from: z
+    .string()
+    .optional()
+    .describe(
+      "Arrow start: id of a shape in this call or already in the drawing. The arrow is attached " +
+        "to it and starts at its outline; x/y are then ignored for that end.",
+    ),
+  to: z
+    .string()
+    .optional()
+    .describe("Arrow end: id of a shape in this call or already in the drawing (see from)."),
+  strokeColor: color.optional(),
+  backgroundColor: color.optional(),
+  fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
+  strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+  strokeWidth: z.number().min(0.5).max(8).optional(),
+  roughness: z.number().min(0).max(2).optional().describe("0 = clean, 1 = sketchy (default)."),
+  opacity: z.number().min(0).max(100).optional(),
+  fontSize: z.number().min(8).max(120).optional(),
+});
+
+const elementUpdate = z.object({
+  id: z.string(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  angle: z.number().optional().describe("Rotation in radians."),
+  text: z.string().optional().describe('New text, for type "text" only.'),
+  label: z.string().optional().describe("New label text for a labelled shape."),
+  strokeColor: color.optional(),
+  backgroundColor: color.optional(),
+  fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
+  strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+  strokeWidth: z.number().min(0.5).max(8).optional(),
+  roughness: z.number().min(0).max(2).optional(),
+  opacity: z.number().min(0).max(100).optional(),
+  fontSize: z.number().min(8).max(120).optional(),
+  startArrowhead: arrowhead.optional(),
+  endArrowhead: arrowhead.optional(),
+  fontFamily: fontFamily.optional(),
+  textAlign: textAlign.optional(),
+});
+
+const TOOLS = [
+  {
+    name: "list_tabs",
+    description:
+      "List the drawings open in excalidraw-mac: tab id, name, file path, whether it has unsaved " +
+      "changes, and which tab is active. Start here to find the drawing to work on.",
+    inputSchema: z.object({}),
+  },
+  {
+    name: "read_drawing",
+    description:
+      "Read a drawing's elements (id, type, position, size, text or label, colors, arrow " +
+      "connections). Use it before editing an existing drawing.",
+    inputSchema: z.object({ tabId }),
+  },
+  {
+    name: "view_drawing",
+    description: "Render a drawing to a PNG image so you can check how it looks after editing it.",
+    inputSchema: z.object({ tabId }),
+    image: true,
+  },
+  {
+    name: "fit_view",
+    description:
+      "Zoom and scroll the drawing so everything (or the given element or frame ids) fits in " +
+      "the window, never past 100%, and switch to that tab. Use it when you finish, so the user " +
+      "sees the whole result.",
+    inputSchema: z.object({
+      tabId,
+      ids: z.array(z.string()).optional().describe("Only fit these elements (or frames)."),
+    }),
+  },
+  {
+    name: "export_image",
+    description:
+      "Save the drawing as a PNG or SVG file next to its .excalidraw file (plan.excalidraw -> " +
+      "plan.png) and return the path, e.g. for a README or slides. Use this instead of taking " +
+      "screenshots. The drawing must have been saved once. Set includeImage to also get the " +
+      "PNG back to look at.",
+    inputSchema: z.object({
+      tabId,
+      format: z.enum(["png", "svg"]).optional().describe('Default "png".'),
+      fileName: z
+        .string()
+        .optional()
+        .describe("Plain file name without folders; defaults to the drawing's name."),
+      scale: z.number().min(1).max(4).optional().describe("PNG resolution multiplier, default 2."),
+      background: z
+        .boolean()
+        .optional()
+        .describe("Include the canvas background (default true); false for transparent."),
+      darkMode: z.boolean().optional().describe("Export with dark colours (default false)."),
+      includeImage: z.boolean().optional().describe("Also return the PNG to look at."),
+    }),
+  },
+  {
+    name: "draw_diagram",
+    description:
+      "Draw a connected diagram (flowchart, architecture, pipeline) from nodes and edges. The app " +
+      "lays it out automatically and places it beside anything already in the drawing. Prefer " +
+      "this over add_elements for boxes-and-arrows diagrams.",
+    inputSchema: z.object({
+      tabId,
+      nodes: z
+        .array(
+          z.object({
+            id: z.string(),
+            label: z.string().optional().describe("Defaults to the id. Use \\n for line breaks."),
+            shape: z.enum(["rectangle", "ellipse", "diamond"]).optional(),
+            backgroundColor: color.optional(),
+          }),
+        )
+        .min(1)
+        .max(80),
+      edges: z
+        .array(
+          z.object({
+            from: z.string(),
+            to: z.string(),
+            label: z.string().optional(),
+            style: z.enum(["solid", "dashed", "dotted"]).optional(),
+            twoWay: z.boolean().optional().describe("Arrowheads at both ends."),
+          }),
+        )
+        .max(160)
+        .optional(),
+      groups: z
+        .array(
+          z.object({
+            id: z.string(),
+            label: z.string().optional().describe("Title shown on the frame."),
+            nodes: z.array(z.string()).min(1).describe("Ids of the nodes in this group."),
+          }),
+        )
+        .max(20)
+        .optional()
+        .describe(
+          'Boxes around related nodes, e.g. "Control plane" or "Worker node 1": each becomes a ' +
+            "titled frame and its nodes are laid out together. A node belongs to at most one group.",
+        ),
+      direction: z
+        .enum(["LR", "TB", "RL", "BT"])
+        .optional()
+        .describe("LR = left to right (default), TB = top to bottom."),
+    }),
+  },
+  {
+    name: "add_elements",
+    description:
+      "Add shapes, text, arrows and lines to a drawing at the coordinates you give. Arrows " +
+      "attach to shapes named by `from`/`to`, whether made in this call or already in the " +
+      "drawing (ids from read_drawing), so they follow the shapes when moved. By default the " +
+      "new elements are moved as a group beside the existing drawing, unless an arrow connects " +
+      'them to it; pass placement "exact" to keep your coordinates (for example to annotate ' +
+      "existing elements).",
+    inputSchema: z.object({
+      tabId,
+      elements: z.array(elementSpec).min(1).max(200),
+      placement: z.enum(["auto", "exact"]).optional(),
+    }),
+  },
+  {
+    name: "update_elements",
+    description:
+      "Move, resize, restyle or retext existing elements by id (ids come from read_drawing).",
+    inputSchema: z.object({ tabId, updates: z.array(elementUpdate).min(1).max(200) }),
+  },
+  {
+    name: "delete_elements",
+    description: "Delete elements by id. Deleting a shape also deletes its label.",
+    inputSchema: z.object({ tabId, ids: z.array(z.string()).min(1).max(500) }),
+  },
+  {
+    name: "new_tab",
+    description:
+      "Open a new, empty Untitled tab and make it active. It is not saved to disk until the user " +
+      "saves it with ⌘S, so tell them to do that if they want to keep it.",
+    inputSchema: z.object({}),
+  },
+  {
+    name: "open_file",
+    description: "Open an existing .excalidraw file in a tab (or switch to it if already open).",
+    inputSchema: z.object({
+      filePath: z.string().describe("Absolute path to a .excalidraw file."),
+    }),
+  },
+];
+
+// The app's reply -> MCP tool result. Errors come back as tool errors Claude can read and fix.
+const toToolResult = (tool, result) => {
+  if (tool.name === "export_image") {
+    const { image, ...saved } = result;
+    return {
+      content: [
+        { type: "text", text: JSON.stringify(saved, null, 2) },
+        ...(image ? [{ type: "image", data: image, mimeType: "image/png" }] : []),
+      ],
+    };
+  }
+  if (tool.image) {
+    return {
+      content: [
+        { type: "image", data: result.image, mimeType: result.mimeType },
+        { type: "text", text: JSON.stringify({ tabId: result.tabId }) },
+      ],
+    };
+  }
+  return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+};
+
+const toToolError = (err) => ({
+  isError: true,
+  content: [{ type: "text", text: err?.message ?? String(err) }],
+});
+
+module.exports = { TOOLS, toToolResult, toToolError };

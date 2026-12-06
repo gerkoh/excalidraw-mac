@@ -1,0 +1,176 @@
+import fs from "fs";
+import net from "net";
+import os from "os";
+import path from "path";
+import { createRequire } from "module";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const require = createRequire(import.meta.url);
+const {
+  APP_BUNDLE_ID,
+  NOT_RUNNING,
+  NOT_STARTED,
+  callApp,
+  defaultSocketPath,
+  launchApp,
+  launchCommand,
+} = require("./socketClient.cjs");
+const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
+const { createServer } = require("./server.cjs");
+const { createMcpSocketServer, MCP_METHODS } = require("../electron/mcpBridge");
+
+describe("socketClient", () => {
+  let dir;
+  let socketPath;
+  let server;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcpc-"));
+    socketPath = path.join(dir, "mcp.sock");
+  });
+
+  afterEach(async () => {
+    await server?.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("round-trips a call through the app's socket server", async () => {
+    server = createMcpSocketServer({
+      net,
+      fs,
+      socketPath,
+      handle: async (method, params) => {
+        if (method === "read_drawing") throw new Error("No tab with id");
+        return { method, params };
+      },
+    });
+    await server.start();
+    expect(await callApp(socketPath, "list_tabs", {})).toEqual({ method: "list_tabs", params: {} });
+    await expect(callApp(socketPath, "read_drawing", {})).rejects.toThrow("No tab with id");
+  });
+
+  it("says the app is not running when nothing listens and starting it is off", async () => {
+    await expect(callApp(socketPath, "list_tabs", {}, { launch: null })).rejects.toThrow(
+      NOT_RUNNING,
+    );
+  });
+
+  it("starts the app when nothing listens, then sends the request once it is up", async () => {
+    const launch = vi.fn(() => {
+      // the app takes a moment to open its socket
+      setTimeout(() => {
+        server = createMcpSocketServer({ net, fs, socketPath, handle: async () => "hello" });
+        server.start();
+      }, 150);
+    });
+    expect(await callApp(socketPath, "list_tabs", {}, { launch, pollMs: 50 })).toBe("hello");
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up with a clear message when the started app never answers", async () => {
+    const launch = vi.fn();
+    await expect(
+      callApp(socketPath, "list_tabs", {}, { launch, startWaitMs: 200, pollMs: 50 }),
+    ).rejects.toThrow(NOT_STARTED);
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start the app for errors from a running app", async () => {
+    server = createMcpSocketServer({
+      net,
+      fs,
+      socketPath,
+      handle: async () => {
+        throw new Error("No tab with id");
+      },
+    });
+    await server.start();
+    const launch = vi.fn();
+    await expect(callApp(socketPath, "read_drawing", {}, { launch })).rejects.toThrow(
+      "No tab with id",
+    );
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("finds the socket in the app's data folder unless told otherwise", () => {
+    expect(defaultSocketPath({}, "/Users/me")).toBe(
+      "/Users/me/Library/Application Support/excalidraw-mac/mcp.sock",
+    );
+    expect(defaultSocketPath({ EXCALIDRAW_MAC_SOCKET: "/tmp/x.sock" }, "/Users/me")).toBe(
+      "/tmp/x.sock",
+    );
+  });
+});
+
+describe("launchCommand", () => {
+  it("opens the installed app by bundle id unless a launch command is given", () => {
+    expect(launchCommand({})).toEqual(["/usr/bin/open", "-b", APP_BUNDLE_ID]);
+    expect(
+      launchCommand({ EXCALIDRAW_MAC_LAUNCH: JSON.stringify(["/x/Electron", "/code/app"]) }),
+    ).toEqual(["/x/Electron", "/code/app"]);
+    expect(() => launchCommand({ EXCALIDRAW_MAC_LAUNCH: '"not an array"' })).toThrow(/JSON array/);
+  });
+});
+
+describe("launchApp", () => {
+  it("starts the app detached, without the bridge's run-as-Node setting", () => {
+    const child = { on: vi.fn(), unref: vi.fn() };
+    const spawnProcess = vi.fn(() => child);
+    launchApp(
+      {
+        ELECTRON_RUN_AS_NODE: "1",
+        HOME: "/Users/me",
+        EXCALIDRAW_MAC_LAUNCH: JSON.stringify(["/x/excalidraw-mac", "--user-data-dir=/tmp/p"]),
+      },
+      spawnProcess,
+    );
+    const [command, args, options] = spawnProcess.mock.calls[0];
+    expect(command).toBe("/x/excalidraw-mac");
+    expect(args).toEqual(["--user-data-dir=/tmp/p"]);
+    expect(options).toMatchObject({ detached: true, stdio: "ignore" });
+    expect(options.env).not.toHaveProperty("ELECTRON_RUN_AS_NODE");
+    expect(options.env.HOME).toBe("/Users/me");
+    expect(child.unref).toHaveBeenCalled();
+  });
+});
+
+describe("tools", () => {
+  it("offers exactly the methods the app accepts", () => {
+    expect(TOOLS.map((tool) => tool.name).sort()).toEqual([...MCP_METHODS].sort());
+  });
+
+  it("checks inputs before they reach the app", () => {
+    const add = TOOLS.find((tool) => tool.name === "add_elements").inputSchema;
+    expect(add.safeParse({ elements: [] }).success).toBe(false);
+    expect(add.safeParse({ elements: [{ type: "star", x: 0, y: 0 }] }).success).toBe(false);
+    const parsed = add.parse({ elements: [{ type: "rectangle", x: 0, y: 0, evil: "drop" }] });
+    expect(parsed.elements[0]).not.toHaveProperty("evil");
+  });
+
+  it("turns replies into text or image results, and failures into tool errors", () => {
+    const view = TOOLS.find((tool) => tool.name === "view_drawing");
+    expect(
+      toToolResult(view, { tabId: "w1:tab-1", image: "AAA", mimeType: "image/png" }).content[0],
+    ).toEqual({
+      type: "image",
+      data: "AAA",
+      mimeType: "image/png",
+    });
+    const exportTool = TOOLS.find((tool) => tool.name === "export_image");
+    const exported = toToolResult(exportTool, { path: "/d/plan.png", image: "BBB" });
+    expect(JSON.parse(exported.content[0].text)).toEqual({ path: "/d/plan.png" });
+    expect(exported.content[1]).toEqual({ type: "image", data: "BBB", mimeType: "image/png" });
+    expect(toToolResult(exportTool, { path: "/d/plan.svg" }).content).toHaveLength(1);
+    const list = TOOLS.find((tool) => tool.name === "list_tabs");
+    expect(JSON.parse(toToolResult(list, { tabs: [] }).content[0].text)).toEqual({ tabs: [] });
+    expect(toToolError(new Error("nope"))).toEqual({
+      isError: true,
+      content: [{ type: "text", text: "nope" }],
+    });
+  });
+
+  it("builds an MCP server that registers every tool", () => {
+    const call = vi.fn();
+    expect(() => createServer({ socketPath: "/tmp/none.sock", call })).not.toThrow();
+  });
+});
