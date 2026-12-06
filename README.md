@@ -271,12 +271,6 @@ This works through the `excalidraw-mac://` URL scheme, which the packaged app re
 
 `npm start` registers the scheme for the development Electron binary. macOS may keep routing `excalidraw-mac://` links to whichever copy of the app registered last, so after testing in dev, open the packaged app once to make it the handler again.
 
-## Known Limitations
-
-### Undo is in memory only
-
-Dragging and dropping images, undo and redo all keep image data. This includes undoing a `.excalidraw` file (or a PNG/SVG with an embedded scene) dropped onto a drawing with images, which replaces the scene. Each tab keeps the image data it has shown in memory and gives it back to any image that undo or redo brings back. The data is held only while the tab is open: the saved file holds only the images on the canvas, and undo history does not survive closing the tab or quitting, so an image you undid away cannot be brought back after that.
-
 ## References
 
 - [Excalidraw GitHub Repository](https://github.com/excalidraw/excalidraw)
