@@ -32,7 +32,11 @@ const {
 } = require("./electron/theme");
 const { attachNavigationGuard } = require("./electron/navigationGuard");
 const { createWindowSession } = require("./electron/windowSession");
-const { filterStoredTabs, normalizeStoredSession } = require("./electron/tabSession");
+const {
+  TAB_LIMIT_NOTICE,
+  filterStoredTabs,
+  normalizeStoredSession,
+} = require("./electron/tabSession");
 const { windowChromeOptions } = require("./electron/windowChrome");
 const { getLibraryPath } = require("./electron/libraryStore");
 const { registerLibraryIpcHandlers } = require("./electron/libraryIpc");
@@ -75,16 +79,11 @@ const sessions = new Map();
 let isQuitting = false;
 // per-window launch flags (blank tab, or blank tab plus the open dialog). Consumed by get-open-tabs.
 const windowStartup = new WeakMap();
-// rebuilt when the tab count changes, so New / New Tab disable at the cap
-let lastMenuTabCount;
 
 const sessionFor = (webContents) => sessions.get(webContents.id);
 
-// resolves true when the window's drawing may be replaced (prompting for unsaved changes if needed)
-const confirmReplaceDocument = async (win) => {
-  const session = sessionFor(win.webContents);
-  return session ? session.confirmReplaceDocument() : true;
-};
+// "This window already has 8 tabs": shown instead of adding a tab to a full window
+const showTabLimit = (win) => dialog.showMessageBox(win, TAB_LIMIT_NOTICE);
 
 // --- IPC Handlers (registered inside app.whenReady) ---
 
@@ -146,7 +145,6 @@ const registerIpcHandlers = () => {
     if (!session) return;
     session.setDocumentState(state);
     if (win) applyReportedFile(win, session.getActiveFilePath(), isAllowedPath);
-    syncMenu();
   });
 
   ipcMain.handle("get-open-tabs", (event) => {
@@ -171,10 +169,9 @@ const registerIpcHandlers = () => {
     return result ? "remove" : "cancel";
   });
 
-  ipcMain.handle("confirm-replace-active", (event) => {
+  ipcMain.handle("show-tab-limit", async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win) return false;
-    return confirmReplaceDocument(win);
+    if (win) await showTabLimit(win);
   });
 
   ipcMain.on("save-as-result", (event, saved) => {
@@ -243,12 +240,6 @@ const currentTabCount = () => {
   return session ? session.getTabCount() : null;
 };
 
-const syncMenu = () => {
-  const count = currentTabCount();
-  if (count === lastMenuTabCount) return;
-  buildMenu();
-};
-
 const createWindow = ({ blank = false, openDialog = false } = {}) => {
   const win = new BrowserWindow({
     width: windowConfig?.windowWidth ?? 1512,
@@ -298,7 +289,6 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
   win.on("closed", () => {
     sessions.delete(webContentsId);
     mcpRouter?.forgetWindow(webContentsId);
-    syncMenu();
   });
   win.webContents.on("render-process-gone", () => session.handleRendererGone());
   // a reload drops the renderer's listener until it says it is ready again
@@ -316,11 +306,11 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
 // --- Application Menu ---
 
 const buildMenu = () => {
-  lastMenuTabCount = currentTabCount();
   const template = buildMenuTemplate({
     appName: app.name,
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     getOpenTabCount: () => currentTabCount(),
+    showTabLimit: (win) => showTabLimit(win),
     createWindow: (options) => createWindow(options),
     prepareToDiscardContents: async (win) => {
       const session = sessionFor(win.webContents);
@@ -414,7 +404,7 @@ const handleOpenFile = createOpenFileHandler({
       hasPath: (filePath) => session.hasPath(filePath),
     };
   },
-  confirmReplaceDocument,
+  showTabLimit,
   isAppReady: () => app.isReady(),
   setPendingFile: (filePath) => {
     pendingFilePath = filePath;

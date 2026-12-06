@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, waitFor, act, screen, cleanup } from "@testing-library/react";
+import { render, waitFor, act, screen, cleanup, fireEvent } from "@testing-library/react";
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
@@ -65,7 +65,7 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     acknowledgeClose: vi.fn(),
     sendSaveAsResult: vi.fn(),
     confirmCloseTab: vi.fn(() => Promise.resolve("cancel")),
-    confirmReplaceActive: vi.fn(() => Promise.resolve(true)),
+    showTabLimit: vi.fn(() => Promise.resolve()),
     onMenuNewTab: noopSubscribe,
     onMenuCloseTab: noopSubscribe,
     onMenuOpen: vi.fn((callback) => {
@@ -367,13 +367,12 @@ describe("App: answering main's close and Save As requests", () => {
   });
 });
 
-describe("App: replacing the active drawing at the tab cap", () => {
+describe("App: a full window (8 tabs) never replaces a drawing", () => {
   const scene = JSON.stringify({ elements: [], appState: { scrollX: 0, scrollY: 0 } });
   const paths = Array.from({ length: 8 }, (_, index) => `/tab-${index + 1}.excalidraw`);
   const newPath = "/new.excalidraw";
 
-  // eight tabs with files, the first one active and edited less than a debounce ago
-  const renderFullWindowWithEdit = async () => {
+  const renderFullWindow = async () => {
     const api = await renderReady({
       openTabs: {
         blank: false,
@@ -390,58 +389,61 @@ describe("App: replacing the active drawing at the tab cap", () => {
     await waitFor(() => expect(api.readFile).toHaveBeenCalledTimes(8));
     await waitFor(() => expect(menuOpenHandler).toBeTypeOf("function"));
     await act(async () => {});
-    const [firstTab] = canvases.keys();
-    // the first onChange after a load is its baseline, not an edit
-    act(() => canvases.get(firstTab).onChange([], { viewBackgroundColor: "#fff" }));
-    act(() => canvases.get(firstTab).onChange([], { viewBackgroundColor: "#000" }));
-    expect(api.writeFile).not.toHaveBeenCalled(); // still waiting on the auto-save debounce
     return api;
   };
 
-  const expectSavedBeforeLoading = (api) => {
-    expect(api.writeFile).toHaveBeenCalledWith(paths[0], expect.any(String));
-    const newFileRead = api.readFile.mock.calls.findIndex(([filePath]) => filePath === newPath);
-    expect(newFileRead).not.toBe(-1);
-    expect(api.writeFile.mock.invocationCallOrder[0]).toBeLessThan(
-      api.readFile.mock.invocationCallOrder[newFileRead],
-    );
+  const expectNothingReplaced = (api, canvasesBefore) => {
+    expect(api.readFile).not.toHaveBeenCalledWith(newPath);
+    expect([...canvases.values()]).toEqual(canvasesBefore);
+    expect(screen.getAllByRole("tab")).toHaveLength(8);
   };
 
   beforeEach(() => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     menuOpenHandler = undefined;
     openFileHandler = undefined;
+    cleanup(); // the tests above leave their apps mounted
   });
+  afterEach(() => cleanup());
 
-  it("saves the active drawing's pending edits before ⌘O replaces it", async () => {
-    const api = await renderFullWindowWithEdit();
-    api.openFileDialog.mockResolvedValue({ path: newPath });
-
-    await act(async () => menuOpenHandler());
-    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith(newPath));
-
-    expect(api.confirmReplaceActive).toHaveBeenCalledTimes(1);
-    expectSavedBeforeLoading(api);
-  });
-
-  it("saves the active drawing's pending edits before a Finder open replaces it", async () => {
-    const api = await renderFullWindowWithEdit();
-
-    await act(async () => openFileHandler({}, newPath, "replace"));
-    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith(newPath));
-
-    expectSavedBeforeLoading(api);
-  });
-
-  it("leaves the drawing alone when the replace is cancelled", async () => {
-    const api = await renderFullWindowWithEdit();
-    api.openFileDialog.mockResolvedValue({ path: newPath });
-    api.confirmReplaceActive.mockResolvedValue(false);
+  it("⌘O shows the tab-limit popup instead of the open dialog", async () => {
+    const api = await renderFullWindow();
+    const before = [...canvases.values()];
 
     await act(async () => menuOpenHandler());
 
-    expect(api.writeFile).not.toHaveBeenCalled();
-    expect(api.readFile).not.toHaveBeenCalledWith(newPath);
+    expect(api.showTabLimit).toHaveBeenCalledTimes(1);
+    expect(api.openFileDialog).not.toHaveBeenCalled();
+    expectNothingReplaced(api, before);
+  });
+
+  it("a file sent from Finder while the window filled up shows the popup", async () => {
+    const api = await renderFullWindow();
+    const before = [...canvases.values()];
+
+    await act(async () => openFileHandler({}, newPath, "add"));
+
+    expect(api.showTabLimit).toHaveBeenCalledTimes(1);
+    expectNothingReplaced(api, before);
+  });
+
+  it("the + button shows the popup instead of adding a tab", async () => {
+    const api = await renderFullWindow();
+    const before = [...canvases.values()];
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "New tab" })));
+
+    expect(api.showTabLimit).toHaveBeenCalledTimes(1);
+    expectNothingReplaced(api, before);
+  });
+
+  it("a file that is already open still just switches to its tab", async () => {
+    const api = await renderFullWindow();
+
+    await act(async () => openFileHandler({}, paths[3], "focus"));
+
+    expect(api.showTabLimit).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("tab")[3].getAttribute("aria-selected")).toBe("true");
   });
 });
 

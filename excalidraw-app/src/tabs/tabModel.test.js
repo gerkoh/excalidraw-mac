@@ -5,7 +5,6 @@ import {
   addPathTab,
   blankSession,
   closeTab,
-  replaceActivePath,
   sessionFromFiles,
   tabLabel,
   updateTabState,
@@ -61,7 +60,7 @@ describe("tab session", () => {
     expect(result.session.activeId).toBe(session.tabs[1].id);
   });
 
-  it("adds a path while there is room and asks to replace at the cap", () => {
+  it("adds a path while there is room and reports a full window at the cap", () => {
     let session = blankSession();
     const added = addPathTab(session, "/new.excalidraw");
     expect(added.mode).toBe("add");
@@ -70,17 +69,8 @@ describe("tab session", () => {
 
     while (session.tabs.length < MAX_TABS) session = addBlankTab(session);
     const blocked = addPathTab(session, "/ninth.excalidraw");
-    expect(blocked.mode).toBe("replace");
-    expect(blocked.session.tabs).toHaveLength(MAX_TABS);
-  });
-
-  it("replaces the active tab's file and bumps its generation so the canvas reloads", () => {
-    const session = sessionFromFiles(["/a.excalidraw", "/b.excalidraw"], 0);
-    const next = replaceActivePath(session, "/c.excalidraw");
-    expect(next.activeId).toBe(session.activeId);
-    expect(next.tabs[0].initialFilePath).toBe("/c.excalidraw");
-    expect(next.tabs[0].generation).toBe(1);
-    expect(next.tabs[1].generation).toBe(0);
+    expect(blocked.mode).toBe("full");
+    expect(blocked.session).toBe(session);
   });
 
   it("closes a tab and selects the neighbour when the active one goes", () => {

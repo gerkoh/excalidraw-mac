@@ -18,6 +18,7 @@ const buildMenuTemplate = ({
   setThemePreference,
   claudeEditsAllowed = true,
   setClaudeEditsAllowed = () => {},
+  showTabLimit = () => {},
   showConnectToClaude = () => {},
 }) => {
   const sendToFocusedWindow = (channel, ...args) => {
@@ -35,10 +36,8 @@ const buildMenuTemplate = ({
     click: () => sendToFocusedWindow("menu-select-tab", { number }),
   }));
 
-  const openTabCount = getOpenTabCount();
-  const canCreateTab = openTabCount === null || canAddTab(openTabCount);
-
-  // ⌘N and ⌘T. With no window, open a blank one; otherwise add a tab in this window.
+  // ⌘N and ⌘T. With no window, open a blank one; otherwise add a tab in this window, or say
+  // the window is full. They stay enabled at the cap so the shortcut never silently does nothing.
   const openNewTab = () => {
     const win = getFocusedWindow();
     if (!win) {
@@ -46,7 +45,10 @@ const buildMenuTemplate = ({
       return;
     }
     const count = getOpenTabCount();
-    if (typeof count === "number" && !canAddTab(count)) return;
+    if (typeof count === "number" && !canAddTab(count)) {
+      showTabLimit(win);
+      return;
+    }
     win.webContents.send("menu-new-tab");
   };
 
@@ -69,13 +71,11 @@ const buildMenuTemplate = ({
         {
           label: "New",
           accelerator: "Cmd+N",
-          enabled: canCreateTab,
           click: () => openNewTab(),
         },
         {
           label: "New Tab",
           accelerator: "Cmd+T",
-          enabled: canCreateTab,
           click: () => openNewTab(),
         },
         { type: "separator" },

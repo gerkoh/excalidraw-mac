@@ -12,7 +12,6 @@ export const createTabId = () => {
 export const createTab = (filePath = null) => ({
   id: createTabId(),
   initialFilePath: filePath,
-  generation: 0,
   filePath: null,
   dirty: false,
   hasContent: false,
@@ -44,30 +43,14 @@ export const addBlankTab = (session) => {
   return { tabs: [...session.tabs, tab], activeId: tab.id };
 };
 
-// "focus" when that file is already open, "add" when there is room, "replace" at the cap.
+// "focus" when that file is already open, "add" when there is room, "full" at the cap.
 export const addPathTab = (session, filePath) => {
   const existing = session.tabs.find((tab) => tab.filePath === filePath);
   if (existing) return { session: { ...session, activeId: existing.id }, mode: "focus" };
-  if (!canAddTab(session.tabs.length)) return { session, mode: "replace" };
+  if (!canAddTab(session.tabs.length)) return { session, mode: "full" };
   const tab = createTab(filePath);
   return { session: { tabs: [...session.tabs, tab], activeId: tab.id }, mode: "add" };
 };
-
-export const replaceActivePath = (session, filePath) => ({
-  ...session,
-  tabs: session.tabs.map((tab) =>
-    tab.id === session.activeId
-      ? {
-          ...tab,
-          initialFilePath: filePath,
-          filePath: null,
-          generation: tab.generation + 1,
-          dirty: false,
-          hasContent: false,
-        }
-      : tab,
-  ),
-});
 
 export const closeTab = (session, tabId) => {
   const index = session.tabs.findIndex((tab) => tab.id === tabId);

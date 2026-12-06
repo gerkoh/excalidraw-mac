@@ -1,4 +1,5 @@
 import { CaptureUpdateAction, exportToSvg, getCommonBounds } from "@excalidraw/excalidraw";
+import { MAX_TABS } from "../../../electron/tabSession.js";
 import { tabLabel } from "../tabs/tabModel";
 import {
   addElements,
@@ -22,10 +23,14 @@ import {
 //   getSession(): { tabs, activeId }
 //   waitForApi(tabId): Promise<ExcalidrawImperativeAPI>   resolves once the tab's canvas is ready
 //   addTab(): string | null                               new tab id, or null at the tab cap
-//   openPath(filePath): Promise<string | null>            id of the tab showing that file
+//   openPath(filePath): Promise<string | null>            id of the tab showing that file;
+//                                                         throws TAB_LIMIT_ERROR when the window is full
 //   markClaudeEdit(tabId): void                           flashes the "Claude" marker on the tab
 //   exportPng?(api): Promise<string>                      base64 PNG (injectable for tests)
 // }
+
+// What Claude is told when a full window can't take another tab. Nothing is replaced.
+export const TAB_LIMIT_ERROR = `This window already has ${MAX_TABS} tabs, the most it can hold. Ask the user to close a tab, or work in one that is already open.`;
 
 const describeTab = (tab, activeId) => ({
   tabId: tab.id,
@@ -287,7 +292,7 @@ const handlers = {
 
   new_tab: async (ctx) => {
     const tabId = ctx.addTab();
-    if (!tabId) throw new Error("This window already has the most tabs it can hold.");
+    if (!tabId) throw new Error(TAB_LIMIT_ERROR);
     ctx.markClaudeEdit(tabId);
     return { tabId };
   },

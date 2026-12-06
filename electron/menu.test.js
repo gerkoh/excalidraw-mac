@@ -20,6 +20,7 @@ const setup = ({
   const createWindow = vi.fn();
   const setThemePreference = vi.fn();
   const prepareToDiscardContents = vi.fn(() => Promise.resolve(mayDiscard));
+  const showTabLimit = vi.fn();
   const template = buildMenuTemplate({
     appName: "excalidraw-mac",
     getFocusedWindow,
@@ -28,6 +29,7 @@ const setup = ({
     prepareToDiscardContents,
     themePreference,
     setThemePreference,
+    showTabLimit,
   });
   const findMenu = (label) => template.find((menu) => menu.label === label);
   const findFileItem = (label) => findMenu("File").submenu.find((item) => item.label === label);
@@ -39,6 +41,7 @@ const setup = ({
     getOpenTabCount,
     createWindow,
     prepareToDiscardContents,
+    showTabLimit,
     setThemePreference,
     findMenu,
     findFileItem,
@@ -139,12 +142,13 @@ describe("buildMenuTemplate", () => {
   });
 
   it.each(["New", "New Tab"])(
-    "disables %s at the tab cap and the click does nothing",
+    "keeps %s enabled at the tab cap and shows the tab-limit popup instead of adding a tab",
     async (label) => {
-      const { findFileItem, focusedWindow } = setup({ tabCount: 8 });
+      const { findFileItem, focusedWindow, showTabLimit } = setup({ tabCount: 8 });
       const item = findFileItem(label);
-      expect(item.enabled).toBe(false);
+      expect(item.enabled).not.toBe(false);
       await item.click();
+      expect(showTabLimit).toHaveBeenCalledWith(focusedWindow);
       expect(focusedWindow.webContents.send).not.toHaveBeenCalled();
     },
   );

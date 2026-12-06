@@ -258,12 +258,15 @@ const TOOLS = [
     name: "new_tab",
     description:
       "Open a new, empty Untitled tab and make it active. It is not saved to disk until the user " +
-      "saves it with ⌘S, so tell them to do that if they want to keep it.",
+      "saves it with ⌘S, so tell them to do that if they want to keep it. A window holds at most 8 " +
+      "tabs; when it is full this fails and nothing is replaced.",
     inputSchema: z.object({}),
   },
   {
     name: "open_file",
-    description: "Open an existing .excalidraw file in a tab (or switch to it if already open).",
+    description:
+      "Open an existing .excalidraw file in a new tab (or switch to it if already open). Fails, " +
+      "replacing nothing, when the window already has its maximum of 8 tabs.",
     inputSchema: z.object({
       filePath: z.string().describe("Absolute path to a .excalidraw file."),
     }),
