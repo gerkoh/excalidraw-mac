@@ -36,18 +36,6 @@ const parseInitialData = (content) => {
   };
 };
 
-const loadScene = (excalidrawAPI, parsed) => {
-  excalidrawAPI.updateScene({
-    elements: parsed.elements || [],
-    appState: parsed.appState || {},
-  });
-  if (parsed.files && Object.keys(parsed.files).length > 0) {
-    excalidrawAPI.addFiles(Object.entries(parsed.files).map(([id, file]) => ({ ...file, id })));
-  }
-  // updateScene keeps the previous drawing's undo stack; undo must not bring it back
-  excalidrawAPI.history.clear();
-};
-
 // --- Change detection ---
 
 // the parts of appState that serializeAsJSON writes to the file (export: true in excalidraw)
@@ -126,7 +114,6 @@ const serializeScene = (sceneElementsRef, appStateRef, excalidrawAPI) => {
 export {
   stripAppLevelAppState,
   parseInitialData,
-  loadScene,
   getSceneSnapshot,
   serializeScene,
   injectViewport,

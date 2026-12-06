@@ -47,11 +47,8 @@ const TabCanvas = ({
 
   const { initialData } = useFileOperations({
     excalidrawAPI,
-    sceneElementsRef,
-    appStateRef,
     saver,
     startupPath,
-    subscribeToMenu: false,
     onReady: handleReady,
   });
 
