@@ -273,9 +273,9 @@ This works through the `excalidraw-mac://` URL scheme, which the packaged app re
 
 ## Known Limitations
 
-### Drag-and-drop + undo can lose images
+### Undo is in memory only
 
-If you drag and drop images onto the canvas and then undo, the embedded image data will be lost. To be safe, keep a backup of your `.excalidraw` file before drag-and-drop operations involving images.
+Dragging and dropping images, undo and redo all keep image data. This includes undoing a `.excalidraw` file (or a PNG/SVG with an embedded scene) dropped onto a drawing with images, which replaces the scene. Each tab keeps the image data it has shown in memory and gives it back to any image that undo or redo brings back. The data is held only while the tab is open: the saved file holds only the images on the canvas, and undo history does not survive closing the tab or quitting, so an image you undid away cannot be brought back after that.
 
 ## References
 
