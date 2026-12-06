@@ -161,14 +161,19 @@
   opacity: 0;
 }
 
-/* Long titles fade out at the end instead of being cut off with an ellipsis. */
+/* Long titles fade out at the end instead of being cut off with an ellipsis. The label is only
+   as wide as its title, so the "Claude" marker sits right after it. The fade covers the right
+   padding: empty when the title fits, the title's last letters when it is cut off. The negative
+   margin pulls the next item back over most of that padding, leaving a 12px gap. */
 .drawing-tab-label {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  padding-right: 14px;
+  margin-right: -10px;
   overflow: hidden;
   white-space: nowrap;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
 }
 
 /* Shown for a few seconds after Claude changes a drawing, so edits to hidden tabs are noticed.
