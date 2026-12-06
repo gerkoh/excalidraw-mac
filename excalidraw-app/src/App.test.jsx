@@ -256,3 +256,27 @@ describe("App: title bar", () => {
     expect(screen.getByRole("tab", { name: "Untitled" }).textContent).toBe("Untitled");
   });
 });
+
+describe("App: image data survives undo", () => {
+  const image = { id: "img-1", type: "image", fileId: "f1", isDeleted: false };
+  const f1 = { id: "f1", mimeType: "image/png", dataURL: "data:image/png;base64,AAAA", created: 1 };
+  const rectangle = { id: "rect-1", type: "rectangle", isDeleted: false };
+
+  // dropping a .excalidraw file (or a PNG/SVG with an embedded scene) replaces Excalidraw's
+  // files; undoing the drop brings back the image element, but its data is no longer there
+  it("hands the image data back when undo restores an image Excalidraw dropped the file of", async () => {
+    await renderReady();
+    const canvas = excalidrawProps.current;
+    const excalidrawAPI = { addFiles: vi.fn(), getFiles: vi.fn(() => ({})) };
+    act(() => canvas.excalidrawAPI(excalidrawAPI));
+    const props = () => excalidrawProps.current;
+
+    act(() => props().onChange([image], {}, { f1 })); // image on the canvas
+    act(() => props().onChange([{ ...image, isDeleted: true }, rectangle], {}, {})); // scene dropped
+    expect(excalidrawAPI.addFiles).not.toHaveBeenCalled();
+
+    act(() => props().onChange([image], {}, {})); // undo
+    expect(excalidrawAPI.addFiles).toHaveBeenCalledTimes(1);
+    expect(excalidrawAPI.addFiles).toHaveBeenCalledWith([f1]);
+  });
+});

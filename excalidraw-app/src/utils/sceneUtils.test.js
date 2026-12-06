@@ -8,6 +8,7 @@ import {
   serializeScene,
   injectViewport,
 } from "./sceneUtils";
+import { createImageFileCache } from "./imageFileCache";
 
 const rectangle = {
   id: "rect-1",
@@ -602,6 +603,26 @@ describe("serializeScene single pass", () => {
       serializeScene({ current: [deletedImage] }, { current: {} }, createExcalidrawAPI(files)),
     );
     expect(data.elements).toEqual([]);
+    expect(data.files).toEqual({});
+  });
+
+  // Dropping a .excalidraw file (or a PNG/SVG with an embedded scene) on the canvas replaces
+  // Excalidraw's files; undoing the drop brings the old image back with no data in getFiles()
+  it("still writes the data of an image brought back after Excalidraw dropped its file", () => {
+    const cache = createImageFileCache();
+    cache.remember(files); // seen in onChange while the image was on the canvas
+    const afterUndo = createExcalidrawAPI({}); // files replaced by the dropped scene
+    const data = JSON.parse(
+      serializeScene({ current: [image] }, { current: {} }, afterUndo, cache),
+    );
+    expect(data.elements.map((element) => element.fileId)).toEqual(["f1"]);
+    expect(data.files.f1.dataURL).toBe(imageFile.dataURL);
+  });
+
+  it("without a cache, an image whose file Excalidraw dropped is saved with no data", () => {
+    const data = JSON.parse(
+      serializeScene({ current: [image] }, { current: {} }, createExcalidrawAPI({})),
+    );
     expect(data.files).toEqual({});
   });
 });

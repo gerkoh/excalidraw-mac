@@ -271,12 +271,6 @@ This works through the `excalidraw-mac://` URL scheme, which the packaged app re
 
 `npm start` registers the scheme for the development Electron binary. macOS may keep routing `excalidraw-mac://` links to whichever copy of the app registered last, so after testing in dev, open the packaged app once to make it the handler again.
 
-## Known Limitations
-
-### Drag-and-drop + undo can lose images
-
-If you drag and drop images onto the canvas and then undo, the embedded image data will be lost. To be safe, keep a backup of your `.excalidraw` file before drag-and-drop operations involving images.
-
 ## References
 
 - [Excalidraw GitHub Repository](https://github.com/excalidraw/excalidraw)
