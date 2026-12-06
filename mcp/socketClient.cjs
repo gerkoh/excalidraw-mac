@@ -1,3 +1,4 @@
+const { spawn } = require("child_process");
 const net = require("net");
 const os = require("os");
 const path = require("path");
@@ -12,8 +13,42 @@ const NOT_RUNNING =
   "excalidraw-mac is not running, or Claude edits are turned off " +
   "(File → Allow Claude to Edit Drawings). Open the app, then try again.";
 
+const NOT_STARTED =
+  "excalidraw-mac was started but is not accepting Claude yet. If it is open, check " +
+  "File → Allow Claude to Edit Drawings, then try again.";
+
+const APP_BUNDLE_ID = "com.geraldkoh.excalidrawmac";
+
+// How to start the app when nothing is listening. EXCALIDRAW_MAC_LAUNCH, when set, is a JSON
+// array [command, ...args] (a source checkout sets it to its Electron binary and folder);
+// otherwise the installed app is opened by its bundle id, wherever it is installed.
+const launchCommand = (env = process.env) => {
+  if (env.EXCALIDRAW_MAC_LAUNCH) {
+    const parsed = JSON.parse(env.EXCALIDRAW_MAC_LAUNCH);
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length === 0 ||
+      !parsed.every((p) => typeof p === "string")
+    ) {
+      throw new Error("EXCALIDRAW_MAC_LAUNCH must be a JSON array of strings.");
+    }
+    return parsed;
+  }
+  return ["/usr/bin/open", "-b", APP_BUNDLE_ID];
+};
+
+// Starts the app detached, so it outlives the bridge (and Claude) that launched it.
+const launchApp = (env = process.env) => {
+  const [command, ...args] = launchCommand(env);
+  const child = spawn(command, args, { detached: true, stdio: "ignore" });
+  child.on("error", () => {});
+  child.unref();
+};
+
+const isNotListening = (err) => err?.code === "NOT_RUNNING";
+
 // One request per connection, so a restarted app is picked up without restarting the bridge.
-const callApp = (socketPath, method, params, { timeoutMs = 20000 } = {}) =>
+const sendOnce = (socketPath, method, params, { timeoutMs = 20000 } = {}) =>
   new Promise((resolve, reject) => {
     const socket = net.createConnection(socketPath);
     let buffer = "";
@@ -49,12 +84,50 @@ const callApp = (socketPath, method, params, { timeoutMs = 20000 } = {}) =>
       else finish(resolve, reply.result);
     });
     socket.on("error", (err) => {
-      const message = ["ENOENT", "ECONNREFUSED"].includes(err.code) ? NOT_RUNNING : err.message;
-      finish(reject, new Error(message));
+      if (["ENOENT", "ECONNREFUSED"].includes(err.code)) {
+        finish(reject, Object.assign(new Error(NOT_RUNNING), { code: "NOT_RUNNING" }));
+      } else {
+        finish(reject, new Error(err.message));
+      }
     });
     socket.on("close", () =>
       finish(reject, new Error("excalidraw-mac closed the connection before answering.")),
     );
   });
 
-module.exports = { callApp, defaultSocketPath, NOT_RUNNING };
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Sends the request, starting the app first if nothing is listening: after one launch it
+// retries until the app's socket answers or startWaitMs runs out.
+const callApp = async (
+  socketPath,
+  method,
+  params,
+  { timeoutMs, launch = launchApp, startWaitMs = 20000, pollMs = 250 } = {},
+) => {
+  try {
+    return await sendOnce(socketPath, method, params, { timeoutMs });
+  } catch (err) {
+    if (!isNotListening(err) || !launch) throw err;
+  }
+  launch();
+  const deadline = Date.now() + startWaitMs;
+  while (Date.now() < deadline) {
+    await delay(pollMs);
+    try {
+      return await sendOnce(socketPath, method, params, { timeoutMs });
+    } catch (err) {
+      if (!isNotListening(err)) throw err;
+    }
+  }
+  throw new Error(NOT_STARTED);
+};
+
+module.exports = {
+  APP_BUNDLE_ID,
+  NOT_RUNNING,
+  NOT_STARTED,
+  callApp,
+  defaultSocketPath,
+  launchCommand,
+};

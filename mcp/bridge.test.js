@@ -6,7 +6,14 @@ import { createRequire } from "module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { callApp, defaultSocketPath, NOT_RUNNING } = require("./socketClient.cjs");
+const {
+  APP_BUNDLE_ID,
+  NOT_RUNNING,
+  NOT_STARTED,
+  callApp,
+  defaultSocketPath,
+  launchCommand,
+} = require("./socketClient.cjs");
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
 const { createServer } = require("./server.cjs");
 const { createMcpSocketServer, MCP_METHODS } = require("../electron/mcpBridge");
@@ -41,8 +48,47 @@ describe("socketClient", () => {
     await expect(callApp(socketPath, "read_drawing", {})).rejects.toThrow("No tab with id");
   });
 
-  it("says the app is not running when nothing listens", async () => {
-    await expect(callApp(socketPath, "list_tabs", {})).rejects.toThrow(NOT_RUNNING);
+  it("says the app is not running when nothing listens and starting it is off", async () => {
+    await expect(callApp(socketPath, "list_tabs", {}, { launch: null })).rejects.toThrow(
+      NOT_RUNNING,
+    );
+  });
+
+  it("starts the app when nothing listens, then sends the request once it is up", async () => {
+    const launch = vi.fn(() => {
+      // the app takes a moment to open its socket
+      setTimeout(() => {
+        server = createMcpSocketServer({ net, fs, socketPath, handle: async () => "hello" });
+        server.start();
+      }, 150);
+    });
+    expect(await callApp(socketPath, "list_tabs", {}, { launch, pollMs: 50 })).toBe("hello");
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up with a clear message when the started app never answers", async () => {
+    const launch = vi.fn();
+    await expect(
+      callApp(socketPath, "list_tabs", {}, { launch, startWaitMs: 200, pollMs: 50 }),
+    ).rejects.toThrow(NOT_STARTED);
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start the app for errors from a running app", async () => {
+    server = createMcpSocketServer({
+      net,
+      fs,
+      socketPath,
+      handle: async () => {
+        throw new Error("No tab with id");
+      },
+    });
+    await server.start();
+    const launch = vi.fn();
+    await expect(callApp(socketPath, "read_drawing", {}, { launch })).rejects.toThrow(
+      "No tab with id",
+    );
+    expect(launch).not.toHaveBeenCalled();
   });
 
   it("finds the socket in the app's data folder unless told otherwise", () => {
@@ -52,6 +98,16 @@ describe("socketClient", () => {
     expect(defaultSocketPath({ EXCALIDRAW_MAC_SOCKET: "/tmp/x.sock" }, "/Users/me")).toBe(
       "/tmp/x.sock",
     );
+  });
+});
+
+describe("launchCommand", () => {
+  it("opens the installed app by bundle id unless a launch command is given", () => {
+    expect(launchCommand({})).toEqual(["/usr/bin/open", "-b", APP_BUNDLE_ID]);
+    expect(
+      launchCommand({ EXCALIDRAW_MAC_LAUNCH: JSON.stringify(["/x/Electron", "/code/app"]) }),
+    ).toEqual(["/x/Electron", "/code/app"]);
+    expect(() => launchCommand({ EXCALIDRAW_MAC_LAUNCH: '"not an array"' })).toThrow(/JSON array/);
   });
 });
 

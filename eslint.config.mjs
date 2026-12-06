@@ -102,6 +102,7 @@ export default [
         process: "readonly",
         HTMLCanvasElement: "readonly",
         document: "readonly",
+        setTimeout: "readonly",
         URL: "readonly",
         Blob: "readonly",
         fetch: "readonly",

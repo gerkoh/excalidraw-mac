@@ -19,6 +19,10 @@ const buildConnectionInfo = ({ isPackaged, execPath, resourcesPath, appDir, sock
   } else {
     command = "node";
     args = [path.join(appDir, "mcp", "server.cjs")];
+    // From a checkout, execPath is the Electron binary running this app: the bridge starts
+    // the app with it when Claude calls a tool while the app is closed. (An installed app is
+    // opened by its bundle id, so it needs no launch command.)
+    env.EXCALIDRAW_MAC_LAUNCH = JSON.stringify([execPath, appDir]);
   }
 
   const envFlags = Object.entries(env)

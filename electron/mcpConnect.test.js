@@ -44,7 +44,10 @@ describe("buildConnectionInfo", () => {
     });
     expect(info.command).toBe("node");
     expect(info.args).toEqual(["/code/excalidraw-mac/mcp/server.cjs"]);
-    expect(info.env).toEqual({ EXCALIDRAW_MAC_SOCKET: "/tmp/ud/mcp.sock" });
+    expect(info.env).toEqual({
+      EXCALIDRAW_MAC_SOCKET: "/tmp/ud/mcp.sock",
+      EXCALIDRAW_MAC_LAUNCH: JSON.stringify(["/x/Electron", "/code/excalidraw-mac"]),
+    });
   });
 });
 
