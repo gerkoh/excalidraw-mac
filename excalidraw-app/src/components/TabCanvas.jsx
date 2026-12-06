@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import useAutoSave from "../hooks/useAutoSave";
 import useFileOperations from "../hooks/useFileOperations";
 import { useLibraryBinding } from "../hooks/useLibrary";
 import { getSceneSnapshot, serializeScene } from "../utils/sceneUtils";
+import { createImageFileCache } from "../utils/imageFileCache";
 import { LIBRARY_RETURN_URL } from "../../../shared/libraryUrl.mjs";
 
 // One drawing. It stays mounted while hidden so undo, selection and pasted images survive a switch.
-const TabCanvas = ({
-  tabKey,
+// Memoized, and App's callbacks are stable, so a change to one tab doesn't re-render the others.
+const TabCanvas = memo(function TabCanvas({
+  tabId,
   startupPath,
   config,
   theme,
@@ -19,40 +21,31 @@ const TabCanvas = ({
   onActiveApi,
   onApi,
   onThemeChange,
-}) => {
+}) {
   const [excalidrawAPI, setExcalidrawAPI] = useState(null);
   const sceneElementsRef = useRef(null);
   const appStateRef = useRef(null);
-  const onReadyRef = useRef(onReady);
-  const onStateRef = useRef(onState);
+  // image data this drawing has shown, for images undo brings back after Excalidraw dropped it
+  const [imageFileCache] = useState(createImageFileCache);
 
-  useEffect(() => {
-    onReadyRef.current = onReady;
-    onStateRef.current = onState;
-  });
-
-  const handleReady = useCallback((actions) => {
-    onReadyRef.current?.(actions);
-  }, []);
+  const handleReady = useCallback((actions) => onReady(tabId, actions), [onReady, tabId]);
+  const handleState = useCallback((state) => onState(tabId, state), [onState, tabId]);
 
   const getSerializedScene = useCallback(
-    () => serializeScene(sceneElementsRef, appStateRef, excalidrawAPI),
-    [excalidrawAPI],
+    () => serializeScene(sceneElementsRef, appStateRef, excalidrawAPI, imageFileCache),
+    [excalidrawAPI, imageFileCache],
   );
 
   const saver = useAutoSave({
     config,
     getSerializedScene,
-    onStateChange: (state) => onStateRef.current?.(state),
+    onStateChange: handleState,
   });
 
   const { initialData } = useFileOperations({
     excalidrawAPI,
-    sceneElementsRef,
-    appStateRef,
     saver,
     startupPath,
-    subscribeToMenu: false,
     onReady: handleReady,
   });
 
@@ -70,20 +63,24 @@ const TabCanvas = ({
   }, [excalidrawAPI, onApi]);
 
   const handleChange = useCallback(
-    (sceneElements, appState) => {
+    (sceneElements, appState, files) => {
       appStateRef.current = appState;
       sceneElementsRef.current = sceneElements;
+      imageFileCache.remember(files);
+      // e.g. undoing a dropped scene: hand the data back so the image draws and saves again
+      const missing = imageFileCache.findMissing(sceneElements, files);
+      if (missing.length > 0) excalidrawAPI?.addFiles(missing);
       saver.observe(getSceneSnapshot(sceneElements, appState));
       if (active) onThemeChange(appState.theme);
     },
-    [saver, active, onThemeChange],
+    [saver, active, onThemeChange, imageFileCache, excalidrawAPI],
   );
 
   if (initialData === undefined || theme === undefined) return null;
 
   return (
     <Excalidraw
-      tabKey={tabKey}
+      tabKey={tabId}
       excalidrawAPI={setExcalidrawAPI}
       onChange={handleChange}
       initialData={initialData}
@@ -99,6 +96,6 @@ const TabCanvas = ({
       }}
     />
   );
-};
+});
 
 export default TabCanvas;

@@ -55,10 +55,10 @@ sequenceDiagram
     Main->>FS: read config.json
     Main-->>App: config
 
-    App->>Preload: getPendingFile() / getLastPath()
+    App->>Preload: getPendingFile() / getOpenTabs()
     Preload->>Main: IPC
-    Main->>Store: get lastOpenedPath
-    Main-->>App: file path (or null)
+    Main->>Store: get openTabs (or lastOpenedPath, from a build before tabs)
+    Main-->>App: file paths to open as tabs
 
     App->>Preload: readFile(path)
     Preload->>Main: invoke "read-file"
@@ -73,11 +73,10 @@ sequenceDiagram
     Preload->>Main: invoke "write-file"
     Main->>FS: write temp file, fsync, rename over .excalidraw file
 
-    Note over App: ⌘N (New) / ⌘O (Open) / open-file
-    Main->>Main: "Save changes?" if untitled + edited + not empty
-    Main->>App: menu-new / menu-open / open-file event
-    App->>App: save current file before switching
-    App->>App: resetScene() or loadScene()
+    Note over App: ⌘N / ⌘T (New Tab) / ⌘O (Open) / open-file
+    Main->>App: menu-new-tab / menu-open / open-file event
+    App->>App: open a new tab, or focus the tab that already has the file
+    Main->>Main: at the tab cap, "Save changes?" before replacing the active drawing
     Main->>Store: set lastOpenedPath
 
     Note over App: ⌘S / ⇧⌘S
@@ -128,10 +127,10 @@ sequenceDiagram
 | `shared/libraryUrl.mjs`                      | both     | Library URL allowlist and install-link parsing, shared by main and the renderer                          |
 | `preload.js`                                 | preload  | Exposes `window.electronAPI`; self-contained since sandboxed preload can't `require` local files         |
 | `excalidraw-app/src/App.jsx`                 | renderer | Mounts Excalidraw and wires the hooks                                                                    |
-| `excalidraw-app/src/hooks/`                  | renderer | `useFileOperations`, `useAutoSave` (also reports document state), `useTheme` and `useLibrary`            |
+| `excalidraw-app/src/hooks/`                  | renderer | `useFileOperations`, `useAutoSave`, `useTheme` and `useLibrary`                                          |
 | `excalidraw-app/src/utils/saveController.js` | renderer | Current file, dirty state, debounced + coalesced saves; every renderer write goes through it             |
 | `excalidraw-app/src/utils/themeUtils.js`     | renderer | Tells Excalidraw's in-app theme toggle apart from prop-driven theme changes                              |
-| `excalidraw-app/src/utils/sceneUtils.js`     | renderer | Parse, load and serialize scenes (including the viewport, see #3 below)                                  |
+| `excalidraw-app/src/utils/sceneUtils.js`     | renderer | Parse and serialize scenes (including the viewport, see #3 below)                                        |
 
 ## Design Considerations
 
@@ -270,12 +269,6 @@ If the file is unreadable as a library (invalid JSON or not an `.excalidrawlib`)
 This works through the `excalidraw-mac://` URL scheme, which the packaged app registers with macOS (`build.protocols` in `package.json`). The site redirects to `excalidraw-mac://addlibrary#addLibrary=<library url>&token=<token>`. For safety, the app only downloads library URLs that are `https://libraries.excalidraw.com/...` (exact host, default port, no credentials). Anything else is rejected and logged. The app always asks before adding shapes, even when the request came from this app's own browse link.
 
 `npm start` registers the scheme for the development Electron binary. macOS may keep routing `excalidraw-mac://` links to whichever copy of the app registered last, so after testing in dev, open the packaged app once to make it the handler again.
-
-## Known Limitations
-
-### Drag-and-drop + undo can lose images
-
-If you drag and drop images onto the canvas and then undo, the embedded image data will be lost. To be safe, keep a backup of your `.excalidraw` file before drag-and-drop operations involving images.
 
 ## References
 

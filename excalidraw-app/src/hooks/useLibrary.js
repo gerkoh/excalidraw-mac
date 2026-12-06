@@ -152,10 +152,3 @@ export const useLibraryInstalls = ({ excalidrawAPI }) => {
     return unsubscribe;
   }, [excalidrawAPI]);
 };
-
-const useLibrary = ({ excalidrawAPI }) => {
-  useLibraryBinding({ excalidrawAPI });
-  useLibraryInstalls({ excalidrawAPI });
-};
-
-export default useLibrary;

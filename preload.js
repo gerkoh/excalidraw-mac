@@ -14,9 +14,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
   readFile: (filePath) => ipcRenderer.invoke("read-file", filePath),
   writeFile: (filePath, content) => ipcRenderer.invoke("write-file", filePath, content),
 
-  // Last opened path persistence
-  getLastPath: () => ipcRenderer.invoke("get-last-path"),
-
   // Tabs restored from the last quit (every tab) or the last window close (the active one).
   // { blank, openDialog, tabs: [{ filePath }], activeIndex }
   getOpenTabs: () => ipcRenderer.invoke("get-open-tabs"),
@@ -30,7 +27,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Menu event listeners (main process → renderer)
   // Each returns an unsubscribe function for cleanup
-  onMenuNew: subscribe("menu-new"),
   onMenuNewTab: subscribe("menu-new-tab"),
   onMenuCloseTab: subscribe("menu-close-tab"),
   onMenuOpen: subscribe("menu-open"),
@@ -49,8 +45,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
   confirmCloseTab: (tabId) => ipcRenderer.invoke("confirm-close-tab", tabId),
   // At the tab cap, opening another file replaces the active drawing
   confirmReplaceActive: () => ipcRenderer.invoke("confirm-replace-active"),
-  // Last tab's close button, and anything else that should run the window-close path
-  closeWindow: () => ipcRenderer.send("close-window"),
 
   // Theme: effective "light" | "dark" (View -> Appearance preference resolved against macOS)
   getTheme: () => ipcRenderer.invoke("get-theme"),

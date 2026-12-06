@@ -9,11 +9,6 @@ const tabFilePath = (tab) => (isFilePath(tab?.filePath) ? tab.filePath : null);
 // null means "no window", which can still open the first one. A number is the open count.
 const canAddTab = (count, max = MAX_TABS) => Number.isInteger(count) && count >= 0 && count < max;
 
-const findTabByPath = (tabs, filePath) => {
-  if (!isFilePath(filePath) || !Array.isArray(tabs)) return null;
-  return tabs.find((tab) => tabFilePath(tab) === filePath) ?? null;
-};
-
 // "focus" the path is already open, "add" there is room, "replace" the window is at the cap
 const openModeFor = ({ tabCount, alreadyOpen }) => {
   if (alreadyOpen) return "focus";
@@ -107,7 +102,6 @@ const filterStoredTabs = (raw, keep) => {
 module.exports = {
   MAX_TABS,
   canAddTab,
-  findTabByPath,
   openModeFor,
   snapshotForQuit,
   snapshotForWindowClose,

@@ -36,18 +36,6 @@ const parseInitialData = (content) => {
   };
 };
 
-const loadScene = (excalidrawAPI, parsed) => {
-  excalidrawAPI.updateScene({
-    elements: parsed.elements || [],
-    appState: parsed.appState || {},
-  });
-  if (parsed.files && Object.keys(parsed.files).length > 0) {
-    excalidrawAPI.addFiles(Object.entries(parsed.files).map(([id, file]) => ({ ...file, id })));
-  }
-  // updateScene keeps the previous drawing's undo stack; undo must not bring it back
-  excalidrawAPI.history.clear();
-};
-
 // --- Change detection ---
 
 // the parts of appState that serializeAsJSON writes to the file (export: true in excalidraw)
@@ -112,21 +100,20 @@ const injectViewport = (serialized, viewport) => {
 // serializeAsJSON strips scrollX, scrollY, and zoom (export: false in excalidraw config).
 // They are spliced into its output (no parse/re-stringify of large embedded images)
 // so the viewport is persisted across sessions.
-const serializeScene = (sceneElementsRef, appStateRef, excalidrawAPI) => {
+// imageFileCache (optional) supplies data for images Excalidraw has lost track of
+// (see imageFileCache.js), so a save never writes an image element without its data.
+const serializeScene = (sceneElementsRef, appStateRef, excalidrawAPI, imageFileCache) => {
   const appState = appStateRef.current || {};
-  const serialized = serializeAsJSON(
-    sceneElementsRef.current || [],
-    appState,
-    excalidrawAPI.getFiles(),
-    "local",
-  );
+  const elements = sceneElementsRef.current || [];
+  const currentFiles = excalidrawAPI.getFiles();
+  const files = imageFileCache ? imageFileCache.withMissing(elements, currentFiles) : currentFiles;
+  const serialized = serializeAsJSON(elements, appState, files, "local");
   return injectViewport(serialized, getViewport(appState));
 };
 
 export {
   stripAppLevelAppState,
   parseInitialData,
-  loadScene,
   getSceneSnapshot,
   serializeScene,
   injectViewport,

@@ -95,17 +95,12 @@ const registerIpcHandlers = () => {
 
   ipcMain.handle("write-file", (_event, filePath, content) => writeDrawing(filePath, content));
 
-  // Get last opened file path
-  ipcMain.handle("get-last-path", () => {
-    return store.get("lastOpenedPath") ?? null;
-  });
-
   // Returns and clears the pending file path from OS open-file event
   ipcMain.handle("get-pending-file", () => {
     const p = pendingFilePath;
     pendingFilePath = null;
     if (!p) return null;
-    // file vanished since open-file was queued: fall back to the last opened drawing
+    // file vanished since open-file was queued: fall back to the restored tabs
     if (!isReadableFile(p)) return null;
     recordCurrentFile(p);
     return p;
@@ -180,11 +175,6 @@ const registerIpcHandlers = () => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return false;
     return confirmReplaceDocument(win);
-  });
-
-  ipcMain.on("close-window", (event) => {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (win && !win.isDestroyed()) win.close();
   });
 
   ipcMain.on("save-as-result", (event, saved) => {

@@ -4,7 +4,6 @@ import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 const {
   DEFAULT_DOCUMENT_STATE,
-  normalizeDocumentState,
   needsSavePrompt,
   UNSAVED_CHOICES,
   UNSAVED_ACTIONS,
@@ -24,35 +23,7 @@ const state = (overrides = {}) => ({
 const { SAVE, DONT_SAVE, CANCEL } = UNSAVED_CHOICES;
 const { PROCEED, SAVE_AS } = UNSAVED_ACTIONS;
 
-describe("normalizeDocumentState", () => {
-  it("keeps a well-formed state", () => {
-    expect(normalizeDocumentState(state())).toEqual(state());
-  });
-
-  it.each([
-    ["undefined", undefined],
-    ["null", null],
-    ["a string", "dirty"],
-    ["a number", 1],
-    ["an empty object", {}],
-  ])("treats %s as the clean default", (_label, raw) => {
-    expect(normalizeDocumentState(raw)).toEqual(DEFAULT_DOCUMENT_STATE);
-  });
-
-  it.each([
-    ["truthy strings", { dirty: "true", hasFilePath: "yes", hasContent: "1" }],
-    ["numbers", { dirty: 1, hasFilePath: 1, hasContent: 1 }],
-    ["objects", { dirty: {}, hasFilePath: [], hasContent: {} }],
-  ])("only accepts strict true, not %s", (_label, raw) => {
-    expect(normalizeDocumentState(raw)).toEqual(DEFAULT_DOCUMENT_STATE);
-  });
-
-  it("drops unknown fields", () => {
-    expect(normalizeDocumentState({ ...state(), filePath: "/a.excalidraw", extra: 1 })).toEqual(
-      state(),
-    );
-  });
-
+describe("DEFAULT_DOCUMENT_STATE", () => {
   it("the default is clean, untitled and empty, and frozen", () => {
     expect(DEFAULT_DOCUMENT_STATE).toEqual({ dirty: false, hasFilePath: false, hasContent: false });
     expect(Object.isFrozen(DEFAULT_DOCUMENT_STATE)).toBe(true);

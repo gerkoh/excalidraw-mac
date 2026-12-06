@@ -222,6 +222,15 @@ export default function App() {
 
   const onActiveApi = useCallback((api) => setActiveApi(api), []);
 
+  const selectTab = useCallback(
+    (tabId) => {
+      const current = sessionRef.current;
+      if (!current || current.activeId === tabId) return;
+      commit({ ...current, activeId: tabId });
+    },
+    [commit],
+  );
+
   // Claude Code / Claude Desktop drawing in this window's tabs (relayed by main over IPC)
   const claude = useClaudeBridge({
     sessionRef,
@@ -240,7 +249,7 @@ export default function App() {
         activeId={session.activeId}
         claudeTabIds={claude.editingTabIds}
         trafficLights={!fullScreen}
-        onSelect={(tabId) => commit({ ...session, activeId: tabId })}
+        onSelect={selectTab}
         onClose={closeTabById}
         onNew={addTab}
       />
@@ -248,13 +257,13 @@ export default function App() {
         {session.tabs.map((tab) => (
           <CanvasLayer key={`${tab.id}:${tab.generation}`} active={tab.id === session.activeId}>
             <TabCanvas
-              tabKey={tab.id}
+              tabId={tab.id}
               startupPath={tab.initialFilePath}
               config={config}
               theme={theme}
               active={tab.id === session.activeId}
-              onState={(state) => onTabState(tab.id, state)}
-              onReady={(actions) => onReady(tab.id, actions)}
+              onState={onTabState}
+              onReady={onReady}
               onActiveApi={onActiveApi}
               onApi={claude.apiReporter(tab.id)}
               onThemeChange={handleAppThemeChange}
