@@ -125,6 +125,29 @@ const TOOLS = [
     image: true,
   },
   {
+    name: "export_image",
+    description:
+      "Save the drawing as a PNG or SVG file next to its .excalidraw file (plan.excalidraw -> " +
+      "plan.png) and return the path, e.g. for a README or slides. Use this instead of taking " +
+      "screenshots. The drawing must have been saved once. Set includeImage to also get the " +
+      "PNG back to look at.",
+    inputSchema: z.object({
+      tabId,
+      format: z.enum(["png", "svg"]).optional().describe('Default "png".'),
+      fileName: z
+        .string()
+        .optional()
+        .describe("Plain file name without folders; defaults to the drawing's name."),
+      scale: z.number().min(1).max(4).optional().describe("PNG resolution multiplier, default 2."),
+      background: z
+        .boolean()
+        .optional()
+        .describe("Include the canvas background (default true); false for transparent."),
+      darkMode: z.boolean().optional().describe("Export with dark colours (default false)."),
+      includeImage: z.boolean().optional().describe("Also return the PNG to look at."),
+    }),
+  },
+  {
     name: "draw_diagram",
     description:
       "Draw a connected diagram (flowchart, architecture, pipeline) from nodes and edges. The app " +
@@ -219,6 +242,15 @@ const TOOLS = [
 
 // The app's reply -> MCP tool result. Errors come back as tool errors Claude can read and fix.
 const toToolResult = (tool, result) => {
+  if (tool.name === "export_image") {
+    const { image, ...saved } = result;
+    return {
+      content: [
+        { type: "text", text: JSON.stringify(saved, null, 2) },
+        ...(image ? [{ type: "image", data: image, mimeType: "image/png" }] : []),
+      ],
+    };
+  }
   if (tool.image) {
     return {
       content: [

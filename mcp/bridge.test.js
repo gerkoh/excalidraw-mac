@@ -133,6 +133,11 @@ describe("tools", () => {
       data: "AAA",
       mimeType: "image/png",
     });
+    const exportTool = TOOLS.find((tool) => tool.name === "export_image");
+    const exported = toToolResult(exportTool, { path: "/d/plan.png", image: "BBB" });
+    expect(JSON.parse(exported.content[0].text)).toEqual({ path: "/d/plan.png" });
+    expect(exported.content[1]).toEqual({ type: "image", data: "BBB", mimeType: "image/png" });
+    expect(toToolResult(exportTool, { path: "/d/plan.svg" }).content).toHaveLength(1);
     const list = TOOLS.find((tool) => tool.name === "list_tabs");
     expect(JSON.parse(toToolResult(list, { tabs: [] }).content[0].text)).toEqual({ tabs: [] });
     expect(toToolError(new Error("nope"))).toEqual({

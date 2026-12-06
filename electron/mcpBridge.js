@@ -10,6 +10,7 @@ const MCP_METHODS = [
   "list_tabs",
   "read_drawing",
   "view_drawing",
+  "export_image",
   "add_elements",
   "draw_diagram",
   "update_elements",
@@ -37,6 +38,7 @@ const createRendererRouter = ({
   getFocusedWindow,
   isAllowedPath,
   isReadableFile,
+  writeExport,
   timeoutMs = RENDERER_TIMEOUT_MS,
 }) => {
   let nextRequestId = 1;
@@ -123,7 +125,19 @@ const createRendererRouter = ({
     } else {
       win = defaultWindow();
     }
-    return globalize(win, await ask(win, method, forwarded));
+    const result = await ask(win, method, forwarded);
+
+    // The window renders the image; only main writes files, next to the drawing.
+    if (method === "export_image") {
+      const { data, drawingPath, format, ...rest } = result;
+      const saved = await writeExport({ drawingPath, format, data, fileName: params.fileName });
+      return globalize(win, {
+        ...rest,
+        ...saved,
+        ...(params.includeImage && format === "png" && { image: data }),
+      });
+    }
+    return globalize(win, result);
   };
 
   // A closed window can't answer; fail its requests now instead of at the timeout.

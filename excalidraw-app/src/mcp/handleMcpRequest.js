@@ -37,34 +37,44 @@ const resolveTab = (ctx, tabId) => {
   return { tab, session };
 };
 
-const MAX_EXPORT_SIDE = 1600;
+// The longest side of view_drawing's preview, which Claude reads as an image.
+const PREVIEW_MAX_SIDE = 1600;
 
-// Rendered through Excalidraw's SVG export, which (unlike its PNG export) cuts arrow lines
-// around their labels the way the canvas does, so Claude sees what the user sees.
-const defaultExportPng = async (api) => {
+// Renders the drawing through Excalidraw's SVG export, which (unlike its PNG export) cuts
+// arrow lines around their labels the way the canvas does. PNGs are drawn from that SVG.
+// Returns { data, width, height }: base64 for PNG, SVG markup for SVG.
+const defaultRenderDrawing = async (
+  api,
+  { format = "png", scale = 1, maxSide = null, background = true, dark = false } = {},
+) => {
   const elements = api.getSceneElements();
   if (elements.length === 0) throw new Error("The drawing is empty.");
   const svg = await exportToSvg({
     elements,
-    appState: { ...api.getAppState(), exportBackground: true, exportWithDarkMode: false },
+    appState: { ...api.getAppState(), exportBackground: background, exportWithDarkMode: dark },
     files: api.getFiles(),
     exportPadding: 24,
   });
   const width = Number(svg.getAttribute("width"));
   const height = Number(svg.getAttribute("height"));
-  const scale = Math.min(2, MAX_EXPORT_SIDE / Math.max(width, height));
-  const url = URL.createObjectURL(
-    new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }),
-  );
+  const markup = new XMLSerializer().serializeToString(svg);
+  if (format === "svg") return { data: markup, width, height };
+
+  const factor = maxSide ? Math.min(scale, maxSide / Math.max(width, height)) : scale;
+  const url = URL.createObjectURL(new Blob([markup], { type: "image/svg+xml" }));
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
+    canvas.width = Math.round(width * factor);
+    canvas.height = Math.round(height * factor);
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/png").split(",")[1];
+    return {
+      data: canvas.toDataURL("image/png").split(",")[1],
+      width: canvas.width,
+      height: canvas.height,
+    };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -131,8 +141,28 @@ const handlers = {
   view_drawing: async (ctx, { tabId } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
-    const png = await (ctx.exportPng ?? defaultExportPng)(api);
-    return { tabId: tab.id, image: png, mimeType: "image/png" };
+    const { data } = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
+      format: "png",
+      scale: 2,
+      maxSide: PREVIEW_MAX_SIDE,
+    });
+    return { tabId: tab.id, image: data, mimeType: "image/png" };
+  },
+
+  // Renders the image; main writes it next to the drawing (the window has no file access).
+  export_image: async (ctx, { tabId, format = "png", scale = 2, background, darkMode } = {}) => {
+    const { tab } = resolveTab(ctx, tabId);
+    if (!tab.filePath) {
+      throw new Error("Save this drawing first (⌘S): images are written next to its file.");
+    }
+    const api = await ctx.waitForApi(tab.id);
+    const rendered = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
+      format,
+      scale,
+      background: background ?? true,
+      dark: darkMode ?? false,
+    });
+    return { tabId: tab.id, drawingPath: tab.filePath, format, ...rendered };
   },
 
   add_elements: async (ctx, { tabId, elements, placement } = {}) => {

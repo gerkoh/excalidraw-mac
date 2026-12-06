@@ -171,6 +171,47 @@ describe("createRendererRouter", () => {
     expect(await router.route("new_tab")).toEqual({ tabId: "w9:tab-5" });
   });
 
+  it("writes an exported image through main, next to the drawing", async () => {
+    const writeExport = vi.fn(async ({ drawingPath, format }) => ({
+      path: drawingPath.replace(".excalidraw", `.${format}`),
+      format,
+      bytes: 3,
+    }));
+    windows = [
+      fakeWindow(4, () => ({
+        tabId: "tab-2",
+        drawingPath: "/d/plan.excalidraw",
+        format: "png",
+        data: "AAAA",
+        width: 800,
+        height: 600,
+      })),
+    ];
+    router = createRendererRouter({
+      getWindows: () => windows,
+      getFocusedWindow: () => windows[0],
+      isAllowedPath: () => true,
+      isReadableFile: () => true,
+      writeExport,
+      timeoutMs: 50,
+    });
+    expect(await router.route("export_image", { fileName: "cover", includeImage: true })).toEqual({
+      tabId: "w4:tab-2",
+      path: "/d/plan.png",
+      format: "png",
+      bytes: 3,
+      width: 800,
+      height: 600,
+      image: "AAAA",
+    });
+    expect(writeExport).toHaveBeenCalledWith({
+      drawingPath: "/d/plan.excalidraw",
+      format: "png",
+      data: "AAAA",
+      fileName: "cover",
+    });
+  });
+
   it("refuses unknown methods, bad tab ids and files it may not open", async () => {
     await expect(router.route("rm_rf")).rejects.toThrow(/Unknown method/);
     await expect(router.route("read_drawing", { tabId: "tab-1" })).rejects.toThrow(/list_tabs/);

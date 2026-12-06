@@ -37,7 +37,11 @@ beforeEach(() => {
     addTab: vi.fn(() => "tab-3"),
     openPath: vi.fn(async () => "tab-4"),
     markClaudeEdit: vi.fn(),
-    exportPng: vi.fn(async () => "iVBORw0KGgo="),
+    renderDrawing: vi.fn(async (_api, { format }) => ({
+      data: format === "svg" ? "<svg/>" : "iVBORw0KGgo=",
+      width: 400,
+      height: 300,
+    })),
     loadFonts: vi.fn(async () => {}),
   };
 });
@@ -110,6 +114,27 @@ describe("handleMcpRequest", () => {
       image: "iVBORw0KGgo=",
       mimeType: "image/png",
     });
+  });
+
+  it("renders an image of a saved drawing for main to write", async () => {
+    expect(await handleMcpRequest(ctx, "export_image", { format: "svg" })).toEqual({
+      tabId: "tab-1",
+      drawingPath: "/d/plan.excalidraw",
+      format: "svg",
+      data: "<svg/>",
+      width: 400,
+      height: 300,
+    });
+    expect(ctx.renderDrawing).toHaveBeenLastCalledWith(apis["tab-1"], {
+      format: "svg",
+      scale: 2,
+      background: true,
+      dark: false,
+    });
+    // an untitled drawing has nowhere to put the image yet
+    await expect(handleMcpRequest(ctx, "export_image", { tabId: "tab-2" })).rejects.toThrow(
+      /Save this drawing first/,
+    );
   });
 
   it("explains bad requests", async () => {

@@ -42,6 +42,8 @@ const {
   createRendererRouter,
 } = require("./electron/mcpBridge");
 const { buildConnectionInfo } = require("./electron/mcpConnect");
+const { writeExport } = require("./electron/mcpExport");
+const { writeFileAtomic } = require("./electron/atomicWrite");
 const {
   registerLibraryProtocolClient,
   createLibraryInstallQueue,
@@ -485,6 +487,7 @@ app.whenReady().then(async () => {
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     isAllowedPath,
     isReadableFile,
+    writeExport: (request) => writeExport(request, { writeFileAtomic }),
   });
   mcpServer = createMcpSocketServer({
     net,
