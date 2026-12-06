@@ -408,6 +408,39 @@ describe("moving and redrawing", () => {
     expect(endAbs(arrowAfter)).toBeCloseTo(endAbs(arrowBefore), 5);
   });
 
+  it("straightens a bent arrow when only one end moves", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        box("b", 300, 200, "B"),
+        {
+          id: "ab",
+          type: "arrow",
+          x: 0,
+          y: 0,
+          from: "a",
+          to: "b",
+          points: [
+            [0, 0],
+            [150, 0],
+            [150, 200],
+            [300, 200],
+          ],
+        },
+      ],
+      { placement: "exact" },
+    );
+    expect(get(elements, "ab").points.length).toBeGreaterThan(2);
+    const after = updateElements(elements, [{ id: "b", x: 600 }]);
+    const arrow = get(after, "ab");
+    expect(arrow.points).toHaveLength(2);
+    // still starts at A and now ends 300 further right
+    expect(arrow.x).toBe(get(elements, "ab").x);
+    const endAbs = (el) => el.x + el.points.at(-1)[0];
+    expect(endAbs(arrow)).toBeCloseTo(endAbs(get(elements, "ab")) + 300, 5);
+  });
+
   it("moves a whole arrow when both of its ends moved together", () => {
     const before = scene();
     const after = updateElements(before, [

@@ -706,8 +706,12 @@ const carryMoves = (existing, changes) => {
       continue;
     }
     // One end moved: move that point only. The origin is the first point, so moving the
-    // start shifts the origin and pulls the other points back by the same amount.
-    const points = arrow.points.map(([px, py]) => [px, py]);
+    // start shifts the origin and pulls the other points back by the same amount. Bends from
+    // the old route would now zigzag back to where things were, so the arrow is straightened.
+    const original = arrow.points;
+    const points = (original.length > 2 ? [original[0], original.at(-1)] : original).map(
+      ([px, py]) => [px, py],
+    );
     let { x, y } = arrow;
     if (start) {
       x += start.dx;
