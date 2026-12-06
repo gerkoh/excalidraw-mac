@@ -188,8 +188,23 @@ const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) =
     socket.on("error", () => sockets.delete(socket));
   };
 
-  // A socket file left by a crash would make listen() fail with EADDRINUSE.
-  const removeStaleSocket = () => {
+  // Resolves true when another running copy of the app answers on the socket file.
+  const isAnsweredElsewhere = () =>
+    new Promise((resolve) => {
+      if (!fs.existsSync(socketPath)) {
+        resolve(false);
+        return;
+      }
+      const probe = net.createConnection(socketPath);
+      probe.once("connect", () => {
+        probe.destroy();
+        resolve(true);
+      });
+      probe.once("error", () => resolve(false));
+    });
+
+  // A socket file left by a quit or crash would make listen() fail with EADDRINUSE.
+  const removeLeftoverSocket = () => {
     try {
       fs.unlinkSync(socketPath);
     } catch (err) {
@@ -197,13 +212,14 @@ const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) =
     }
   };
 
-  const start = () =>
-    new Promise((resolve, reject) => {
-      if (server) {
-        resolve();
-        return;
-      }
-      removeStaleSocket();
+  const start = async () => {
+    if (server) return;
+    // Never take over a socket another running copy still answers on.
+    if (await isAnsweredElsewhere()) {
+      throw new Error("Another copy of excalidraw-mac is already accepting Claude connections.");
+    }
+    removeLeftoverSocket();
+    await new Promise((resolve, reject) => {
       const next = net.createServer(onConnection);
       next.once("error", (err) => {
         log.error("[mcp] Could not open the Claude connection socket:", err);
@@ -221,7 +237,11 @@ const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) =
         resolve();
       });
     });
+  };
 
+  // Closing also deletes the socket file (Node does that for path sockets), so only the
+  // File menu toggle stops the server. On quit the file is left behind: a bridge then gets
+  // "connection refused", and the next launch replaces it.
   const stop = () =>
     new Promise((resolve) => {
       if (!server) {
@@ -232,10 +252,7 @@ const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) =
       server = null;
       for (const socket of sockets) socket.destroy();
       sockets.clear();
-      closing.close(() => {
-        removeStaleSocket();
-        resolve();
-      });
+      closing.close(() => resolve());
     });
 
   return { start, stop, isRunning: () => server !== null };

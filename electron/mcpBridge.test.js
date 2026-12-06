@@ -77,6 +77,20 @@ describe("createMcpSocketServer", () => {
     });
   });
 
+  it("leaves another running copy's socket alone", async () => {
+    const other = createMcpSocketServer({ net, fs, socketPath, handle: async () => "other" });
+    await other.start();
+    server = createMcpSocketServer({ net, fs, socketPath, handle: async () => "mine" });
+    await expect(server.start()).rejects.toThrow(/Another copy/);
+    client = await connect(socketPath);
+    expect(await request(client, { id: 1, method: "list_tabs" })).toEqual({
+      id: 1,
+      result: "other",
+    });
+    client.destroy();
+    await other.stop();
+  });
+
   it("replaces a stale socket file and removes the socket on stop", async () => {
     fs.writeFileSync(socketPath, "left over from a crash");
     server = createMcpSocketServer({ net, fs, socketPath, handle: async () => ({}) });

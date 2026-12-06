@@ -497,11 +497,6 @@ app.whenReady().then(async () => {
   });
 });
 
-// removes the socket file, so the bridge reports "not running" instead of hanging
-app.on("will-quit", () => {
-  mcpServer?.stop();
-});
-
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
