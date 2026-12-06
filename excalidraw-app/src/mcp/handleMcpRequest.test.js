@@ -6,14 +6,24 @@ const { handleMcpRequest } = await import("./handleMcpRequest");
 // A stand-in for one tab's Excalidraw editor: keeps the scene and records updates.
 const fakeApi = () => {
   let scene = [];
+  let appState = {
+    width: 1000,
+    height: 800,
+    isLoading: false,
+    scrollX: 0,
+    scrollY: 0,
+    zoom: { value: 1 },
+    selectedElementIds: {},
+  };
   return {
     updates: [],
     getSceneElementsIncludingDeleted: () => scene,
     getSceneElements: () => scene.filter((element) => !element.isDeleted),
-    getAppState: () => ({ width: 1000, height: 800, isLoading: false }),
+    getAppState: () => appState,
     updateScene(update) {
       this.updates.push(update);
-      scene = update.elements;
+      if (update.elements) scene = update.elements;
+      if (update.appState) appState = { ...appState, ...update.appState };
     },
     scrollToContent: vi.fn(),
   };
@@ -157,6 +167,97 @@ describe("handleMcpRequest", () => {
     );
     expect(ctx.selectTab).toHaveBeenCalledWith("tab-2");
     await expect(handleMcpRequest(ctx, "fit_view", { tabId: "tab-1" })).rejects.toThrow(/empty/);
+  });
+
+  describe("selection and view", () => {
+    const drawThree = () =>
+      handleMcpRequest(ctx, "add_elements", {
+        placement: "exact",
+        elements: [
+          { id: "api", type: "rectangle", x: 0, y: 0, width: 100, height: 60, label: "API" },
+          { id: "db", type: "rectangle", x: 300, y: 0, width: 100, height: 60, label: "DB" },
+          { id: "far", type: "text", x: 5000, y: 0, text: "Later" },
+        ],
+      });
+
+    it("reports what the user selected and what the window shows", async () => {
+      await drawThree();
+      const api = apis["tab-1"];
+      api.updateScene({ appState: { selectedElementIds: { db: true } } });
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.selection).toEqual([{ id: "db", type: "rectangle", label: "DB" }]);
+      expect(read.view).toEqual({
+        x: 0,
+        y: 0,
+        width: 1000,
+        height: 800,
+        zoom: 1,
+        inView: ["api", "db"],
+      });
+      expect(read.elements).toHaveLength(3);
+    });
+
+    it("reads only the selection or only what is in view when asked", async () => {
+      await drawThree();
+      apis["tab-1"].updateScene({ appState: { selectedElementIds: { far: true } } });
+      const selected = await handleMcpRequest(ctx, "read_drawing", { scope: "selection" });
+      expect(selected.elements.map((element) => element.id)).toEqual(["far"]);
+      const inView = await handleMcpRequest(ctx, "read_drawing", { scope: "view" });
+      expect(inView.elements.map((element) => element.id)).toEqual(["api", "db"]);
+      await expect(handleMcpRequest(ctx, "read_drawing", { scope: "everything" })).rejects.toThrow(
+        /scope/,
+      );
+    });
+
+    it("highlights elements by selecting and showing them, without an undo step or edit", async () => {
+      ctx.selectTab = vi.fn();
+      await drawThree();
+      const api = apis["tab-1"];
+      const scene = api.getSceneElementsIncludingDeleted();
+      api.updates.length = 0;
+      ctx.markClaudeEdit.mockClear();
+      api.scrollToContent.mockClear();
+
+      const result = await handleMcpRequest(ctx, "fit_view", {
+        ids: ["api", "db", "ghost"],
+        highlight: true,
+      });
+      expect(result).toEqual({
+        tabId: "tab-1",
+        shown: 2,
+        highlighted: ["api", "db"],
+        notFound: ["ghost"],
+      });
+      // selection only: never captured for undo, no elements passed, so nothing to save
+      expect(api.updates).toEqual([
+        {
+          appState: {
+            selectedElementIds: { api: true, db: true },
+            selectedGroupIds: {},
+            editingGroupId: null,
+          },
+          captureUpdate: "NEVER",
+        },
+      ]);
+      expect(api.getSceneElementsIncludingDeleted()).toBe(scene);
+      expect(ctx.markClaudeEdit).not.toHaveBeenCalled();
+      expect(api.scrollToContent).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: "api" }), expect.objectContaining({ id: "db" })],
+        expect.objectContaining({ fitToViewport: true }),
+      );
+      // and read_drawing now sees the highlight as the selection
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.selection.map((entry) => entry.id)).toEqual(["api", "db"]);
+    });
+
+    it("leaves the selection alone without highlight, and needs ids to highlight", async () => {
+      await drawThree();
+      const api = apis["tab-1"];
+      api.updates.length = 0;
+      await handleMcpRequest(ctx, "fit_view", { ids: ["api"] });
+      expect(api.updates).toEqual([]);
+      await expect(handleMcpRequest(ctx, "fit_view", { highlight: true })).rejects.toThrow(/ids/);
+    });
   });
 
   it("explains bad requests", async () => {

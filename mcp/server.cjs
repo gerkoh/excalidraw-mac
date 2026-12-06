@@ -19,7 +19,9 @@ const createServer = ({ socketPath = defaultSocketPath(), call = callApp } = {})
         "Draws in the user's excalidraw-mac app. Edits land in the open drawing and are " +
         "autosaved by the app, and each tool call is one undo step for the user (⌘Z). " +
         "Call list_tabs first, read_drawing before changing an existing drawing, and " +
-        "view_drawing to check the result.",
+        "view_drawing to check the result. read_drawing also says what the user has " +
+        'selected, which is what they mean by "this"; fit_view with highlight points at ' +
+        "elements for them.",
     },
   );
   for (const tool of TOOLS) {

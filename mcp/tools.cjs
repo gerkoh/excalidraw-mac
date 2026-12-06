@@ -115,8 +115,21 @@ const TOOLS = [
     name: "read_drawing",
     description:
       "Read a drawing's elements (id, type, position, size, text or label, colors, arrow " +
-      "connections). Use it before editing an existing drawing.",
-    inputSchema: z.object({ tabId }),
+      "connections), what the user has selected, and what part of the canvas they can see. " +
+      'Use it before editing an existing drawing. When the user says "this", "these" or ' +
+      '"here" ("explain this", "expand this part"), they mean `selection`; if nothing is ' +
+      'selected, they mean what is in `view` (its inView is "all", the ids in view, or a ' +
+      'count). For a large drawing, scope "selection" or "view" reads just that part.',
+    inputSchema: z.object({
+      tabId,
+      scope: z
+        .enum(["all", "selection", "view"])
+        .optional()
+        .describe(
+          'Which elements to list: "all" (default), "selection" (selected elements and the ' +
+            'contents of selected frames) or "view" (elements visible in the window).',
+        ),
+    }),
   },
   {
     name: "view_drawing",
@@ -129,10 +142,16 @@ const TOOLS = [
     description:
       "Zoom and scroll the drawing so everything (or the given element or frame ids) fits in " +
       "the window, never past 100%, and switch to that tab. Use it when you finish, so the user " +
-      "sees the whole result.",
+      "sees the whole result. With highlight, it also selects the given elements so the user " +
+      'sees exactly which ones you mean: use it to point while explaining ("these three ' +
+      'boxes"). Highlighting only changes the selection: no undo step, nothing to save.',
     inputSchema: z.object({
       tabId,
       ids: z.array(z.string()).optional().describe("Only fit these elements (or frames)."),
+      highlight: z
+        .boolean()
+        .optional()
+        .describe("Also select the given ids in the app, replacing the user's selection."),
     }),
   },
   {

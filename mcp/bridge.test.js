@@ -147,6 +147,18 @@ describe("tools", () => {
     expect(parsed.elements[0]).not.toHaveProperty("evil");
   });
 
+  it("passes read scopes and highlighting through to the app", () => {
+    const read = TOOLS.find((tool) => tool.name === "read_drawing");
+    expect(read.inputSchema.parse({ scope: "selection" })).toEqual({ scope: "selection" });
+    expect(read.inputSchema.safeParse({ scope: "everything" }).success).toBe(false);
+    expect(read.description).toMatch(/"this"/);
+    const fit = TOOLS.find((tool) => tool.name === "fit_view");
+    expect(fit.inputSchema.parse({ ids: ["a", "b"], highlight: true })).toEqual({
+      ids: ["a", "b"],
+      highlight: true,
+    });
+  });
+
   it("turns replies into text or image results, and failures into tool errors", () => {
     const view = TOOLS.find((tool) => tool.name === "view_drawing");
     expect(
