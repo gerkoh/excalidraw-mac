@@ -11,6 +11,7 @@ const MCP_METHODS = [
   "read_drawing",
   "view_drawing",
   "export_image",
+  "fit_view",
   "add_elements",
   "draw_diagram",
   "update_elements",

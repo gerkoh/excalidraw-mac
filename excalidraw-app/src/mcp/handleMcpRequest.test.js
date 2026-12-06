@@ -138,6 +138,25 @@ describe("handleMcpRequest", () => {
     );
   });
 
+  it("fits the view to the whole drawing and shows that tab", async () => {
+    ctx.selectTab = vi.fn();
+    await handleMcpRequest(ctx, "add_elements", {
+      tabId: "tab-2",
+      elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 100, height: 50 }],
+    });
+    apis["tab-2"].scrollToContent.mockClear();
+    expect(await handleMcpRequest(ctx, "fit_view", { tabId: "tab-2" })).toEqual({
+      tabId: "tab-2",
+      shown: 1,
+    });
+    expect(apis["tab-2"].scrollToContent).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: "box" })],
+      { fitToContent: true, animate: true },
+    );
+    expect(ctx.selectTab).toHaveBeenCalledWith("tab-2");
+    await expect(handleMcpRequest(ctx, "fit_view", { tabId: "tab-1" })).rejects.toThrow(/empty/);
+  });
+
   it("explains bad requests", async () => {
     await expect(handleMcpRequest(ctx, "format_disk")).rejects.toThrow(/Unknown method/);
     await expect(handleMcpRequest(ctx, "read_drawing", { tabId: "tab-9" })).rejects.toThrow(

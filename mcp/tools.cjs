@@ -125,6 +125,17 @@ const TOOLS = [
     image: true,
   },
   {
+    name: "fit_view",
+    description:
+      "Zoom and scroll the drawing so everything (or the given element or frame ids) fits in " +
+      "the window, never past 100%, and switch to that tab. Use it when you finish, so the user " +
+      "sees the whole result.",
+    inputSchema: z.object({
+      tabId,
+      ids: z.array(z.string()).optional().describe("Only fit these elements (or frames)."),
+    }),
+  },
+  {
     name: "export_image",
     description:
       "Save the drawing as a PNG or SVG file next to its .excalidraw file (plan.excalidraw -> " +

@@ -76,6 +76,10 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, sessionLoaded }) => {
       getSession: () => sessionRef.current,
       waitForApi,
       markClaudeEdit,
+      selectTab: (tabId) => {
+        const current = sessionRef.current;
+        if (current?.tabs.some((tab) => tab.id === tabId)) commit({ ...current, activeId: tabId });
+      },
       addTab: () => {
         const current = sessionRef.current;
         if (!current) return null;

@@ -210,6 +210,23 @@ const handlers = {
     return { tabId: tab.id, deletedIds: ids };
   },
 
+  // Zooms and scrolls so the drawing (or the given elements) fits the window, never past
+  // 100%, and shows that tab, so the user sees the finished result.
+  fit_view: async (ctx, { tabId, ids } = {}) => {
+    const { tab, session } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const live = api.getSceneElements();
+    const wanted = Array.isArray(ids) && ids.length ? new Set(ids) : null;
+    const targets = wanted
+      ? live.filter((element) => wanted.has(element.id) || wanted.has(element.frameId))
+      : live;
+    if (targets.length === 0)
+      throw new Error(wanted ? "None of those ids are in the drawing." : "The drawing is empty.");
+    if (session.activeId !== tab.id) ctx.selectTab?.(tab.id);
+    api.scrollToContent(targets, { fitToContent: true, animate: true });
+    return { tabId: tab.id, shown: targets.length };
+  },
+
   new_tab: async (ctx) => {
     const tabId = ctx.addTab();
     if (!tabId) throw new Error("This window already has the most tabs it can hold.");
