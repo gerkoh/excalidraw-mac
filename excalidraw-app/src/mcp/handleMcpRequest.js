@@ -7,6 +7,13 @@ import {
   summarizeElements,
   updateElements,
 } from "./sceneOps";
+import {
+  describeSelection,
+  describeView,
+  highlightState,
+  idsInView,
+  selectionScopeIds,
+} from "./selection";
 
 // Runs one request from Claude (relayed by main over IPC) against this window's tabs.
 // Tab ids here are this window's own ("tab-3"); main adds the window prefix.
@@ -140,6 +147,8 @@ const showAdded = (api, added) => {
 // Ids Claude can use: shapes, text and arrows, not the label text Excalidraw binds to them.
 const idsOf = (added) => added.filter((element) => !element.containerId).map((e) => e.id);
 
+const READ_SCOPES = ["all", "selection", "view"];
+
 const handlers = {
   list_tabs: async (ctx) => {
     const session = ctx.getSession();
@@ -147,12 +156,32 @@ const handlers = {
     return { tabs: session.tabs.map((tab) => describeTab(tab, session.activeId)) };
   },
 
-  read_drawing: async (ctx, { tabId } = {}) => {
+  // The elements, plus what the user has selected and what the window shows, so "explain
+  // this" needs no ids. scope "selection" or "view" reads just that part of a big drawing.
+  read_drawing: async (ctx, { tabId, scope = "all" } = {}) => {
+    if (!READ_SCOPES.includes(scope)) {
+      throw new Error(`Unknown scope "${scope}": use ${READ_SCOPES.join(", ")}.`);
+    }
     const { tab, session } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
+    const elements = api.getSceneElementsIncludingDeleted();
+    const appState = api.getAppState();
+    const summaries = summarizeElements(elements);
+    let shown = summaries;
+    if (scope !== "all") {
+      const ids = new Set(
+        scope === "selection"
+          ? selectionScopeIds(elements, appState)
+          : idsInView(elements, appState),
+      );
+      shown = summaries.filter((summary) => ids.has(summary.id));
+    }
     return {
       ...describeTab(tab, session.activeId),
-      elements: summarizeElements(api.getSceneElementsIncludingDeleted()),
+      ...describeSelection(elements, summaries, appState),
+      view: describeView(elements, appState),
+      ...(scope !== "all" && { scope }),
+      elements: shown,
     };
   },
 
@@ -226,20 +255,34 @@ const handlers = {
   },
 
   // Zooms and scrolls so the drawing (or the given elements) fits the window, never past
-  // 100%, and shows that tab, so the user sees the finished result.
-  fit_view: async (ctx, { tabId, ids } = {}) => {
+  // 100%, and shows that tab, so the user sees the finished result. With highlight, the
+  // elements are also selected, so the user sees exactly which ones Claude means.
+  fit_view: async (ctx, { tabId, ids, highlight = false } = {}) => {
+    const wanted = Array.isArray(ids) && ids.length ? new Set(ids) : null;
+    if (highlight && !wanted) throw new Error("Give the ids of the elements to highlight.");
     const { tab, session } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
     const live = api.getSceneElements();
-    const wanted = Array.isArray(ids) && ids.length ? new Set(ids) : null;
     const targets = wanted
       ? live.filter((element) => wanted.has(element.id) || wanted.has(element.frameId))
       : live;
     if (targets.length === 0)
       throw new Error(wanted ? "None of those ids are in the drawing." : "The drawing is empty.");
     if (session.activeId !== tab.id) ctx.selectTab?.(tab.id);
+    const result = { tabId: tab.id, shown: targets.length };
+    if (highlight) {
+      const appState = highlightState(live, [...wanted]);
+      // Selection only, and never an undo step: the drawing is unchanged, so nothing to save.
+      api.updateScene({ appState, captureUpdate: CaptureUpdateAction.NEVER });
+      result.highlighted = Object.keys(appState.selectedElementIds);
+    }
     fitCamera(api, targets);
-    return { tabId: tab.id, shown: targets.length };
+    if (wanted) {
+      const known = new Set(live.map((element) => element.id));
+      const notFound = [...wanted].filter((id) => !known.has(id));
+      if (notFound.length) result.notFound = notFound;
+    }
+    return result;
   },
 
   new_tab: async (ctx) => {

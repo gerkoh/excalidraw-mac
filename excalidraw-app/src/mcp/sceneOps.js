@@ -41,6 +41,8 @@ export const summarizeElements = (elements) => {
         if (element.type === "text") summary.text = element.text;
         const label = labelOf(element);
         if (label !== undefined) summary.label = label;
+        // a frame's title, which add_elements also takes as its label
+        else if (element.type === "frame" && element.name) summary.label = element.name;
         if (element.strokeColor !== "#1e1e1e") summary.strokeColor = element.strokeColor;
         if (element.backgroundColor !== "transparent")
           summary.backgroundColor = element.backgroundColor;
