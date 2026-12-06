@@ -377,3 +377,55 @@ describe("updating style", () => {
     expect(arrow.endArrowhead).toBeNull();
   });
 });
+
+describe("moving and redrawing", () => {
+  const scene = () =>
+    addElements(
+      [],
+      [
+        box("a", 0, 0, "kubelet"),
+        box("b", 200, 0, "Pod"),
+        { id: "node", type: "frame", label: "Worker", children: ["a", "b"] },
+        box("api", 0, 300, "API"),
+        { id: "watch", type: "arrow", x: 0, y: 0, from: "a", to: "api" },
+      ],
+      { placement: "exact" },
+    ).elements;
+  const get = (elements, id) => elements.find((element) => element.id === id);
+
+  it("moves a frame with everything in it, and the attached end of arrows", () => {
+    const before = scene();
+    const after = updateElements(before, [{ id: "node", x: get(before, "node").x + 500 }]);
+    for (const id of ["a", "b"]) expect(get(after, id).x).toBe(get(before, id).x + 500);
+    const label = after.find((element) => element.containerId === "a");
+    expect(label.x).toBe(before.find((element) => element.containerId === "a").x + 500);
+    expect(get(after, "api").x).toBe(get(before, "api").x);
+    // the arrow's start followed kubelet; its end stayed on the API box
+    const arrowBefore = get(before, "watch");
+    const arrowAfter = get(after, "watch");
+    expect(arrowAfter.x).toBe(arrowBefore.x + 500);
+    const endAbs = (arrow) => arrow.x + arrow.points.at(-1)[0];
+    expect(endAbs(arrowAfter)).toBeCloseTo(endAbs(arrowBefore), 5);
+  });
+
+  it("moves a whole arrow when both of its ends moved together", () => {
+    const before = scene();
+    const after = updateElements(before, [
+      { id: "node", x: get(before, "node").x + 40 },
+      { id: "api", x: get(before, "api").x + 40 },
+    ]);
+    expect(get(after, "watch").x).toBe(get(before, "watch").x + 40);
+    expect(get(after, "watch").points).toEqual(get(before, "watch").points);
+  });
+
+  it("lets a deleted element's id be drawn again", () => {
+    const deleted = deleteElements(scene(), ["b"]);
+    const { elements } = addElements(deleted, [box("b", 600, 0, "New pod")], {
+      placement: "exact",
+    });
+    const matches = elements.filter((element) => element.id === "b");
+    expect(matches).toHaveLength(1);
+    expect(matches[0].isDeleted).toBe(false);
+    expect(() => addElements(elements, [box("b", 0, 0)])).toThrow(/already exists/);
+  });
+});

@@ -313,12 +313,15 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
   const existingById = new Map(
     getNonDeletedElements(existing).map((element) => [element.id, element]),
   );
-  const allIds = new Set(existing.map((element) => element.id));
   for (const spec of specs) {
-    if (spec.id && allIds.has(spec.id)) {
+    if (spec.id && existingById.has(spec.id)) {
       throw new Error(`An element with id "${spec.id}" already exists in this drawing.`);
     }
   }
+  // A deleted element keeps its id (for undo). Redrawing with that id replaces it, so Claude
+  // can delete something and draw it again under the same name.
+  const reused = new Set(specs.map((spec) => spec.id).filter(Boolean));
+  existing = existing.filter((element) => !(element.isDeleted && reused.has(element.id)));
   // Bindings are recorded by id, so every arrow needs one.
   let prepared = specs.map((spec) =>
     spec.id || !(spec.from || spec.to) ? spec : { ...spec, id: generatedId() },
@@ -644,6 +647,7 @@ export const updateElements = (existing, updates) => {
       changes.set(bound.id, { ...(changes.get(bound.id) ?? {}), text: label, originalText: label });
     }
   }
+  carryMoves(existing, changes);
   const updated = existing.map((element) =>
     changes.has(element.id) ? newElementWith(element, changes.get(element.id)) : element,
   );
@@ -653,6 +657,88 @@ export const updateElements = (existing, updates) => {
       ([, patch]) => "text" in patch || "fontFamily" in patch || "fontSize" in patch,
     ),
   );
+};
+
+// Moving a shape takes its label along, moving a frame takes everything in it, and arrows
+// attached to anything that moved follow: the attached end moves with it, or the whole arrow
+// when both ends (or the arrow's own frame) moved by the same amount.
+const carryMoves = (existing, changes) => {
+  const byId = new Map(existing.map((element) => [element.id, element]));
+  const moved = new Map();
+  const shift = (element, dx, dy) => {
+    if (moved.has(element.id)) return;
+    moved.set(element.id, { dx, dy });
+    const patch = changes.get(element.id) ?? {};
+    // an element Claude moved explicitly keeps the position it was given
+    if (patch.x === undefined) patch.x = element.x + dx;
+    if (patch.y === undefined) patch.y = element.y + dy;
+    changes.set(element.id, patch);
+  };
+
+  for (const [id, patch] of [...changes]) {
+    const element = byId.get(id);
+    if (!element || element.type === "arrow" || element.type === "line") continue;
+    const dx = patch.x !== undefined ? patch.x - element.x : 0;
+    const dy = patch.y !== undefined ? patch.y - element.y : 0;
+    if (dx === 0 && dy === 0) continue;
+    moved.set(id, { dx, dy });
+    const carried = existing.filter(
+      (other) =>
+        !other.isDeleted &&
+        (other.containerId === id || (element.type === "frame" && other.frameId === id)),
+    );
+    for (const other of carried) {
+      shift(other, dx, dy);
+      for (const label of existing.filter((t) => t.containerId === other.id && !t.isDeleted)) {
+        shift(label, dx, dy);
+      }
+    }
+  }
+
+  for (const arrow of existing) {
+    if (arrow.type !== "arrow" || arrow.isDeleted || moved.has(arrow.id)) continue;
+    const start = arrow.startBinding && moved.get(arrow.startBinding.elementId);
+    const end = arrow.endBinding && moved.get(arrow.endBinding.elementId);
+    if (!start && !end) continue;
+    if (changes.get(arrow.id)?.x !== undefined || changes.get(arrow.id)?.y !== undefined) continue;
+    if (start && end && start.dx === end.dx && start.dy === end.dy) {
+      shift(arrow, start.dx, start.dy);
+      continue;
+    }
+    // One end moved: move that point only. The origin is the first point, so moving the
+    // start shifts the origin and pulls the other points back by the same amount.
+    const points = arrow.points.map(([px, py]) => [px, py]);
+    let { x, y } = arrow;
+    if (start) {
+      x += start.dx;
+      y += start.dy;
+      for (let i = 1; i < points.length; i += 1) {
+        points[i] = [points[i][0] - start.dx, points[i][1] - start.dy];
+      }
+    }
+    if (end) {
+      const last = points.length - 1;
+      points[last] = [points[last][0] + end.dx, points[last][1] + end.dy];
+    }
+    const xs = points.map(([px]) => px);
+    const ys = points.map(([, py]) => py);
+    changes.set(arrow.id, {
+      ...(changes.get(arrow.id) ?? {}),
+      x,
+      y,
+      points,
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys),
+    });
+    // the arrow's own label rides along with the arrow
+    for (const label of existing.filter((t) => t.containerId === arrow.id && !t.isDeleted)) {
+      const mid = {
+        dx: ((start?.dx ?? 0) + (end?.dx ?? 0)) / 2,
+        dy: ((start?.dy ?? 0) + (end?.dy ?? 0)) / 2,
+      };
+      shift(label, mid.dx, mid.dy);
+    }
+  }
 };
 
 // New text needs a new size (and a label, its container's wrapping); Excalidraw redoes both
