@@ -9,10 +9,14 @@ const { TITLE_BAR_HEIGHT, TRAFFIC_LIGHT_INSET } = require("../../electron/window
 // and hand each canvas a minimal editor API the way the real one does once it mounts
 const excalidrawProps = { current: null };
 const canvases = new Map();
+const renderCounts = new Map();
 vi.mock("@excalidraw/excalidraw", async () => {
   const { useEffect } = await import("react");
   const FakeExcalidraw = (props) => {
-    if (props.tabKey) canvases.set(props.tabKey, props);
+    if (props.tabKey) {
+      canvases.set(props.tabKey, props);
+      renderCounts.set(props.tabKey, (renderCounts.get(props.tabKey) ?? 0) + 1);
+    }
     excalidrawProps.current = props;
     const { excalidrawAPI, tabKey } = props;
     useEffect(() => {
@@ -37,6 +41,7 @@ let themeChangedHandler;
 let chromeHandler;
 let beforeCloseHandler;
 let saveAsRequestHandler;
+let selectTabHandler;
 
 const emptyTabs = { blank: false, openDialog: false, tabs: [], activeIndex: 0 };
 
@@ -64,7 +69,10 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     onMenuOpen: noopSubscribe,
     onMenuSave: noopSubscribe,
     onMenuSaveAs: noopSubscribe,
-    onMenuSelectTab: noopSubscribe,
+    onMenuSelectTab: vi.fn((callback) => {
+      selectTabHandler = callback;
+      return () => {};
+    }),
     onOpenFile: noopSubscribe,
     onActivateTab: noopSubscribe,
     onSaveAsRequest: vi.fn((callback) => {
@@ -105,6 +113,7 @@ const renderReady = async (options) => {
 beforeEach(() => {
   excalidrawProps.current = null;
   canvases.clear();
+  renderCounts.clear();
   chromeHandler = undefined;
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -345,5 +354,54 @@ describe("App: answering main's close and Save As requests", () => {
 
     expect(api.sendSaveAsResult).toHaveBeenCalledTimes(1);
     expect(api.sendSaveAsResult).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("App: hidden tabs stay still", () => {
+  const scene = JSON.stringify({ elements: [], appState: { scrollX: 0, scrollY: 0 } });
+  const paths = ["/a", "/b", "/c", "/d"].map((name) => `${name}.excalidraw`);
+
+  const renderFourTabs = async () => {
+    const api = await renderReady({
+      openTabs: {
+        blank: false,
+        openDialog: false,
+        tabs: paths.map((filePath) => ({ filePath })),
+        activeIndex: 0,
+      },
+      files: Object.fromEntries(paths.map((filePath) => [filePath, scene])),
+    });
+    await waitFor(() => expect(canvases.size).toBe(4));
+    await waitFor(() => expect(api.readFile).toHaveBeenCalledTimes(4));
+    await act(async () => {});
+    return api;
+  };
+
+  const rendersDuring = async (action) => {
+    const before = new Map(renderCounts);
+    await act(async () => action());
+    return [...renderCounts].filter(([tabKey, count]) => count !== before.get(tabKey)).length;
+  };
+
+  beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => {}));
+
+  it("re-renders only the two canvases whose visibility changed on a tab switch", async () => {
+    await renderFourTabs();
+    expect(await rendersDuring(() => selectTabHandler({}, { number: 3 }))).toBe(2);
+  });
+
+  it("re-renders no canvas when an edit marks the active tab dirty", async () => {
+    const api = await renderFourTabs();
+    const [firstTab] = canvases.keys();
+    // the first onChange after a load is its baseline, not an edit
+    act(() => canvases.get(firstTab).onChange([], { viewBackgroundColor: "#fff" }));
+    const edit = () => canvases.get(firstTab).onChange([], { viewBackgroundColor: "#000" });
+
+    expect(await rendersDuring(edit)).toBe(0);
+    expect(api.setDocumentState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        tabs: expect.arrayContaining([expect.objectContaining({ id: firstTab, dirty: true })]),
+      }),
+    );
   });
 });

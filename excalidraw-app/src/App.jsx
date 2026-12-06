@@ -221,6 +221,15 @@ export default function App() {
 
   const onActiveApi = useCallback((api) => setActiveApi(api), []);
 
+  const selectTab = useCallback(
+    (tabId) => {
+      const current = sessionRef.current;
+      if (!current || current.activeId === tabId) return;
+      commit({ ...current, activeId: tabId });
+    },
+    [commit],
+  );
+
   if (!session || theme === undefined) return null;
 
   return (
@@ -230,7 +239,7 @@ export default function App() {
         tabs={session.tabs}
         activeId={session.activeId}
         trafficLights={!fullScreen}
-        onSelect={(tabId) => commit({ ...session, activeId: tabId })}
+        onSelect={selectTab}
         onClose={closeTabById}
         onNew={addTab}
       />
@@ -238,13 +247,13 @@ export default function App() {
         {session.tabs.map((tab) => (
           <CanvasLayer key={`${tab.id}:${tab.generation}`} active={tab.id === session.activeId}>
             <TabCanvas
-              tabKey={tab.id}
+              tabId={tab.id}
               startupPath={tab.initialFilePath}
               config={config}
               theme={theme}
               active={tab.id === session.activeId}
-              onState={(state) => onTabState(tab.id, state)}
-              onReady={(actions) => onReady(tab.id, actions)}
+              onState={onTabState}
+              onReady={onReady}
               onActiveApi={onActiveApi}
               onThemeChange={handleAppThemeChange}
             />
