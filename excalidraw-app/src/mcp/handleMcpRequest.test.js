@@ -10,6 +10,7 @@ const fakeApi = () => {
     updates: [],
     getSceneElementsIncludingDeleted: () => scene,
     getSceneElements: () => scene.filter((element) => !element.isDeleted),
+    getAppState: () => ({ width: 1000, height: 800, isLoading: false }),
     updateScene(update) {
       this.updates.push(update);
       scene = update.elements;
@@ -149,9 +150,10 @@ describe("handleMcpRequest", () => {
       tabId: "tab-2",
       shown: 1,
     });
+    // a 100x50 box fits 10 times across a 1000x800 window, so the zoom stops at 100%
     expect(apis["tab-2"].scrollToContent).toHaveBeenCalledWith(
       [expect.objectContaining({ id: "box" })],
-      { fitToContent: true, animate: true },
+      { fitToViewport: true, viewportZoomFactor: 1 / 10, animate: true },
     );
     expect(ctx.selectTab).toHaveBeenCalledWith("tab-2");
     await expect(handleMcpRequest(ctx, "fit_view", { tabId: "tab-1" })).rejects.toThrow(/empty/);

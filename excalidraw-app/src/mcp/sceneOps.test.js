@@ -462,3 +462,23 @@ describe("moving and redrawing", () => {
     expect(() => addElements(elements, [box("b", 0, 0)])).toThrow(/already exists/);
   });
 });
+
+describe("renaming frames", () => {
+  it("renames a frame through its label, alongside other changes", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "kubelet"),
+        { id: "node", type: "frame", label: "Worker 1", children: ["a"] },
+      ],
+      { placement: "exact" },
+    );
+    const before = elements.find((element) => element.id === "node");
+    const after = updateElements(elements, [
+      { id: "node", label: "Worker node 1", x: before.x + 10 },
+    ]);
+    const frame = after.find((element) => element.id === "node");
+    expect(frame.name).toBe("Worker node 1");
+    expect(frame.x).toBe(before.x + 10);
+  });
+});

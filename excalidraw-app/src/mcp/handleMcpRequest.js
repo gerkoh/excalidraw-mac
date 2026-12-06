@@ -1,4 +1,4 @@
-import { CaptureUpdateAction, exportToSvg } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, exportToSvg, getCommonBounds } from "@excalidraw/excalidraw";
 import { tabLabel } from "../tabs/tabModel";
 import {
   addElements,
@@ -115,11 +115,26 @@ const editTab = async (ctx, tabId, edit, params) => {
   return { api, tab, result };
 };
 
+// Share of the window the content may fill: Excalidraw's own fit counts the strip under the
+// floating toolbar as free, so a drawing that "fits" can have its top hidden by the toolbar.
+const VIEW_MARGIN = 0.85;
+
+// Scrolls and zooms so the elements fit inside the margin, never zooming in past 100% (one
+// small box shouldn't fill the screen).
+export const fitCamera = (api, elements) => {
+  const [x1, y1, x2, y2] = getCommonBounds(elements);
+  const { width, height } = api.getAppState();
+  const room = Math.min(width / Math.max(x2 - x1, 1), height / Math.max(y2 - y1, 1));
+  api.scrollToContent(elements, {
+    fitToViewport: true,
+    viewportZoomFactor: Math.min(VIEW_MARGIN, 1 / room),
+    animate: true,
+  });
+};
+
 const showAdded = (api, added) => {
   const shapes = added.filter((element) => !element.containerId);
-  if (shapes.length === 0) return;
-  // fitToContent never zooms in past 100%, so one small addition doesn't fill the screen.
-  api.scrollToContent(shapes, { fitToContent: true, animate: true });
+  if (shapes.length > 0) fitCamera(api, shapes);
 };
 
 // Ids Claude can use: shapes, text and arrows, not the label text Excalidraw binds to them.
@@ -223,7 +238,7 @@ const handlers = {
     if (targets.length === 0)
       throw new Error(wanted ? "None of those ids are in the drawing." : "The drawing is empty.");
     if (session.activeId !== tab.id) ctx.selectTab?.(tab.id);
-    api.scrollToContent(targets, { fitToContent: true, animate: true });
+    fitCamera(api, targets);
     return { tabId: tab.id, shown: targets.length };
   },
 

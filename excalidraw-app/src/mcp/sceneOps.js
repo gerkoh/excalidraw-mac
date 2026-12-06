@@ -640,6 +640,11 @@ export const updateElements = (existing, updates) => {
     }
     changes.set(id, { ...(changes.get(id) ?? {}), ...patch });
 
+    // A frame's label is its name.
+    if (label !== undefined && element.type === "frame") {
+      changes.set(id, { ...(changes.get(id) ?? {}), name: label });
+      continue;
+    }
     // A shape's label is a separate text element bound to it.
     if (label !== undefined) {
       const bound = element.boundElements?.find((entry) => entry.type === "text");
