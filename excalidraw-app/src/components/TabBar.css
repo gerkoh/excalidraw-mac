@@ -161,32 +161,29 @@
   opacity: 0;
 }
 
-/* Long titles fade out at the end instead of being cut off with an ellipsis. The label is only
-   as wide as its title, so the "Claude" marker sits right after it. The fade covers the right
-   padding: empty when the title fits, the title's last letters when it is cut off. The negative
-   margin pulls the next item back over most of that padding, leaving a 12px gap. */
+/* Long titles fade out at the end instead of being cut off with an ellipsis. */
 .drawing-tab-label {
-  flex: 0 1 auto;
+  flex: 1;
   min-width: 0;
-  padding-right: 14px;
-  margin-right: -10px;
   overflow: hidden;
   white-space: nowrap;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
 }
 
 /* Shown for a few seconds after Claude changes a drawing, so edits to hidden tabs are noticed.
-   It sits after the title, which fades out before it. */
+   Like the agent icon in a Rex tab it sits before the title, so it lines up on every tab and
+   a long title only ever fades at the far end. The main button's gap spaces it from the title. */
 .drawing-tab-claude {
+  display: grid;
+  place-items: center;
   flex: none;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: rgba(168, 165, 255, 0.18);
-  color: var(--tab-accent);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  width: 16px;
+  height: 16px;
+  margin-right: -2px;
+  border-radius: 5px;
+  background: var(--tab-accent);
+  color: var(--tab-bar-bg);
   animation: drawing-tab-claude-in 160ms ease-out;
 }
 
