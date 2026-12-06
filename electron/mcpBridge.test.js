@@ -150,6 +150,17 @@ describe("createRendererRouter", () => {
     for (const win of windows) router.markReady(win.webContents.id);
   });
 
+  it("waits for the first window when tabs are listed right after launch", async () => {
+    windows = [];
+    const answer = router.route("list_tabs");
+    await Promise.resolve();
+    windows = [fakeWindow(12, () => ({ tabs: [{ tabId: "tab-1", name: "plan" }] }))];
+    router.markReady(12);
+    expect((await answer).tabs).toEqual([
+      { tabId: "w12:tab-1", name: "plan", window: 1, focusedWindow: false },
+    ]);
+  });
+
   it("holds a request until a loading window says it is ready", async () => {
     const win = fakeWindow(11, () => ({ tabs: [] }));
     windows = [win];

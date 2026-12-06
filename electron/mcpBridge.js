@@ -48,8 +48,13 @@ const createRendererRouter = ({
   const ready = new Set();
   const readyWaiters = new Map();
 
+  // list_tabs right after launch can arrive before any window exists
+  let firstReadyWaiters = [];
+
   const markReady = (webContentsId) => {
     ready.add(webContentsId);
+    for (const resolve of firstReadyWaiters) resolve();
+    firstReadyWaiters = [];
     for (const resolve of readyWaiters.get(webContentsId) ?? []) resolve();
     readyWaiters.delete(webContentsId);
   };
@@ -114,6 +119,19 @@ const createRendererRouter = ({
   const route = async (method, params = {}) => {
     if (!MCP_METHODS.includes(method)) throw new Error(`Unknown method "${method}".`);
 
+    if (liveWindows().length === 0) {
+      // just launched: wait for the first window instead of failing or listing no tabs
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("excalidraw-mac has no open window. Open one, then try again.")),
+          timeoutMs,
+        );
+        firstReadyWaiters.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
     if (method === "list_tabs") {
       const windows = liveWindows();
       const focused = getFocusedWindow();

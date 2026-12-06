@@ -11,7 +11,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Answers Claude's tool calls for this window: keeps every tab's Excalidraw editor,
 // runs each request through handleMcpRequest, and tracks which tabs Claude just edited.
-const useClaudeBridge = ({ sessionRef, commit, openPath }) => {
+const useClaudeBridge = ({ sessionRef, commit, openPath, sessionLoaded }) => {
   const apisRef = useRef(new Map());
   const reportersRef = useRef(new Map());
   const timersRef = useRef(new Map());
@@ -103,10 +103,14 @@ const useClaudeBridge = ({ sessionRef, commit, openPath }) => {
         }
       },
     );
-    // listening now: main may relay requests it held while this window was loading
-    window.electronAPI.mcpReady?.();
     return unsubscribe;
   }, [sessionRef, commit, markClaudeEdit]);
+
+  // Ready once the tabs are restored, so a first list_tabs (e.g. right after Claude started
+  // the app) sees them; main holds requests until then.
+  useEffect(() => {
+    if (sessionLoaded) window.electronAPI.mcpReady?.();
+  }, [sessionLoaded]);
 
   return { apiReporter, editingTabIds };
 };

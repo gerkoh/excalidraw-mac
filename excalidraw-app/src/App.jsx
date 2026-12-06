@@ -223,7 +223,12 @@ export default function App() {
   const onActiveApi = useCallback((api) => setActiveApi(api), []);
 
   // Claude Code / Claude Desktop drawing in this window's tabs (relayed by main over IPC)
-  const claude = useClaudeBridge({ sessionRef, commit, openPath });
+  const claude = useClaudeBridge({
+    sessionRef,
+    commit,
+    openPath,
+    sessionLoaded: session !== null,
+  });
 
   if (!session || theme === undefined) return null;
 
