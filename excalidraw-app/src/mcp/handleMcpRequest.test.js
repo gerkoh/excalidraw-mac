@@ -66,7 +66,8 @@ describe("handleMcpRequest", () => {
       edges: [{ from: "a", to: "b" }],
     });
     expect(result.tabId).toBe("tab-1");
-    expect(result.addedIds).toEqual(expect.arrayContaining(["a", "b"]));
+    // shapes and the arrow, not the label text Excalidraw binds to them
+    expect(result.addedIds).toEqual(["a", "b", "a-to-b-0"]);
     const api = apis["tab-1"];
     expect(api.updates).toHaveLength(1);
     expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");

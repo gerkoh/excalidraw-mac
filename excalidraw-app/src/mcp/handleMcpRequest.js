@@ -1,4 +1,4 @@
-import { CaptureUpdateAction, exportToBlob } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, exportToSvg } from "@excalidraw/excalidraw";
 import { tabLabel } from "../tabs/tabModel";
 import {
   addElements,
@@ -37,26 +37,37 @@ const resolveTab = (ctx, tabId) => {
   return { tab, session };
 };
 
-const blobToBase64 = (blob) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1]);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+const MAX_EXPORT_SIDE = 1600;
 
+// Rendered through Excalidraw's SVG export, which (unlike its PNG export) cuts arrow lines
+// around their labels the way the canvas does, so Claude sees what the user sees.
 const defaultExportPng = async (api) => {
   const elements = api.getSceneElements();
   if (elements.length === 0) throw new Error("The drawing is empty.");
-  const blob = await exportToBlob({
+  const svg = await exportToSvg({
     elements,
     appState: { ...api.getAppState(), exportBackground: true, exportWithDarkMode: false },
     files: api.getFiles(),
-    mimeType: "image/png",
-    maxWidthOrHeight: 1600,
     exportPadding: 24,
   });
-  return blobToBase64(blob);
+  const width = Number(svg.getAttribute("width"));
+  const height = Number(svg.getAttribute("height"));
+  const scale = Math.min(2, MAX_EXPORT_SIDE / Math.max(width, height));
+  const url = URL.createObjectURL(
+    new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }),
+  );
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png").split(",")[1];
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 };
 
 // One undoable step, so ⌘Z takes back exactly what Claude did in this call.
@@ -76,8 +87,12 @@ const editTab = async (ctx, tabId, edit) => {
 const showAdded = (api, added) => {
   const shapes = added.filter((element) => !element.containerId);
   if (shapes.length === 0) return;
-  api.scrollToContent(shapes, { fitToViewport: true, viewportZoomFactor: 0.85, animate: true });
+  // fitToContent never zooms in past 100%, so one small addition doesn't fill the screen.
+  api.scrollToContent(shapes, { fitToContent: true, animate: true });
 };
+
+// Ids Claude can use: shapes, text and arrows, not the label text Excalidraw binds to them.
+const idsOf = (added) => added.filter((element) => !element.containerId).map((e) => e.id);
 
 const handlers = {
   list_tabs: async (ctx) => {
@@ -107,14 +122,14 @@ const handlers = {
       addElements(scene, elements, { placement }),
     );
     showAdded(api, result.added);
-    return { tabId: tab.id, addedIds: result.added.map((element) => element.id) };
+    return { tabId: tab.id, addedIds: idsOf(result.added) };
   },
 
   draw_diagram: async (ctx, { tabId, nodes, edges, direction } = {}) => {
     const specs = layoutDiagram({ nodes, edges, direction });
     const { api, tab, result } = await editTab(ctx, tabId, (scene) => addElements(scene, specs));
     showAdded(api, result.added);
-    return { tabId: tab.id, addedIds: result.added.map((element) => element.id) };
+    return { tabId: tab.id, addedIds: idsOf(result.added) };
   },
 
   update_elements: async (ctx, { tabId, updates } = {}) => {

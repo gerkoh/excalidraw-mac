@@ -29,7 +29,10 @@ export default [
         clearInterval: "readonly",
         Array: "readonly",
         fetch: "readonly",
-        FileReader: "readonly",
+        URL: "readonly",
+        Blob: "readonly",
+        Image: "readonly",
+        XMLSerializer: "readonly",
       },
     },
     settings: {
