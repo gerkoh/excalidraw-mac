@@ -3,7 +3,6 @@ import { serializeAsJSON } from "@excalidraw/excalidraw";
 import {
   stripAppLevelAppState,
   parseInitialData,
-  loadScene,
   getSceneSnapshot,
   serializeScene,
   injectViewport,
@@ -45,10 +44,7 @@ const imageFile = {
 };
 
 const createExcalidrawAPI = (files = {}) => ({
-  updateScene: vi.fn(),
-  addFiles: vi.fn(),
   getFiles: vi.fn(() => files),
-  history: { clear: vi.fn() },
 });
 
 // what serializeScene did before the single-pass splice: parse, re-inject, re-stringify
@@ -152,79 +148,6 @@ describe("parseInitialData", () => {
     const data = parseInitialData(content);
     expect(data.scrollToContent).toBe(true);
     expect(data.elements).toEqual([rectangle]);
-  });
-});
-
-describe("loadScene", () => {
-  it("updates the scene with elements and appState", () => {
-    const api = createExcalidrawAPI();
-    loadScene(api, { elements: [rectangle], appState: { scrollX: 1 }, files: {} });
-    expect(api.updateScene).toHaveBeenCalledTimes(1);
-    expect(api.updateScene).toHaveBeenCalledWith({
-      elements: [rectangle],
-      appState: { scrollX: 1 },
-    });
-  });
-
-  it("defaults missing elements and appState", () => {
-    const api = createExcalidrawAPI();
-    loadScene(api, {});
-    expect(api.updateScene).toHaveBeenCalledWith({ elements: [], appState: {} });
-  });
-
-  it.each([
-    ["empty", {}],
-    ["missing", undefined],
-    ["null", null],
-  ])("does not call addFiles when files is %s", (_label, files) => {
-    const api = createExcalidrawAPI();
-    loadScene(api, { elements: [], appState: {}, files });
-    expect(api.addFiles).not.toHaveBeenCalled();
-  });
-
-  it("adds files with their ids taken from the files map keys", () => {
-    const api = createExcalidrawAPI();
-    const other = { ...imageFile, mimeType: "image/jpeg" };
-    loadScene(api, { elements: [], appState: {}, files: { f1: imageFile, f2: other } });
-    expect(api.addFiles).toHaveBeenCalledTimes(1);
-    expect(api.addFiles).toHaveBeenCalledWith([
-      { ...imageFile, id: "f1" },
-      { ...other, id: "f2" },
-    ]);
-  });
-
-  it("uses the map key as the id even if the file object has a different id", () => {
-    const api = createExcalidrawAPI();
-    loadScene(api, { files: { f1: { ...imageFile, id: "stale" } } });
-    expect(api.addFiles).toHaveBeenCalledWith([{ ...imageFile, id: "f1" }]);
-  });
-
-  it("works with the output of parseInitialData", () => {
-    const api = createExcalidrawAPI();
-    const data = parseInitialData(
-      JSON.stringify({ elements: [rectangle], appState: {}, files: { f1: imageFile } }),
-    );
-    loadScene(api, data);
-    expect(api.updateScene).toHaveBeenCalledWith({ elements: [rectangle], appState: {} });
-    expect(api.addFiles).toHaveBeenCalledWith([{ ...imageFile, id: "f1" }]);
-  });
-
-  it("clears undo history so undo can't bring back the previous drawing", () => {
-    const api = createExcalidrawAPI();
-    loadScene(api, { elements: [rectangle], appState: {}, files: { f1: imageFile } });
-    expect(api.history.clear).toHaveBeenCalledTimes(1);
-    expect(api.history.clear.mock.invocationCallOrder[0]).toBeGreaterThan(
-      api.updateScene.mock.invocationCallOrder[0],
-    );
-    expect(api.history.clear.mock.invocationCallOrder[0]).toBeGreaterThan(
-      api.addFiles.mock.invocationCallOrder[0],
-    );
-  });
-
-  it("clears undo history even for an empty drawing", () => {
-    const api = createExcalidrawAPI();
-    loadScene(api, {});
-    expect(api.history.clear).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -459,16 +382,6 @@ describe("app-level theme is never taken from a file", () => {
     );
     expect(data.appState).toEqual({ gridSize: 20 });
     expect(data.scrollToContent).toBe(true);
-  });
-
-  it("loadScene never passes a theme to updateScene for a parsed file", () => {
-    const api = createExcalidrawAPI();
-    loadScene(
-      api,
-      parseInitialData(JSON.stringify({ elements: [], appState: { theme: "dark", scrollX: 1 } })),
-    );
-    const { appState } = api.updateScene.mock.calls[0][0];
-    expect(appState).not.toHaveProperty("theme");
   });
 
   it("serializeScene doesn't write the theme (Excalidraw marks it export: false)", () => {

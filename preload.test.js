@@ -56,12 +56,10 @@ describe("preload", () => {
         "getConfig",
         "readFile",
         "writeFile",
-        "getLastPath",
         "getOpenTabs",
         "getPendingFile",
         "openFileDialog",
         "saveFileDialog",
-        "onMenuNew",
         "onMenuNewTab",
         "onMenuCloseTab",
         "onMenuOpen",
@@ -72,7 +70,6 @@ describe("preload", () => {
         "onActivateTab",
         "confirmCloseTab",
         "confirmReplaceActive",
-        "closeWindow",
         "getTheme",
         "setThemePreference",
         "onThemeChanged",
@@ -103,7 +100,6 @@ describe("preload", () => {
       ["getConfig", [], ["get-config"]],
       ["readFile", ["/a.excalidraw"], ["read-file", "/a.excalidraw"]],
       ["writeFile", ["/a.excalidraw", "{}"], ["write-file", "/a.excalidraw", "{}"]],
-      ["getLastPath", [], ["get-last-path"]],
       ["getOpenTabs", [], ["get-open-tabs"]],
       ["confirmCloseTab", ["tab-1"], ["confirm-close-tab", "tab-1"]],
       ["confirmReplaceActive", [], ["confirm-replace-active"]],
@@ -124,10 +120,10 @@ describe("preload", () => {
     it("does not forward extra args to channels that take none", () => {
       loadPreload();
       api.getConfig("unexpected");
-      api.getLastPath("unexpected");
+      api.getOpenTabs("unexpected");
       api.getTheme("unexpected");
       expect(ipcRenderer.invoke).toHaveBeenNthCalledWith(1, "get-config");
-      expect(ipcRenderer.invoke).toHaveBeenNthCalledWith(2, "get-last-path");
+      expect(ipcRenderer.invoke).toHaveBeenNthCalledWith(2, "get-open-tabs");
       expect(ipcRenderer.invoke).toHaveBeenNthCalledWith(3, "get-theme");
     });
 
@@ -166,13 +162,6 @@ describe("preload", () => {
       expect(ipcRenderer.invoke).not.toHaveBeenCalled();
     });
 
-    it("closeWindow sends (not invokes) close-window", () => {
-      loadPreload();
-      expect(api.closeWindow()).toBeUndefined();
-      expect(ipcRenderer.send).toHaveBeenCalledWith("close-window");
-      expect(ipcRenderer.invoke).not.toHaveBeenCalled();
-    });
-
     it("setDocumentState sends (not invokes) the state on set-document-state", () => {
       loadPreload();
       const state = { dirty: true, hasFilePath: false, hasContent: true };
@@ -205,7 +194,6 @@ describe("preload", () => {
 
   describe("event listeners", () => {
     const listeners = [
-      ["onMenuNew", "menu-new"],
       ["onMenuNewTab", "menu-new-tab"],
       ["onMenuCloseTab", "menu-close-tab"],
       ["onMenuOpen", "menu-open"],

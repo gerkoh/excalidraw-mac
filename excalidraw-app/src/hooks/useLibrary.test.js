@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useHandleLibrary, loadLibraryFromBlob } from "@excalidraw/excalidraw";
-import useLibrary, {
+import {
   libraryAdapter,
   installLibraryFromUrl,
   registerLibraryEditor,
   resetLibrarySync,
+  useLibraryBinding,
+  useLibraryInstalls,
 } from "./useLibrary";
 import { isAllowedLibraryUrl } from "../../../shared/libraryUrl.mjs";
 
@@ -318,10 +320,10 @@ describe("installLibraryFromUrl", () => {
   });
 });
 
-describe("useLibrary", () => {
+describe("useLibraryBinding and useLibraryInstalls", () => {
   it("wires Excalidraw's library persistence to the IPC adapter with the strict URL check", () => {
     createElectronAPI();
-    renderHook(() => useLibrary({ excalidrawAPI }));
+    renderHook(() => useLibraryBinding({ excalidrawAPI }));
     expect(useHandleLibrary).toHaveBeenCalledWith({
       excalidrawAPI,
       adapter: libraryAdapter,
@@ -331,7 +333,7 @@ describe("useLibrary", () => {
 
   it("passes a validator that rejects URLs Excalidraw's default would allow", () => {
     createElectronAPI();
-    renderHook(() => useLibrary({ excalidrawAPI }));
+    renderHook(() => useLibraryBinding({ excalidrawAPI }));
     const { validateLibraryUrl } = useHandleLibrary.mock.calls[0][0];
     expect(validateLibraryUrl("https://evil.excalidraw.com/a.excalidrawlib")).toBe(false);
     expect(validateLibraryUrl("http://libraries.excalidraw.com/a.excalidrawlib")).toBe(false);
@@ -340,7 +342,10 @@ describe("useLibrary", () => {
 
   it("does nothing with installs until the editor is ready", () => {
     createElectronAPI({ pending: [REQUEST] });
-    renderHook(() => useLibrary({ excalidrawAPI: null }));
+    renderHook(() => {
+      useLibraryBinding({ excalidrawAPI: null });
+      useLibraryInstalls({ excalidrawAPI: null });
+    });
     expect(useHandleLibrary).toHaveBeenCalledWith(expect.objectContaining({ excalidrawAPI: null }));
     expect(window.electronAPI.onLibraryInstallRequested).not.toHaveBeenCalled();
     expect(window.electronAPI.takePendingLibraryInstalls).not.toHaveBeenCalled();
@@ -348,7 +353,7 @@ describe("useLibrary", () => {
 
   it("installs requests queued before the editor mounted (app launched by the URL)", async () => {
     createElectronAPI({ pending: [REQUEST] });
-    renderHook(() => useLibrary({ excalidrawAPI }));
+    renderHook(() => useLibraryInstalls({ excalidrawAPI }));
     await waitFor(() => expect(installedItems).toHaveLength(2));
     expect(excalidrawAPI.updateLibrary).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(LIBRARY_URL, { credentials: "omit" });
@@ -357,14 +362,14 @@ describe("useLibrary", () => {
   it("installs several queued requests one after another", async () => {
     const second = "https://libraries.excalidraw.com/libraries/c/d.excalidrawlib";
     createElectronAPI({ pending: [REQUEST, { libraryUrl: second, token: null }] });
-    renderHook(() => useLibrary({ excalidrawAPI }));
+    renderHook(() => useLibraryInstalls({ excalidrawAPI }));
     await waitFor(() => expect(excalidrawAPI.updateLibrary).toHaveBeenCalledTimes(2));
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([LIBRARY_URL, second]);
   });
 
   it("installs when the main process signals a new request", async () => {
     const { requestInstall } = createElectronAPI();
-    renderHook(() => useLibrary({ excalidrawAPI }));
+    renderHook(() => useLibraryInstalls({ excalidrawAPI }));
     await waitFor(() => expect(window.electronAPI.takePendingLibraryInstalls).toHaveBeenCalled());
     expect(excalidrawAPI.updateLibrary).not.toHaveBeenCalled();
 
@@ -376,7 +381,7 @@ describe("useLibrary", () => {
 
   it("subscribes before draining, so a request between the two isn't missed", () => {
     createElectronAPI();
-    renderHook(() => useLibrary({ excalidrawAPI }));
+    renderHook(() => useLibraryInstalls({ excalidrawAPI }));
     const subscribeOrder = window.electronAPI.onLibraryInstallRequested.mock.invocationCallOrder[0];
     const takeOrder = window.electronAPI.takePendingLibraryInstalls.mock.invocationCallOrder[0];
     expect(subscribeOrder).toBeLessThan(takeOrder);
@@ -386,7 +391,7 @@ describe("useLibrary", () => {
     createElectronAPI({
       pending: [{ libraryUrl: "https://evil.com/a.excalidrawlib", token: null }, REQUEST],
     });
-    renderHook(() => useLibrary({ excalidrawAPI }));
+    renderHook(() => useLibraryInstalls({ excalidrawAPI }));
     await waitFor(() => expect(excalidrawAPI.updateLibrary).toHaveBeenCalledTimes(1));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(LIBRARY_URL, { credentials: "omit" });
@@ -395,7 +400,7 @@ describe("useLibrary", () => {
   it("logs and survives when taking pending installs fails", async () => {
     createElectronAPI();
     window.electronAPI.takePendingLibraryInstalls.mockRejectedValue(new Error("ipc down"));
-    renderHook(() => useLibrary({ excalidrawAPI }));
+    renderHook(() => useLibraryInstalls({ excalidrawAPI }));
     await waitFor(() =>
       expect(console.error).toHaveBeenCalledWith(
         "[useLibrary] Failed to process library installs:",
@@ -407,7 +412,7 @@ describe("useLibrary", () => {
 
   it("unsubscribes on unmount", () => {
     createElectronAPI();
-    const { unmount } = renderHook(() => useLibrary({ excalidrawAPI }));
+    const { unmount } = renderHook(() => useLibraryInstalls({ excalidrawAPI }));
     expect(unsubscribe).not.toHaveBeenCalled();
     unmount();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
@@ -415,7 +420,7 @@ describe("useLibrary", () => {
 
   it("resubscribes with the new editor when the editor remounts", async () => {
     createElectronAPI();
-    const { rerender } = renderHook((props) => useLibrary(props), {
+    const { rerender } = renderHook((props) => useLibraryInstalls(props), {
       initialProps: { excalidrawAPI },
     });
     const nextAPI = createExcalidrawAPI();

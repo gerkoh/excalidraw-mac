@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import useAutoSave from "../hooks/useAutoSave";
@@ -9,8 +9,9 @@ import { createImageFileCache } from "../utils/imageFileCache";
 import { LIBRARY_RETURN_URL } from "../../../shared/libraryUrl.mjs";
 
 // One drawing. It stays mounted while hidden so undo, selection and pasted images survive a switch.
-const TabCanvas = ({
-  tabKey,
+// Memoized, and App's callbacks are stable, so a change to one tab doesn't re-render the others.
+const TabCanvas = memo(function TabCanvas({
+  tabId,
   startupPath,
   config,
   theme,
@@ -19,23 +20,15 @@ const TabCanvas = ({
   onReady,
   onActiveApi,
   onThemeChange,
-}) => {
+}) {
   const [excalidrawAPI, setExcalidrawAPI] = useState(null);
   const sceneElementsRef = useRef(null);
   const appStateRef = useRef(null);
   // image data this drawing has shown, for images undo brings back after Excalidraw dropped it
   const [imageFileCache] = useState(createImageFileCache);
-  const onReadyRef = useRef(onReady);
-  const onStateRef = useRef(onState);
 
-  useEffect(() => {
-    onReadyRef.current = onReady;
-    onStateRef.current = onState;
-  });
-
-  const handleReady = useCallback((actions) => {
-    onReadyRef.current?.(actions);
-  }, []);
+  const handleReady = useCallback((actions) => onReady(tabId, actions), [onReady, tabId]);
+  const handleState = useCallback((state) => onState(tabId, state), [onState, tabId]);
 
   const getSerializedScene = useCallback(
     () => serializeScene(sceneElementsRef, appStateRef, excalidrawAPI, imageFileCache),
@@ -45,16 +38,13 @@ const TabCanvas = ({
   const saver = useAutoSave({
     config,
     getSerializedScene,
-    onStateChange: (state) => onStateRef.current?.(state),
+    onStateChange: handleState,
   });
 
   const { initialData } = useFileOperations({
     excalidrawAPI,
-    sceneElementsRef,
-    appStateRef,
     saver,
     startupPath,
-    subscribeToMenu: false,
     onReady: handleReady,
   });
 
@@ -82,7 +72,7 @@ const TabCanvas = ({
 
   return (
     <Excalidraw
-      tabKey={tabKey}
+      tabKey={tabId}
       excalidrawAPI={setExcalidrawAPI}
       onChange={handleChange}
       initialData={initialData}
@@ -98,6 +88,6 @@ const TabCanvas = ({
       }}
     />
   );
-};
+});
 
 export default TabCanvas;

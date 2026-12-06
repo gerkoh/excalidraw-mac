@@ -6,18 +6,23 @@ const PATH = "/drawings/a.excalidraw";
 const DEBOUNCE_MS = 500;
 
 let getSerializedScene;
+let onStateChange;
 
 const createElectronAPI = () => {
   window.electronAPI = {
     writeFile: vi.fn(() => Promise.resolve(true)),
     saveFileDialog: vi.fn(() => Promise.resolve(null)),
-    setDocumentState: vi.fn(),
   };
 };
 
 const renderAutoSave = (props = {}) =>
   renderHook((hookProps) => useAutoSave(hookProps), {
-    initialProps: { config: { autoSaveDebounceMs: DEBOUNCE_MS }, getSerializedScene, ...props },
+    initialProps: {
+      config: { autoSaveDebounceMs: DEBOUNCE_MS },
+      getSerializedScene,
+      onStateChange,
+      ...props,
+    },
   });
 
 // open a file and make one edit, the way useFileOperations + onChange drive the saver
@@ -32,6 +37,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   createElectronAPI();
   getSerializedScene = vi.fn(() => "scene");
+  onStateChange = vi.fn();
 });
 
 afterEach(() => {
@@ -44,14 +50,14 @@ describe("useAutoSave", () => {
   it("returns the same saver across re-renders", () => {
     const { result, rerender } = renderAutoSave();
     const first = result.current;
-    rerender({ config: { autoSaveDebounceMs: 1 }, getSerializedScene: vi.fn() });
+    rerender({ config: { autoSaveDebounceMs: 1 }, getSerializedScene: vi.fn(), onStateChange });
     expect(result.current).toBe(first);
   });
 
   it("does not report or write anything just by mounting", async () => {
     renderAutoSave();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(window.electronAPI.setDocumentState).not.toHaveBeenCalled();
+    expect(onStateChange).not.toHaveBeenCalled();
     expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
   });
 
@@ -84,7 +90,7 @@ describe("useAutoSave", () => {
 
   it("applies a config that arrives after mount", async () => {
     const { result, rerender } = renderAutoSave({ config: null });
-    rerender({ config: { autoSaveDebounceMs: 100 }, getSerializedScene });
+    rerender({ config: { autoSaveDebounceMs: 100 }, getSerializedScene, onStateChange });
     openAndEdit(result.current);
     await vi.advanceTimersByTimeAsync(100);
     expect(window.electronAPI.writeFile).toHaveBeenCalledTimes(1);
@@ -93,7 +99,11 @@ describe("useAutoSave", () => {
   it("uses the latest serializer (e.g. once the Excalidraw API is ready)", async () => {
     const { result, rerender } = renderAutoSave();
     const next = vi.fn(() => "next-scene");
-    rerender({ config: { autoSaveDebounceMs: DEBOUNCE_MS }, getSerializedScene: next });
+    rerender({
+      config: { autoSaveDebounceMs: DEBOUNCE_MS },
+      getSerializedScene: next,
+      onStateChange,
+    });
     openAndEdit(result.current);
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(next).toHaveBeenCalledTimes(1);
@@ -108,10 +118,10 @@ describe("useAutoSave", () => {
     expect(window.electronAPI.saveFileDialog).toHaveBeenCalledWith("scene");
   });
 
-  it("reports file path, dirty, hasFilePath and hasContent to main (and nothing else)", async () => {
+  it("reports file path, dirty, hasFilePath and hasContent (and nothing else)", async () => {
     const { result } = renderAutoSave();
     openAndEdit(result.current);
-    expect(window.electronAPI.setDocumentState).toHaveBeenLastCalledWith({
+    expect(onStateChange).toHaveBeenLastCalledWith({
       filePath: PATH,
       dirty: true,
       hasFilePath: true,
@@ -119,7 +129,7 @@ describe("useAutoSave", () => {
     });
 
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(window.electronAPI.setDocumentState).toHaveBeenLastCalledWith({
+    expect(onStateChange).toHaveBeenLastCalledWith({
       filePath: PATH,
       dirty: false,
       hasFilePath: true,
@@ -130,7 +140,7 @@ describe("useAutoSave", () => {
   it("reports untitled edits as dirty with a null file path", () => {
     const { result } = renderAutoSave();
     openAndEdit(result.current, null);
-    expect(window.electronAPI.setDocumentState).toHaveBeenLastCalledWith({
+    expect(onStateChange).toHaveBeenLastCalledWith({
       filePath: null,
       dirty: true,
       hasFilePath: false,
