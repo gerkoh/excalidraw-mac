@@ -37,10 +37,23 @@ const launchCommand = (env = process.env) => {
   return ["/usr/bin/open", "-b", APP_BUNDLE_ID];
 };
 
+// The environment the app starts with. The packaged bridge runs on the app's own binary with
+// ELECTRON_RUN_AS_NODE=1; passed on, it would start the app as a bare Node script (which
+// exits at once) instead of as the app.
+const appEnv = (env) => {
+  const copy = { ...env };
+  delete copy.ELECTRON_RUN_AS_NODE;
+  return copy;
+};
+
 // Starts the app detached, so it outlives the bridge (and Claude) that launched it.
-const launchApp = (env = process.env) => {
+const launchApp = (env = process.env, spawnProcess = spawn) => {
   const [command, ...args] = launchCommand(env);
-  const child = spawn(command, args, { detached: true, stdio: "ignore" });
+  const child = spawnProcess(command, args, {
+    detached: true,
+    stdio: "ignore",
+    env: appEnv(env),
+  });
   child.on("error", () => {});
   child.unref();
 };
@@ -129,5 +142,6 @@ module.exports = {
   NOT_STARTED,
   callApp,
   defaultSocketPath,
+  launchApp,
   launchCommand,
 };

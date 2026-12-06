@@ -12,6 +12,7 @@ const {
   NOT_STARTED,
   callApp,
   defaultSocketPath,
+  launchApp,
   launchCommand,
 } = require("./socketClient.cjs");
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
@@ -108,6 +109,28 @@ describe("launchCommand", () => {
       launchCommand({ EXCALIDRAW_MAC_LAUNCH: JSON.stringify(["/x/Electron", "/code/app"]) }),
     ).toEqual(["/x/Electron", "/code/app"]);
     expect(() => launchCommand({ EXCALIDRAW_MAC_LAUNCH: '"not an array"' })).toThrow(/JSON array/);
+  });
+});
+
+describe("launchApp", () => {
+  it("starts the app detached, without the bridge's run-as-Node setting", () => {
+    const child = { on: vi.fn(), unref: vi.fn() };
+    const spawnProcess = vi.fn(() => child);
+    launchApp(
+      {
+        ELECTRON_RUN_AS_NODE: "1",
+        HOME: "/Users/me",
+        EXCALIDRAW_MAC_LAUNCH: JSON.stringify(["/x/excalidraw-mac", "--user-data-dir=/tmp/p"]),
+      },
+      spawnProcess,
+    );
+    const [command, args, options] = spawnProcess.mock.calls[0];
+    expect(command).toBe("/x/excalidraw-mac");
+    expect(args).toEqual(["--user-data-dir=/tmp/p"]);
+    expect(options).toMatchObject({ detached: true, stdio: "ignore" });
+    expect(options.env).not.toHaveProperty("ELECTRON_RUN_AS_NODE");
+    expect(options.env.HOME).toBe("/Users/me");
+    expect(child.unref).toHaveBeenCalled();
   });
 });
 
