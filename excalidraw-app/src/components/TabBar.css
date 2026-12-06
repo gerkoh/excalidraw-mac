@@ -24,7 +24,7 @@
   color: var(--tab-text);
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
   font:
-    500 12px/1 -apple-system,
+    500 13px/1 -apple-system,
     BlinkMacSystemFont,
     "SF Pro Text",
     sans-serif;
@@ -39,7 +39,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 32px;
+  height: 34px;
   padding: 0 3px;
   box-sizing: border-box;
   border-radius: 11px;
@@ -52,9 +52,13 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 230px;
+  /* 240pt each while they fit; past five tabs on a 1512pt-wide window they shrink evenly
+     (eight tabs: ~173pt, about 20 characters of name). The width, not just the flex basis,
+     is what makes the strip size itself to the tabs rather than to their titles. */
+  flex: 0 1 240px;
+  width: 240px;
   min-width: 96px;
-  height: 26px;
+  height: 28px;
   border-radius: 8px;
   color: var(--tab-text);
   transition:
@@ -94,7 +98,7 @@
   content: "";
   position: absolute;
   left: -0.5px;
-  top: 7px;
+  top: 8px;
   width: 1px;
   height: 12px;
   background: var(--tab-divider);

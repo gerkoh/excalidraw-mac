@@ -266,6 +266,8 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
   const win = new BrowserWindow({
     width: windowConfig?.windowWidth ?? 1512,
     height: windowConfig?.windowHeight ?? 982,
+    // 8 tabs at their 96pt minimum, plus the traffic lights and the + button, fit from here
+    minWidth: 900,
     icon: path.join(__dirname, "excalidraw-app/icon.png"),
     // replaced by the file name once the renderer reports its current file
     title: app.name,
