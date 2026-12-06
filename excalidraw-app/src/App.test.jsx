@@ -42,6 +42,8 @@ let chromeHandler;
 let beforeCloseHandler;
 let saveAsRequestHandler;
 let selectTabHandler;
+let menuOpenHandler;
+let openFileHandler;
 
 const emptyTabs = { blank: false, openDialog: false, tabs: [], activeIndex: 0 };
 
@@ -66,14 +68,20 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     confirmReplaceActive: vi.fn(() => Promise.resolve(true)),
     onMenuNewTab: noopSubscribe,
     onMenuCloseTab: noopSubscribe,
-    onMenuOpen: noopSubscribe,
+    onMenuOpen: vi.fn((callback) => {
+      menuOpenHandler = callback;
+      return () => {};
+    }),
     onMenuSave: noopSubscribe,
     onMenuSaveAs: noopSubscribe,
     onMenuSelectTab: vi.fn((callback) => {
       selectTabHandler = callback;
       return () => {};
     }),
-    onOpenFile: noopSubscribe,
+    onOpenFile: vi.fn((callback) => {
+      openFileHandler = callback;
+      return () => {};
+    }),
     onActivateTab: noopSubscribe,
     onSaveAsRequest: vi.fn((callback) => {
       saveAsRequestHandler = callback;
@@ -356,6 +364,84 @@ describe("App: answering main's close and Save As requests", () => {
 
     expect(api.sendSaveAsResult).toHaveBeenCalledTimes(1);
     expect(api.sendSaveAsResult).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("App: replacing the active drawing at the tab cap", () => {
+  const scene = JSON.stringify({ elements: [], appState: { scrollX: 0, scrollY: 0 } });
+  const paths = Array.from({ length: 8 }, (_, index) => `/tab-${index + 1}.excalidraw`);
+  const newPath = "/new.excalidraw";
+
+  // eight tabs with files, the first one active and edited less than a debounce ago
+  const renderFullWindowWithEdit = async () => {
+    const api = await renderReady({
+      openTabs: {
+        blank: false,
+        openDialog: false,
+        tabs: paths.map((filePath) => ({ filePath })),
+        activeIndex: 0,
+      },
+      files: {
+        ...Object.fromEntries(paths.map((filePath) => [filePath, scene])),
+        [newPath]: scene,
+      },
+    });
+    await waitFor(() => expect(canvases.size).toBe(8));
+    await waitFor(() => expect(api.readFile).toHaveBeenCalledTimes(8));
+    await waitFor(() => expect(menuOpenHandler).toBeTypeOf("function"));
+    await act(async () => {});
+    const [firstTab] = canvases.keys();
+    // the first onChange after a load is its baseline, not an edit
+    act(() => canvases.get(firstTab).onChange([], { viewBackgroundColor: "#fff" }));
+    act(() => canvases.get(firstTab).onChange([], { viewBackgroundColor: "#000" }));
+    expect(api.writeFile).not.toHaveBeenCalled(); // still waiting on the auto-save debounce
+    return api;
+  };
+
+  const expectSavedBeforeLoading = (api) => {
+    expect(api.writeFile).toHaveBeenCalledWith(paths[0], expect.any(String));
+    const newFileRead = api.readFile.mock.calls.findIndex(([filePath]) => filePath === newPath);
+    expect(newFileRead).not.toBe(-1);
+    expect(api.writeFile.mock.invocationCallOrder[0]).toBeLessThan(
+      api.readFile.mock.invocationCallOrder[newFileRead],
+    );
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    menuOpenHandler = undefined;
+    openFileHandler = undefined;
+  });
+
+  it("saves the active drawing's pending edits before ⌘O replaces it", async () => {
+    const api = await renderFullWindowWithEdit();
+    api.openFileDialog.mockResolvedValue({ path: newPath });
+
+    await act(async () => menuOpenHandler());
+    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith(newPath));
+
+    expect(api.confirmReplaceActive).toHaveBeenCalledTimes(1);
+    expectSavedBeforeLoading(api);
+  });
+
+  it("saves the active drawing's pending edits before a Finder open replaces it", async () => {
+    const api = await renderFullWindowWithEdit();
+
+    await act(async () => openFileHandler({}, newPath, "replace"));
+    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith(newPath));
+
+    expectSavedBeforeLoading(api);
+  });
+
+  it("leaves the drawing alone when the replace is cancelled", async () => {
+    const api = await renderFullWindowWithEdit();
+    api.openFileDialog.mockResolvedValue({ path: newPath });
+    api.confirmReplaceActive.mockResolvedValue(false);
+
+    await act(async () => menuOpenHandler());
+
+    expect(api.writeFile).not.toHaveBeenCalled();
+    expect(api.readFile).not.toHaveBeenCalledWith(newPath);
   });
 });
 

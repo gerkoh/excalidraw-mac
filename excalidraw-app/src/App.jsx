@@ -71,6 +71,13 @@ export default function App() {
     loadConfig();
   }, []);
 
+  // writes a tab's pending edits (the auto-save debounce) before its canvas is unmounted;
+  // untitled drawings have nowhere to go, and main has already asked about those
+  const flushTab = useCallback(async (tabId) => {
+    const actions = actionsRef.current.get(tabId);
+    if (actions?.getState().hasFilePath) await actions.save();
+  }, []);
+
   const openPath = useCallback(
     async (filePath, mode) => {
       const current = sessionRef.current;
@@ -87,12 +94,14 @@ export default function App() {
           const ok = await window.electronAPI.confirmReplaceActive();
           if (!ok) return;
         }
+        // the new file remounts the active canvas, which drops any save still waiting to run
+        await flushTab(sessionRef.current.activeId);
         commit(replaceActivePath(sessionRef.current, filePath));
         return;
       }
       commit(decision.session);
     },
-    [commit],
+    [commit, flushTab],
   );
 
   const openFromDialog = useCallback(async () => {
@@ -105,14 +114,13 @@ export default function App() {
     async (tabId) => {
       const result = await window.electronAPI.confirmCloseTab(tabId);
       if (result !== "remove") return;
-      const actions = actionsRef.current.get(tabId);
-      if (actions?.getState().hasFilePath) await actions.save();
+      await flushTab(tabId);
       const current = sessionRef.current;
       if (!current) return;
       actionsRef.current.delete(tabId);
       commit(closeTab(current, tabId));
     },
-    [commit],
+    [commit, flushTab],
   );
 
   const addTab = useCallback(() => {
