@@ -100,14 +100,14 @@ const injectViewport = (serialized, viewport) => {
 // serializeAsJSON strips scrollX, scrollY, and zoom (export: false in excalidraw config).
 // They are spliced into its output (no parse/re-stringify of large embedded images)
 // so the viewport is persisted across sessions.
-const serializeScene = (sceneElementsRef, appStateRef, excalidrawAPI) => {
+// imageFileCache (optional) supplies data for images Excalidraw has lost track of
+// (see imageFileCache.js), so a save never writes an image element without its data.
+const serializeScene = (sceneElementsRef, appStateRef, excalidrawAPI, imageFileCache) => {
   const appState = appStateRef.current || {};
-  const serialized = serializeAsJSON(
-    sceneElementsRef.current || [],
-    appState,
-    excalidrawAPI.getFiles(),
-    "local",
-  );
+  const elements = sceneElementsRef.current || [];
+  const currentFiles = excalidrawAPI.getFiles();
+  const files = imageFileCache ? imageFileCache.withMissing(elements, currentFiles) : currentFiles;
+  const serialized = serializeAsJSON(elements, appState, files, "local");
   return injectViewport(serialized, getViewport(appState));
 };
 
