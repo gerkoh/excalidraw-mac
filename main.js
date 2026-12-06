@@ -346,12 +346,20 @@ const mcpSocketPath = () => path.join(app.getPath("userData"), SOCKET_FILE_NAME)
 
 const claudeEditsAllowed = () => store?.get("allowClaudeEdits") !== false;
 
+// While another copy still holds the socket (usually one that is quitting as this one
+// launches), try again until it lets go.
+const MCP_RETRY_MS = 2000;
+let mcpRetryTimer = null;
+
 const syncMcpServer = async () => {
+  clearTimeout(mcpRetryTimer);
+  mcpRetryTimer = null;
   try {
     if (claudeEditsAllowed()) await mcpServer.start();
     else await mcpServer.stop();
   } catch (err) {
-    console.error("[main] Claude connection unavailable:", err);
+    console.error("[main] Claude connection unavailable, retrying:", err.message);
+    if (claudeEditsAllowed()) mcpRetryTimer = setTimeout(syncMcpServer, MCP_RETRY_MS);
   }
 };
 
