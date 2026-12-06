@@ -11,10 +11,7 @@ const tabId = z
 const color = z.string().describe('A CSS hex color such as "#1971c2", or "transparent".');
 
 const elementSpec = z.object({
-  id: z
-    .string()
-    .optional()
-    .describe("Your own id for this element, so arrows in the same call can point at it."),
+  id: z.string().optional().describe("Your own id for this element, so arrows can point at it."),
   type: z.enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line"]),
   x: z.number(),
   y: z.number(),
@@ -22,8 +19,17 @@ const elementSpec = z.object({
   height: z.number().optional(),
   text: z.string().optional().describe('Text content, for type "text".'),
   label: z.string().optional().describe("Text centered inside a shape, or written along an arrow."),
-  from: z.string().optional().describe("Arrow start: id of a shape created in the same call."),
-  to: z.string().optional().describe("Arrow end: id of a shape created in the same call."),
+  from: z
+    .string()
+    .optional()
+    .describe(
+      "Arrow start: id of a shape in this call or already in the drawing. The arrow is attached " +
+        "to it and starts at its outline; x/y are then ignored for that end.",
+    ),
+  to: z
+    .string()
+    .optional()
+    .describe("Arrow end: id of a shape in this call or already in the drawing (see from)."),
   strokeColor: color.optional(),
   backgroundColor: color.optional(),
   fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
@@ -106,10 +112,12 @@ const TOOLS = [
   {
     name: "add_elements",
     description:
-      "Add shapes, text, arrows and lines to a drawing at the coordinates you give. Arrows bind " +
-      "to shapes when `from`/`to` name shapes created in the same call. By default the new " +
-      'elements are moved as a group beside the existing drawing; pass placement "exact" to ' +
-      "keep your coordinates (for example to annotate existing elements).",
+      "Add shapes, text, arrows and lines to a drawing at the coordinates you give. Arrows " +
+      "attach to shapes named by `from`/`to`, whether made in this call or already in the " +
+      "drawing (ids from read_drawing), so they follow the shapes when moved. By default the " +
+      "new elements are moved as a group beside the existing drawing, unless an arrow connects " +
+      'them to it; pass placement "exact" to keep your coordinates (for example to annotate ' +
+      "existing elements).",
     inputSchema: z.object({
       tabId,
       elements: z.array(elementSpec).min(1).max(200),
