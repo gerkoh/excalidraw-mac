@@ -172,16 +172,18 @@
 }
 
 /* Shown for a few seconds after Claude changes a drawing, so edits to hidden tabs are noticed.
-   It sits after the title, which fades out before it. */
+   Like the agent icon in a Rex tab it sits before the title, so it lines up on every tab and
+   a long title only ever fades at the far end. The main button's gap spaces it from the title. */
 .drawing-tab-claude {
+  display: grid;
+  place-items: center;
   flex: none;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: rgba(168, 165, 255, 0.18);
-  color: var(--tab-accent);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  width: 16px;
+  height: 16px;
+  margin-right: -2px;
+  border-radius: 5px;
+  background: var(--tab-accent);
+  color: var(--tab-bar-bg);
   animation: drawing-tab-claude-in 160ms ease-out;
 }
 

@@ -17,6 +17,17 @@ const CloseIcon = () => (
   </svg>
 );
 
+// Shown before the title for a few seconds after an AI assistant edits the drawing, the way
+// Rex puts an agent's icon before a tab's title.
+const SparkleIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+    <path
+      d="M6 0.5c.3 2.6 1.6 4.4 5.5 5.5-3.9 1.1-5.2 2.9-5.5 5.5C5.7 8.9 4.4 7.1.5 6 4.4 4.9 5.7 3.1 6 .5z"
+      fill="currentColor"
+    />
+  </svg>
+);
+
 const PlusIcon = () => (
   <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
     <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -168,16 +179,14 @@ const TabBar = ({
                 className="drawing-tab-main"
                 onClick={() => onSelect(tab.id)}
               >
+                {claudeEditing && (
+                  <span className="drawing-tab-claude" aria-hidden="true">
+                    <SparkleIcon />
+                  </span>
+                )}
                 <span className="drawing-tab-label">{name}</span>
                 {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
-                {claudeEditing && (
-                  <>
-                    <span className="drawing-tab-claude" aria-hidden="true">
-                      Claude
-                    </span>
-                    <span className="drawing-tab-sr"> (Claude edited)</span>
-                  </>
-                )}
+                {claudeEditing && <span className="drawing-tab-sr"> (Claude edited)</span>}
               </button>
               {/* One slot: the unsaved dot, the close button on hover, the ⌘N badge while ⌘ is held. */}
               <span className="drawing-tab-end">
