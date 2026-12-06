@@ -4,6 +4,9 @@ import { TITLE_BAR_HEIGHT, TRAFFIC_LIGHT_INSET } from "../../../electron/windowC
 import { tabLabel } from "../tabs/tabModel";
 import "./TabBar.css";
 
+// How long ⌘ is held on its own before the ⌘N badges appear.
+export const BADGE_DELAY_MS = 400;
+
 // How long the pointer rests on a tab before its card appears.
 const HOVER_CARD_DELAY_MS = 450;
 
@@ -54,27 +57,53 @@ const TabBar = ({
 
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
-  // The ⌘N badges show only while ⌘ is held, as in Rex, so the tabs stay quiet otherwise.
+  // The ⌘N badges work as in Rex: they appear once ⌘ has been held on its own for a moment,
+  // so a quick ⌘S or ⌘C never flashes them, and any ⌘ shortcut other than ⌘1…⌘9 puts them
+  // away until ⌘ is pressed again.
   const [commandHeld, setCommandHeld] = useState(false);
   useEffect(() => {
-    const onKeyDown = (event) => setCommandHeld(event.key === "Meta" || event.metaKey);
-    const onKeyUp = (event) => {
-      if (event.key === "Meta" || !event.metaKey) setCommandHeld(false);
+    let timer = null;
+    let dismissed = false;
+    const hide = () => {
+      clearTimeout(timer);
+      timer = null;
+      setCommandHeld(false);
     };
-    // ⌘Tab to another app never delivers the key-up here.
-    const release = () => setCommandHeld(false);
+    const release = () => {
+      dismissed = false;
+      hide();
+    };
+    const onKeyDown = (event) => {
+      if (!event.metaKey && event.key !== "Meta") return release();
+      if (event.key === "Meta") {
+        if (timer || dismissed) return;
+        timer = setTimeout(() => {
+          timer = null;
+          setCommandHeld(true);
+        }, BADGE_DELAY_MS);
+        return;
+      }
+      if (/^[1-9]$/.test(event.key)) return;
+      dismissed = true;
+      hide();
+    };
+    const onKeyUp = (event) => {
+      if (event.key === "Meta" || !event.metaKey) release();
+    };
     // A key-up can also be missed while the window keeps focus (the ⌘⇧4 screenshot overlay
     // takes it), so any pointer move made with ⌘ up hides the badges too.
     const onPointerMove = (event) => {
-      if (!event.metaKey) setCommandHeld(false);
+      if (!event.metaKey) release();
     };
     // Capture phase, so the canvas can't stop the keys before the badges hear them.
     const capture = { capture: true };
     window.addEventListener("keydown", onKeyDown, capture);
     window.addEventListener("keyup", onKeyUp, capture);
     window.addEventListener("pointermove", onPointerMove, capture);
+    // ⌘Tab to another app never delivers the key-up here.
     window.addEventListener("blur", release);
     return () => {
+      clearTimeout(timer);
       window.removeEventListener("keydown", onKeyDown, capture);
       window.removeEventListener("keyup", onKeyUp, capture);
       window.removeEventListener("pointermove", onPointerMove, capture);
