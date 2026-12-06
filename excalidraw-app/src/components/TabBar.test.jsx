@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import TabBar from "./TabBar";
+import TabBar, { BADGE_DELAY_MS } from "./TabBar";
 
 const tabs = [
   { id: "tab-1", filePath: "/Users/me/Drawings/plan.excalidraw", dirty: false },
@@ -37,18 +37,97 @@ describe("TabBar", () => {
     ).toEqual(["⌘1", "⌘2", "⌘3"]);
   });
 
-  it("shows the ⌘ badges only while ⌘ is held", () => {
+  // ⌘ held on its own, past the short wait before the badges appear
+  const holdCommand = (target = window) => {
+    fireEvent.keyDown(target, { key: "Meta", metaKey: true });
+    act(() => vi.advanceTimersByTime(BADGE_DELAY_MS));
+  };
+
+  it("shows the ⌘ badges only once ⌘ has been held for a moment", () => {
     renderBar();
     const bar = screen.getByRole("tablist");
     expect(bar.dataset.shortcuts).toBe("false");
     fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    act(() => vi.advanceTimersByTime(BADGE_DELAY_MS - 1));
+    expect(bar.dataset.shortcuts).toBe("false");
+    act(() => vi.advanceTimersByTime(1));
     expect(bar.dataset.shortcuts).toBe("true");
     fireEvent.keyUp(window, { key: "Meta", metaKey: false });
     expect(bar.dataset.shortcuts).toBe("false");
+  });
 
-    // switching apps with ⌘Tab never sends the key-up
+  it("never shows the ⌘ badges for a quick tap of ⌘", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
     fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    fireEvent.keyUp(window, { key: "Meta", metaKey: false });
+    act(() => vi.advanceTimersByTime(BADGE_DELAY_MS * 2));
+    expect(bar.dataset.shortcuts).toBe("false");
+  });
+
+  it("hides the ⌘ badges for any other ⌘ shortcut, until ⌘ is pressed again", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
+    // ⌘S before the wait is over: the badges never appear
+    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    act(() => vi.advanceTimersByTime(BADGE_DELAY_MS * 2));
+    expect(bar.dataset.shortcuts).toBe("false");
+    fireEvent.keyUp(window, { key: "Meta", metaKey: false });
+
+    // ⌘C once they are showing: they go
+    holdCommand();
+    expect(bar.dataset.shortcuts).toBe("true");
+    fireEvent.keyDown(window, { key: "c", metaKey: true });
+    expect(bar.dataset.shortcuts).toBe("false");
+    fireEvent.keyUp(window, { key: "Meta", metaKey: false });
+
+    // and they come back the next time ⌘ is held
+    holdCommand();
+    expect(bar.dataset.shortcuts).toBe("true");
+  });
+
+  it("keeps the ⌘ badges while ⌘1…⌘9 switch tabs", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
+    holdCommand();
+    fireEvent.keyDown(window, { key: "2", metaKey: true });
+    fireEvent.keyDown(window, { key: "9", metaKey: true });
+    expect(bar.dataset.shortcuts).toBe("true");
+  });
+
+  it("hides the ⌘ badges when the window loses focus", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
+    // switching apps with ⌘Tab never sends the key-up
+    holdCommand();
     fireEvent.blur(window);
+    expect(bar.dataset.shortcuts).toBe("false");
+  });
+
+  it("hides the ⌘ badges even when something below stops the key-up", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
+    const swallow = (event) => event.stopPropagation();
+    document.addEventListener("keyup", swallow);
+    try {
+      holdCommand(document.body);
+      expect(bar.dataset.shortcuts).toBe("true");
+      fireEvent.keyUp(document.body, { key: "Meta", metaKey: false });
+      expect(bar.dataset.shortcuts).toBe("false");
+    } finally {
+      document.removeEventListener("keyup", swallow);
+    }
+  });
+
+  it("hides the ⌘ badges on the next pointer move once ⌘ is up, if the key-up never came", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
+    // e.g. ⌘⇧4: the screenshot overlay takes the key-up and the window keeps focus
+    holdCommand();
+    fireEvent.pointerMove(window, { metaKey: true });
+    expect(bar.dataset.shortcuts).toBe("true");
+    fireEvent.pointerMove(window, { metaKey: false });
     expect(bar.dataset.shortcuts).toBe("false");
   });
 
