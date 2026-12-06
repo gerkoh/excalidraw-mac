@@ -63,12 +63,21 @@ const TabBar = ({
     };
     // ⌘Tab to another app never delivers the key-up here.
     const release = () => setCommandHeld(false);
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
+    // A key-up can also be missed while the window keeps focus (the ⌘⇧4 screenshot overlay
+    // takes it), so any pointer move made with ⌘ up hides the badges too.
+    const onPointerMove = (event) => {
+      if (!event.metaKey) setCommandHeld(false);
+    };
+    // Capture phase, so the canvas can't stop the keys before the badges hear them.
+    const capture = { capture: true };
+    window.addEventListener("keydown", onKeyDown, capture);
+    window.addEventListener("keyup", onKeyUp, capture);
+    window.addEventListener("pointermove", onPointerMove, capture);
     window.addEventListener("blur", release);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("keydown", onKeyDown, capture);
+      window.removeEventListener("keyup", onKeyUp, capture);
+      window.removeEventListener("pointermove", onPointerMove, capture);
       window.removeEventListener("blur", release);
     };
   }, []);

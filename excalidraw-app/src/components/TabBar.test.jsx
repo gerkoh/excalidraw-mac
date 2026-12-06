@@ -52,6 +52,31 @@ describe("TabBar", () => {
     expect(bar.dataset.shortcuts).toBe("false");
   });
 
+  it("hides the ⌘ badges even when something below stops the key-up", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
+    const swallow = (event) => event.stopPropagation();
+    document.addEventListener("keyup", swallow);
+    try {
+      fireEvent.keyDown(document.body, { key: "Meta", metaKey: true });
+      fireEvent.keyUp(document.body, { key: "Meta", metaKey: false });
+      expect(bar.dataset.shortcuts).toBe("false");
+    } finally {
+      document.removeEventListener("keyup", swallow);
+    }
+  });
+
+  it("hides the ⌘ badges on the next pointer move once ⌘ is up, if the key-up never came", () => {
+    renderBar();
+    const bar = screen.getByRole("tablist");
+    // e.g. ⌘⇧4: the screenshot overlay takes the key-up and the window keeps focus
+    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    fireEvent.pointerMove(window, { metaKey: true });
+    expect(bar.dataset.shortcuts).toBe("true");
+    fireEvent.pointerMove(window, { metaKey: false });
+    expect(bar.dataset.shortcuts).toBe("false");
+  });
+
   it("marks the tabs Claude just edited, for sight and for screen readers", () => {
     renderBar(new Set(["tab-2"]));
     expect(
