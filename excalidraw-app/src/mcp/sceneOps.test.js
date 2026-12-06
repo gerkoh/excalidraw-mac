@@ -41,12 +41,44 @@ describe("addElements", () => {
     expect(added[0]).toMatchObject({ x: 5, y: 7 });
   });
 
-  it("rejects arrows to elements outside the call and duplicate ids", () => {
+  it("rejects arrows to unknown or unbindable elements, and duplicate ids", () => {
     expect(() =>
       addElements([], [{ id: "x", type: "arrow", x: 0, y: 0, from: "nope", to: "nope" }]),
-    ).toThrow(/same add_elements call/);
+    ).toThrow(/neither in this call nor in the drawing/);
     const first = addElements([], [box("a", 0, 0)]).elements;
     expect(() => addElements(first, [box("a", 0, 0)])).toThrow(/already exists/);
+    const withLine = addElements([], [{ id: "l", type: "line", x: 0, y: 0, width: 50 }]).elements;
+    expect(() =>
+      addElements(withLine, [{ id: "y", type: "arrow", x: 0, y: 0, from: "l" }]),
+    ).toThrow(/cannot attach/);
+    expect(() =>
+      addElements(first, [{ id: "r", type: "rectangle", x: 0, y: 0, from: "a" }]),
+    ).toThrow(/Only arrows and lines/);
+  });
+
+  it("connects a new arrow to shapes already in the drawing, recording both sides", () => {
+    const first = addElements([], [box("a", 0, 0, "Old"), box("b", 400, 0, "Older")]).elements;
+    const { elements, added } = addElements(first, [
+      { type: "arrow", x: 0, y: 0, from: "a", to: "b", label: "calls" },
+    ]);
+    const arrow = added.find((element) => element.type === "arrow");
+    expect(arrow.id).toMatch(/^claude-/);
+    expect(arrow.startBinding).toMatchObject({ elementId: "a" });
+    expect(arrow.endBinding).toMatchObject({ elementId: "b" });
+    const a = elements.find((element) => element.id === "a");
+    const b = elements.find((element) => element.id === "b");
+    expect(a.boundElements).toContainEqual({ id: arrow.id, type: "arrow" });
+    expect(b.boundElements).toContainEqual({ id: arrow.id, type: "arrow" });
+    // starts just right of a (x 0..100) and ends just left of b (x 400..500), not moved aside
+    expect(arrow.x).toBeGreaterThan(100);
+    expect(arrow.x).toBeLessThan(110);
+    expect(arrow.x + arrow.points.at(-1)[0]).toBeGreaterThan(390);
+    expect(arrow.x + arrow.points.at(-1)[0]).toBeLessThan(400);
+    expect(summarizeElements(elements).find((e) => e.id === arrow.id)).toMatchObject({
+      from: "a",
+      to: "b",
+      label: "calls",
+    });
   });
 });
 
@@ -71,6 +103,33 @@ describe("layoutDiagram", () => {
     const arrows = added.filter((e) => e.type === "arrow");
     expect(arrows).toHaveLength(2);
     expect(arrows[0].startBinding.elementId).toBe("a");
+  });
+
+  it("sizes diamonds for their text and routes a loop back around the other nodes", () => {
+    const specs = layoutDiagram({
+      nodes: [
+        { id: "pay", label: "Payment" },
+        { id: "ok", label: "Payment ok?", shape: "diamond" },
+        { id: "done", label: "Done" },
+        { id: "retry", label: "Retry payment" },
+      ],
+      edges: [
+        { from: "pay", to: "ok" },
+        { from: "ok", to: "done", label: "yes" },
+        { from: "ok", to: "retry", label: "no" },
+        { from: "retry", to: "pay" },
+      ],
+    });
+    const diamond = specs.find((spec) => spec.id === "ok");
+    expect(diamond.width).toBeGreaterThanOrEqual(170);
+    expect(diamond.height).toBeGreaterThanOrEqual(110);
+
+    const { added } = addElements([], specs);
+    const arrows = added.filter((element) => element.type === "arrow");
+    expect(arrows.every((arrow) => arrow.startBinding && arrow.endBinding)).toBe(true);
+    // the loop back to Payment bends instead of cutting straight through the diamond
+    const loop = arrows.find((arrow) => arrow.id.startsWith("retry-to-pay"));
+    expect(loop.points.length).toBeGreaterThan(2);
   });
 
   it("rejects edges to unknown nodes and duplicate node ids", () => {

@@ -53,16 +53,78 @@ export const summarizeElements = (elements) => {
   );
 };
 
+// --- Arrow geometry ---
+
+// Elements an arrow end can be bound to (Excalidraw binds arrows to these, not to lines).
+const BINDABLE_TYPES = new Set(["rectangle", "ellipse", "diamond", "text", "image", "frame"]);
+// Space between a bound arrow's tip and the shape's outline.
+const BINDING_GAP = 6;
+
+const centerOf = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+// Where a ray from the shape's center toward `toward` leaves its outline, plus the binding gap.
+const edgePoint = (shape, toward) => {
+  const c = centerOf(shape);
+  const dx = toward.x - c.x;
+  const dy = toward.y - c.y;
+  if (dx === 0 && dy === 0) return c;
+  const a = Math.max(shape.width / 2, 1);
+  const b = Math.max(Math.abs(shape.height) / 2, 1);
+  let scale;
+  if (shape.type === "ellipse") scale = 1 / Math.sqrt((dx / a) ** 2 + (dy / b) ** 2);
+  else if (shape.type === "diamond") scale = 1 / (Math.abs(dx) / a + Math.abs(dy) / b);
+  else
+    scale = Math.min(
+      dx === 0 ? Infinity : a / Math.abs(dx),
+      dy === 0 ? Infinity : b / Math.abs(dy),
+    );
+  const length = Math.hypot(dx, dy);
+  return {
+    x: c.x + dx * scale + (dx / length) * BINDING_GAP,
+    y: c.y + dy * scale + (dy / length) * BINDING_GAP,
+  };
+};
+
+// Absolute points for an arrow: from the start shape's outline, through any route points
+// (dagre's path around other nodes), to the end shape's outline. An end not bound to a
+// shape stays where the spec put it.
+const arrowPath = (spec, startShape, endShape) => {
+  const route = spec.route ?? [];
+  const width = spec.width ?? 100;
+  const height = spec.height ?? 0;
+  const looseStart = { x: spec.x, y: spec.y };
+  const looseEnd = { x: spec.x + width, y: spec.y + height };
+  const aim = (fallback) => (shape) => (shape ? centerOf(shape) : fallback);
+  const towardStart = route[0] ?? aim(looseEnd)(endShape);
+  const towardEnd = route[route.length - 1] ?? aim(looseStart)(startShape);
+  const start = startShape ? edgePoint(startShape, towardStart) : looseStart;
+  const end = endShape ? edgePoint(endShape, towardEnd) : looseEnd;
+  return [start, ...route, end];
+};
+
 // Claude's element spec -> Excalidraw's element skeleton (the input of convertToExcalidrawElements).
-const toSkeleton = (spec) => {
+// `from`/`to` are left out here and bound after conversion, so ends can attach to elements
+// that already exist as well as to ones made in the same call.
+const toSkeleton = (spec, shapeFor) => {
   const { label, from, to, text, ...rest } = spec;
   const skeleton = { ...rest };
+  // route is only an input to arrowPath, not an Excalidraw field
+  delete skeleton.route;
   if (spec.type === "text") skeleton.text = text ?? label ?? "";
   else if (label) skeleton.label = { text: label };
-  if (from) skeleton.start = { id: from };
-  if (to) skeleton.end = { id: to };
-  if ((spec.type === "arrow" || spec.type === "line") && skeleton.width == null) {
-    skeleton.width = 100;
+  if (spec.type === "arrow" || spec.type === "line") {
+    const path = arrowPath(spec, shapeFor(from), shapeFor(to));
+    const [origin] = path;
+    const points = path.map((point) => [point.x - origin.x, point.y - origin.y]);
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    Object.assign(skeleton, {
+      x: origin.x,
+      y: origin.y,
+      points,
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys),
+    });
   }
   return skeleton;
 };
@@ -74,45 +136,135 @@ const boundsOf = (elements) => {
   return { minX, minY, maxX, maxY };
 };
 
-// Shifts new elements so they sit to the right of the existing drawing, top-aligned,
-// instead of landing on top of it.
-const placeBesideExisting = (existing, added) => {
-  const current = boundsOf(existing);
-  const incoming = boundsOf(added);
-  if (!current || !incoming) return added;
-  const dx = current.maxX + PLACEMENT_GAP - incoming.minX;
-  const dy = current.minY - incoming.minY;
-  return added.map((element) => ({ ...element, x: element.x + dx, y: element.y + dy }));
+// Rough bounds of specs before conversion: shapes and text only, since arrows follow them.
+const specBounds = (specs) => {
+  const boxes = specs.filter((spec) => spec.type !== "arrow" && spec.type !== "line");
+  if (boxes.length === 0) return null;
+  return {
+    minX: Math.min(...boxes.map((spec) => spec.x)),
+    minY: Math.min(...boxes.map((spec) => spec.y)),
+  };
 };
 
-// Arrows may only point at elements made in the same call: Excalidraw binds them while
-// converting, and an unknown id would leave a dangling binding.
-const checkReferences = (specs) => {
-  const ids = new Set(specs.map((spec) => spec.id).filter(Boolean));
+// Shifts new specs so they land to the right of the existing drawing, top-aligned,
+// instead of on top of it.
+const placeBesideExisting = (existing, specs) => {
+  const current = boundsOf(existing);
+  const incoming = specBounds(specs);
+  if (!current || !incoming) return specs;
+  const dx = current.maxX + PLACEMENT_GAP - incoming.minX;
+  const dy = current.minY - incoming.minY;
+  return specs.map((spec) => ({
+    ...spec,
+    x: spec.x + dx,
+    y: spec.y + dy,
+    ...(spec.route && { route: spec.route.map((p) => ({ x: p.x + dx, y: p.y + dy })) }),
+  }));
+};
+
+// Arrow ends may name a shape made in this call or one already in the drawing.
+const checkReferences = (specs, existingById) => {
+  const newIds = new Set(specs.map((spec) => spec.id).filter(Boolean));
   for (const spec of specs) {
     for (const ref of [spec.from, spec.to]) {
-      if (ref && !ids.has(ref)) {
+      if (!ref) continue;
+      if (spec.type !== "arrow" && spec.type !== "line") {
+        throw new Error(`Only arrows and lines take "from"/"to"; "${spec.id}" is a ${spec.type}.`);
+      }
+      const target = newIds.has(ref)
+        ? specs.find((candidate) => candidate.id === ref)
+        : existingById.get(ref);
+      if (!target) {
         throw new Error(
-          `Arrow ${spec.id ?? "(no id)"} points at "${ref}", which is not in this call. ` +
-            "Arrows can only connect elements created in the same add_elements call.",
+          `Arrow ${spec.id ?? "(no id)"} points at "${ref}", which is neither in this call nor ` +
+            "in the drawing. Call read_drawing for the ids in the drawing.",
         );
+      }
+      if (!BINDABLE_TYPES.has(target.type)) {
+        throw new Error(`Arrows cannot attach to "${ref}", a ${target.type}.`);
       }
     }
   }
 };
 
+// Records the binding on both sides, as Excalidraw does when you draw an arrow onto a shape.
+const bindArrows = (specs, added, existing) => {
+  const addedById = new Map(added.map((element) => [element.id, element]));
+  const existingPatches = new Map();
+  const addBound = (shapeId, arrowId) => {
+    const target = addedById.get(shapeId);
+    const entry = { id: arrowId, type: "arrow" };
+    if (target) {
+      addedById.set(shapeId, {
+        ...target,
+        boundElements: [...(target.boundElements ?? []), entry],
+      });
+    } else {
+      const shape = existing.find((element) => element.id === shapeId);
+      const prior = existingPatches.get(shapeId) ?? shape.boundElements ?? [];
+      existingPatches.set(shapeId, [...prior, entry]);
+    }
+  };
+
+  for (const spec of specs) {
+    if (spec.type !== "arrow" || (!spec.from && !spec.to)) continue;
+    const arrow = addedById.get(spec.id);
+    const binding = (elementId) => ({ elementId, focus: 0, gap: BINDING_GAP });
+    addedById.set(spec.id, {
+      ...arrow,
+      startBinding: spec.from ? binding(spec.from) : null,
+      endBinding: spec.to ? binding(spec.to) : null,
+    });
+    if (spec.from) addBound(spec.from, spec.id);
+    if (spec.to) addBound(spec.to, spec.id);
+  }
+
+  return {
+    added: added.map((element) => addedById.get(element.id)),
+    existing: existing.map((element) =>
+      existingPatches.has(element.id)
+        ? newElementWith(element, { boundElements: existingPatches.get(element.id) })
+        : element,
+    ),
+  };
+};
+
+let generatedIdCount = 0;
+const generatedId = () => `claude-${Date.now().toString(36)}-${(generatedIdCount += 1)}`;
+
 export const addElements = (existing, specs, { placement = "auto" } = {}) => {
   if (!Array.isArray(specs) || specs.length === 0) throw new Error("No elements to add.");
-  const existingIds = new Set(existing.map((element) => element.id));
+  const existingById = new Map(
+    getNonDeletedElements(existing).map((element) => [element.id, element]),
+  );
+  const allIds = new Set(existing.map((element) => element.id));
   for (const spec of specs) {
-    if (spec.id && existingIds.has(spec.id)) {
+    if (spec.id && allIds.has(spec.id)) {
       throw new Error(`An element with id "${spec.id}" already exists in this drawing.`);
     }
   }
-  checkReferences(specs);
-  let added = convertToExcalidrawElements(specs.map(toSkeleton), { regenerateIds: false });
-  if (placement === "auto") added = placeBesideExisting(existing, added);
-  return { elements: [...existing, ...added], added };
+  // Bindings are recorded by id, so every arrow needs one.
+  let prepared = specs.map((spec) =>
+    spec.id || !(spec.from || spec.to) ? spec : { ...spec, id: generatedId() },
+  );
+  checkReferences(prepared, existingById);
+
+  // Moving the new elements would detach them from the existing ones they connect to.
+  const connectsToExisting = prepared.some(
+    (spec) => existingById.has(spec.from) || existingById.has(spec.to),
+  );
+  if (placement === "auto" && !connectsToExisting) {
+    prepared = placeBesideExisting(existing, prepared);
+  }
+
+  const newShapes = new Map(prepared.filter((spec) => spec.id).map((spec) => [spec.id, spec]));
+  const shapeFor = (id) => (id ? (newShapes.get(id) ?? existingById.get(id)) : null);
+  const converted = convertToExcalidrawElements(
+    prepared.map((spec) => toSkeleton(spec, shapeFor)),
+    { regenerateIds: false },
+  );
+  const bound = bindArrows(prepared, converted, existing);
+  return { elements: [...bound.existing, ...bound.added], added: bound.added };
 };
 
 // nodes: [{ id, label, shape? }], edges: [{ from, to, label? }]
@@ -129,27 +281,55 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
     }
   }
 
-  const sizeOf = (node) => {
-    // Roughly fits Excalifont at 20px: wide enough for the longest line, tall enough for all.
-    const lines = String(node.label ?? node.id).split("\n");
+  // Roughly fits Excalifont at 20px (about 11px a character, 26px a line), with padding.
+  const textSize = (text) => {
+    const lines = String(text).split("\n");
     const longest = Math.max(...lines.map((line) => line.length));
+    return { width: longest * 11, height: lines.length * 26 };
+  };
+
+  const sizeOf = (node) => {
+    const text = textSize(node.label ?? node.id);
+    if (node.shape === "diamond") {
+      // Only the middle half of a diamond can hold text, so it needs about twice the room.
+      return {
+        width: Math.max(170, Math.min(380, text.width * 1.9 + 40)),
+        height: Math.max(110, text.height * 2 + 50),
+      };
+    }
+    if (node.shape === "ellipse") {
+      return {
+        width: Math.max(150, Math.min(360, text.width * 1.45 + 40)),
+        height: Math.max(80, text.height * 1.45 + 34),
+      };
+    }
     return {
-      width: Math.max(140, Math.min(320, longest * 11 + 48)),
-      height: Math.max(70, lines.length * 26 + 40),
+      width: Math.max(140, Math.min(320, text.width + 48)),
+      height: Math.max(70, text.height + 40),
     };
   };
 
-  const graph = new dagre.graphlib.Graph();
+  // A multigraph, so two edges between the same nodes keep their own labels and routes.
+  const graph = new dagre.graphlib.Graph({ multigraph: true });
   graph.setGraph({
     rankdir: direction,
-    nodesep: 60,
-    ranksep: 110,
+    nodesep: 70,
+    edgesep: 30,
+    ranksep: 90,
     marginx: 0,
     marginy: 0,
   });
-  graph.setDefaultEdgeLabel(() => ({}));
   for (const node of nodes) graph.setNode(node.id, sizeOf(node));
-  for (const edge of edges) graph.setEdge(edge.from, edge.to);
+  // Labelled edges get room for the label, so dagre keeps nodes clear of it.
+  edges.forEach((edge, index) => {
+    const label = edge.label ? textSize(edge.label) : { width: 0, height: 0 };
+    graph.setEdge(
+      edge.from,
+      edge.to,
+      { width: label.width ? label.width + 16 : 0, height: label.height, labelpos: "c" },
+      String(index),
+    );
+  });
   dagre.layout(graph);
 
   const shapes = nodes.map((node) => {
@@ -171,17 +351,18 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
   });
 
   const arrows = edges.map((edge, index) => {
-    const a = graph.node(edge.from);
-    const b = graph.node(edge.to);
+    const { points } = graph.edge(edge.from, edge.to, String(index));
+    // dagre's first and last points sit on the node boxes; the outline points are
+    // recomputed for the real shape, and the bends in between route around other nodes.
+    const route = points.slice(1, -1).map(({ x, y }) => ({ x, y }));
     return {
       id: `${edge.from}-to-${edge.to}-${index}`,
       type: "arrow",
-      x: a.x,
-      y: a.y,
-      width: b.x - a.x,
-      height: b.y - a.y,
+      x: points[0].x,
+      y: points[0].y,
       from: edge.from,
       to: edge.to,
+      ...(route.length > 0 && { route }),
       ...(edge.label && { label: edge.label }),
     };
   });
