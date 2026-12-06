@@ -1,0 +1,68 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import TabBar from "./TabBar";
+
+const tabs = [
+  { id: "tab-1", filePath: "/Users/me/Drawings/plan.excalidraw", dirty: false },
+  { id: "tab-2", filePath: "/Users/me/Drawings/notes.excalidraw", dirty: true },
+  { id: "tab-3", filePath: null, initialFilePath: null, dirty: false },
+];
+
+const renderBar = () =>
+  render(
+    <TabBar
+      theme="dark"
+      tabs={tabs}
+      activeId="tab-1"
+      trafficLights
+      onSelect={vi.fn()}
+      onClose={vi.fn()}
+      onNew={vi.fn()}
+    />,
+  );
+
+describe("TabBar", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("names each tab after its drawing and shows its ⌘ shortcut beside it", () => {
+    renderBar();
+    expect(screen.getByRole("tab", { name: "plan" }).textContent).toBe("plan");
+    expect(
+      [...document.querySelectorAll(".drawing-tab-key")].map((key) => key.textContent),
+    ).toEqual(["⌘1", "⌘2", "⌘3"]);
+  });
+
+  it("marks unsaved drawings for sight and for screen readers", () => {
+    renderBar();
+    expect(screen.getByRole("tab", { name: /^notes\s*\(edited\)$/ })).toBeTruthy();
+    const dirty = document.querySelector('.drawing-tab[data-dirty="true"]');
+    expect(dirty.querySelector(".drawing-tab-dot")).toBeTruthy();
+  });
+
+  it("shows a card with the folder and save state after resting on a tab", () => {
+    renderBar();
+    const notes = screen.getByRole("tab", { name: /notes/ }).closest(".drawing-tab");
+    fireEvent.mouseEnter(notes);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    act(() => vi.advanceTimersByTime(500));
+    const card = screen.getByRole("tooltip");
+    expect(card.textContent).toContain("notes");
+    expect(card.textContent).toContain("~/Drawings");
+    expect(card.textContent).toContain("Edited");
+
+    fireEvent.mouseLeave(notes);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("describes an untitled drawing as not saved yet", () => {
+    renderBar();
+    const untitled = screen.getByRole("tab", { name: "Untitled" }).closest(".drawing-tab");
+    fireEvent.mouseEnter(untitled);
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.getByRole("tooltip").textContent).toContain("Not saved yet");
+  });
+});
