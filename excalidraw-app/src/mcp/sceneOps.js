@@ -112,6 +112,8 @@ const toSkeleton = (spec, shapeFor) => {
   delete skeleton.route;
   if (spec.type === "text") skeleton.text = text ?? label ?? "";
   else if (label) skeleton.label = { text: label };
+  // Rounded corners, like the boxes draw_diagram makes, so mixed drawings look consistent.
+  if (spec.type === "rectangle" && spec.roundness === undefined) skeleton.roundness = { type: 3 };
   if (spec.type === "arrow" || spec.type === "line") {
     const path = arrowPath(spec, shapeFor(from), shapeFor(to));
     const [origin] = path;
@@ -267,6 +269,57 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
   return { elements: [...bound.existing, ...bound.added], added: bound.added };
 };
 
+// Splits a long one-line label into balanced lines of at most about maxChars, at spaces.
+export const wrapLabel = (text, maxChars) => {
+  const value = String(text);
+  if (value.includes("\n") || value.length <= maxChars) return value;
+  const words = value.split(/\s+/);
+  const lineCount = Math.ceil(value.length / maxChars);
+  const target = Math.ceil(value.length / lineCount);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    if (line && (line.length >= target || (line + " " + word).length > maxChars)) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.join("\n");
+};
+
+// Whether the segment a-b passes through the box (grown by `pad` on every side).
+const segmentHitsBox = (a, b, box, pad) => {
+  const left = box.x - pad;
+  const right = box.x + box.width + pad;
+  const top = box.y - pad;
+  const bottom = box.y + box.height + pad;
+  // Liang-Barsky clipping: does any part of the segment fall inside the rectangle?
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const edges = [
+    [-dx, a.x - left],
+    [dx, right - a.x],
+    [-dy, a.y - top],
+    [dy, bottom - a.y],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+};
+
 // nodes: [{ id, label, shape? }], edges: [{ from, to, label? }]
 export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
   if (!Array.isArray(nodes) || nodes.length === 0) throw new Error("A diagram needs nodes.");
@@ -281,6 +334,9 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
     }
   }
 
+  // Long one-line labels are wrapped, so a node isn't stretched into a long bar.
+  const labelOf = (node) => wrapLabel(node.label ?? node.id, node.shape === "diamond" ? 9 : 16);
+
   // Roughly fits Excalifont at 20px (about 11px a character, 26px a line), with padding.
   const textSize = (text) => {
     const lines = String(text).split("\n");
@@ -289,22 +345,22 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
   };
 
   const sizeOf = (node) => {
-    const text = textSize(node.label ?? node.id);
+    const text = textSize(labelOf(node));
     if (node.shape === "diamond") {
       // Only the middle half of a diamond can hold text, so it needs about twice the room.
       return {
-        width: Math.max(170, Math.min(380, text.width * 1.9 + 40)),
-        height: Math.max(110, text.height * 2 + 50),
+        width: Math.max(170, Math.min(360, text.width * 1.9 + 40)),
+        height: Math.max(110, text.height * 2 + 40),
       };
     }
     if (node.shape === "ellipse") {
       return {
-        width: Math.max(150, Math.min(360, text.width * 1.45 + 40)),
+        width: Math.max(150, Math.min(340, text.width * 1.45 + 40)),
         height: Math.max(80, text.height * 1.45 + 34),
       };
     }
     return {
-      width: Math.max(140, Math.min(320, text.width + 48)),
+      width: Math.max(140, Math.min(300, text.width + 48)),
       height: Math.max(70, text.height + 40),
     };
   };
@@ -332,34 +388,83 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
   });
   dagre.layout(graph);
 
+  const boxes = new Map(
+    nodes.map((node) => {
+      const { x, y, width, height } = graph.node(node.id);
+      return [node.id, { x: x - width / 2, y: y - height / 2, width, height, cx: x, cy: y }];
+    }),
+  );
+
   const shapes = nodes.map((node) => {
-    const { x, y, width, height } = graph.node(node.id);
+    const { x, y, width, height } = boxes.get(node.id);
     return {
       id: node.id,
       type: node.shape ?? "rectangle",
-      x: x - width / 2,
-      y: y - height / 2,
+      x,
+      y,
       width,
       height,
-      label: node.label ?? node.id,
+      label: labelOf(node),
       ...(node.backgroundColor && {
         backgroundColor: node.backgroundColor,
         fillStyle: "solid",
       }),
-      ...(node.shape !== "ellipse" && node.shape !== "diamond" && { roundness: { type: 3 } }),
     };
   });
 
+  // Along the flow ("rank" axis) and across it.
+  const horizontal = direction === "LR" || direction === "RL";
+  const forwardSign = direction === "LR" || direction === "TB" ? 1 : -1;
+  const along = (box) => (horizontal ? box.cx : box.cy);
+
+  // Edges that run against the flow (loops back to an earlier step) would retrace the forward
+  // edges. They detour below (or to the right of) every node they pass, each in its own lane.
+  let backLanes = 0;
+  const detour = (from, to) => {
+    const low = Math.min(along(from), along(to));
+    const high = Math.max(along(from), along(to));
+    const passed = [...boxes.values()].filter((box) => along(box) >= low && along(box) <= high);
+    backLanes += 1;
+    const offset = 50 + (backLanes - 1) * 36;
+    if (horizontal) {
+      const lane = Math.max(...passed.map((box) => box.y + box.height)) + offset;
+      return [
+        { x: from.cx, y: lane },
+        { x: to.cx, y: lane },
+      ];
+    }
+    const lane = Math.max(...passed.map((box) => box.x + box.width)) + offset;
+    return [
+      { x: lane, y: from.cy },
+      { x: lane, y: to.cy },
+    ];
+  };
+
+  // A straight line is the cleanest route whenever it doesn't cross another node.
+  const crossesOtherNode = (from, to, ends) =>
+    [...boxes.entries()].some(
+      ([id, box]) =>
+        !ends.includes(id) &&
+        segmentHitsBox({ x: from.cx, y: from.cy }, { x: to.cx, y: to.cy }, box, 12),
+    );
+
   const arrows = edges.map((edge, index) => {
-    const { points } = graph.edge(edge.from, edge.to, String(index));
-    // dagre's first and last points sit on the node boxes; the outline points are
-    // recomputed for the real shape, and the bends in between route around other nodes.
-    const route = points.slice(1, -1).map(({ x, y }) => ({ x, y }));
+    const from = boxes.get(edge.from);
+    const to = boxes.get(edge.to);
+    let route = [];
+    if ((along(to) - along(from)) * forwardSign <= 0) {
+      route = detour(from, to);
+    } else if (crossesOtherNode(from, to, [edge.from, edge.to])) {
+      // dagre's first and last points sit on the node boxes; the bends between them
+      // route around the nodes in the way.
+      const { points } = graph.edge(edge.from, edge.to, String(index));
+      route = points.slice(1, -1).map(({ x, y }) => ({ x, y }));
+    }
     return {
       id: `${edge.from}-to-${edge.to}-${index}`,
       type: "arrow",
-      x: points[0].x,
-      y: points[0].y,
+      x: from.cx,
+      y: from.cy,
       from: edge.from,
       to: edge.to,
       ...(route.length > 0 && { route }),

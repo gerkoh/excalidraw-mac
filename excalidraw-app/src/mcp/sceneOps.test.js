@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import "../test/excalidrawTextStubs";
 
-const { addElements, deleteElements, layoutDiagram, summarizeElements, updateElements } =
+const { addElements, deleteElements, layoutDiagram, summarizeElements, updateElements, wrapLabel } =
   await import("./sceneOps");
 
 const box = (id, x, y, label) => ({ id, type: "rectangle", x, y, width: 100, height: 60, label });
@@ -132,6 +132,32 @@ describe("layoutDiagram", () => {
     expect(loop.points.length).toBeGreaterThan(2);
   });
 
+  it("routes a loop back below the nodes it passes, and keeps forward edges straight", () => {
+    const specs = layoutDiagram({
+      nodes: [
+        { id: "cart", label: "Cart" },
+        { id: "pay", label: "Payment" },
+        { id: "ok", label: "Payment ok?", shape: "diamond" },
+        { id: "done", label: "Done" },
+      ],
+      edges: [
+        { from: "cart", to: "pay" },
+        { from: "pay", to: "ok" },
+        { from: "ok", to: "done", label: "yes" },
+        { from: "ok", to: "pay", label: "no" },
+      ],
+    });
+    const node = (id) => specs.find((spec) => spec.id === id);
+    const lowest = Math.max(...["pay", "ok"].map((id) => node(id).y + node(id).height));
+    const loop = specs.find((spec) => spec.id.startsWith("ok-to-pay"));
+    expect(loop.route).toHaveLength(2);
+    expect(loop.route.every((point) => point.y > lowest)).toBe(true);
+    expect(specs.find((spec) => spec.id.startsWith("pay-to-ok")).route).toBeUndefined();
+    // "Payment ok?" is wrapped, so the diamond isn't stretched wide
+    expect(node("ok").label).toBe("Payment\nok?");
+    expect(node("ok").width).toBeLessThanOrEqual(200);
+  });
+
   it("rejects edges to unknown nodes and duplicate node ids", () => {
     expect(() => layoutDiagram({ nodes: [{ id: "a" }], edges: [{ from: "a", to: "z" }] })).toThrow(
       /does not exist/,
@@ -165,5 +191,21 @@ describe("updateElements and deleteElements", () => {
     const summary = summarizeElements(after);
     expect(summary.map((e) => e.id)).toEqual(["b"]);
     expect(after.filter((e) => e.isDeleted)).toHaveLength(2);
+  });
+});
+
+describe("wrapLabel", () => {
+  it("wraps long one-line labels into balanced lines and leaves the rest alone", () => {
+    expect(wrapLabel("Payment ok?", 9)).toBe("Payment\nok?");
+    expect(wrapLabel("Validate the shipping address", 16)).toBe("Validate the\nshipping address");
+    expect(wrapLabel("Cart", 9)).toBe("Cart");
+    expect(wrapLabel("Already\nsplit by hand", 5)).toBe("Already\nsplit by hand");
+  });
+});
+
+describe("rectangle corners", () => {
+  it("rounds rectangles by default, like draw_diagram's boxes", () => {
+    const { added } = addElements([], [box("r", 0, 0)]);
+    expect(added[0].roundness).toEqual({ type: 3 });
   });
 });
