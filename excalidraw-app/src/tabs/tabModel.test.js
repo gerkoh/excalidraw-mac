@@ -9,6 +9,8 @@ import {
   sessionFromFiles,
   tabLabel,
   updateTabState,
+  selectAdjacentTab,
+  selectTabByNumber,
 } from "./tabModel";
 
 const fileState = (filePath) => ({ filePath, hasFilePath: true, dirty: false, hasContent: true });
@@ -106,5 +108,32 @@ describe("tab session", () => {
       hasContent: false,
     });
     expect(next).toBe(session);
+  });
+});
+
+describe("tab shortcuts", () => {
+  const three = () => sessionFromFiles(["/a.excalidraw", "/b.excalidraw", "/c.excalidraw"], 0);
+  const activeIndex = (session) => session.tabs.findIndex((tab) => tab.id === session.activeId);
+
+  it("moves to the next and previous tab, wrapping around", () => {
+    const session = three();
+    expect(activeIndex(selectAdjacentTab(session, 1))).toBe(1);
+    expect(activeIndex(selectAdjacentTab(session, -1))).toBe(2);
+    const last = { ...session, activeId: session.tabs[2].id };
+    expect(activeIndex(selectAdjacentTab(last, 1))).toBe(0);
+  });
+
+  it("leaves a single tab alone", () => {
+    const session = blankSession();
+    expect(selectAdjacentTab(session, 1)).toBe(session);
+  });
+
+  it("jumps to a numbered tab, with 9 meaning the last tab", () => {
+    const session = three();
+    expect(activeIndex(selectTabByNumber(session, 2))).toBe(1);
+    expect(activeIndex(selectTabByNumber(session, 9))).toBe(2);
+    // no such tab, or already there: nothing changes
+    expect(selectTabByNumber(session, 5)).toBe(session);
+    expect(selectTabByNumber(session, 1)).toBe(session);
   });
 });

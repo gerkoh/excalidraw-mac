@@ -10,6 +10,8 @@ import {
   blankSession,
   closeTab,
   replaceActivePath,
+  selectAdjacentTab,
+  selectTabByNumber,
   sessionFromFiles,
   toSessionReport,
   updateTabState,
@@ -165,6 +167,15 @@ export default function App() {
       api.onMenuOpen(() => openFromDialog()),
       api.onMenuSave(() => actionsRef.current.get(sessionRef.current?.activeId)?.save()),
       api.onMenuSaveAs(() => actionsRef.current.get(sessionRef.current?.activeId)?.saveAs()),
+      api.onMenuSelectTab((_event, { offset, number } = {}) => {
+        const current = sessionRef.current;
+        if (!current) return;
+        const next =
+          number !== undefined
+            ? selectTabByNumber(current, number)
+            : selectAdjacentTab(current, offset ?? 0);
+        if (next !== current) commit(next);
+      }),
       api.onOpenFile((_event, filePath, mode) => openPath(filePath, mode)),
       api.onActivateTab((_event, tabId) => {
         const current = sessionRef.current;

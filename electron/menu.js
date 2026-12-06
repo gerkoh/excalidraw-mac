@@ -17,10 +17,20 @@ const buildMenuTemplate = ({
   themePreference,
   setThemePreference,
 }) => {
-  const sendToFocusedWindow = (channel) => {
+  const sendToFocusedWindow = (channel, ...args) => {
     const win = getFocusedWindow();
-    if (win) win.webContents.send(channel);
+    if (win) win.webContents.send(channel, ...args);
   };
+
+  // ⌘1…⌘8 pick a tab and ⌘9 the last one, as in browsers. They stay out of the
+  // Window menu (it would list nine near-identical items) but their shortcuts still work.
+  const numberedTabItems = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((number) => ({
+    label: number === 9 ? "Show Last Tab" : `Show Tab ${number}`,
+    accelerator: `Cmd+${number}`,
+    visible: false,
+    acceleratorWorksWhenHidden: true,
+    click: () => sendToFocusedWindow("menu-select-tab", { number }),
+  }));
 
   const openTabCount = getOpenTabCount();
   const canCreateTab = openTabCount === null || canAddTab(openTabCount);
@@ -152,7 +162,25 @@ const buildMenuTemplate = ({
         { role: "togglefullscreen" },
       ],
     },
-    { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] },
+    {
+      label: "Window",
+      submenu: [
+        { role: "minimize" },
+        { role: "zoom" },
+        { type: "separator" },
+        {
+          label: "Show Previous Tab",
+          accelerator: "Cmd+Alt+Left",
+          click: () => sendToFocusedWindow("menu-select-tab", { offset: -1 }),
+        },
+        {
+          label: "Show Next Tab",
+          accelerator: "Cmd+Alt+Right",
+          click: () => sendToFocusedWindow("menu-select-tab", { offset: 1 }),
+        },
+        ...numberedTabItems,
+      ],
+    },
   ];
 };
 

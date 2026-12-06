@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onMenuOpen: subscribe("menu-open"),
   onMenuSave: subscribe("menu-save"),
   onMenuSaveAs: subscribe("menu-save-as"),
+  // Window -> Show Next/Previous Tab ({ offset }) and ⌘1…⌘9 ({ number })
+  onMenuSelectTab: subscribe("menu-select-tab"),
 
   // OS open-file event (double-click / Open With)
   onOpenFile: subscribe("open-file"),

@@ -354,3 +354,40 @@ describe("buildMenuTemplate", () => {
     });
   });
 });
+
+describe("buildMenuTemplate: switching tabs", () => {
+  const setupWindow = () => {
+    const win = { webContents: { send: vi.fn() } };
+    const template = buildMenuTemplate({ appName: "excalidraw-mac", getFocusedWindow: () => win });
+    const items = template.find((menu) => menu.label === "Window").submenu;
+    const find = (label) => items.find((item) => item.label === label);
+    return { win, find };
+  };
+
+  it.each([
+    ["Show Previous Tab", "Cmd+Alt+Left", { offset: -1 }],
+    ["Show Next Tab", "Cmd+Alt+Right", { offset: 1 }],
+  ])("%s has %s and tells the window which way to go", (label, accelerator, payload) => {
+    const { win, find } = setupWindow();
+    const item = find(label);
+    expect(item.accelerator).toBe(accelerator);
+    item.click();
+    expect(win.webContents.send).toHaveBeenCalledWith("menu-select-tab", payload);
+  });
+
+  it("has hidden ⌘1…⌘8 for each tab and ⌘9 for the last", () => {
+    const { win, find } = setupWindow();
+    for (let number = 1; number <= 8; number += 1) {
+      const item = find(`Show Tab ${number}`);
+      expect(item).toMatchObject({
+        accelerator: `Cmd+${number}`,
+        visible: false,
+        acceleratorWorksWhenHidden: true,
+      });
+    }
+    const last = find("Show Last Tab");
+    expect(last.accelerator).toBe("Cmd+9");
+    last.click();
+    expect(win.webContents.send).toHaveBeenCalledWith("menu-select-tab", { number: 9 });
+  });
+});

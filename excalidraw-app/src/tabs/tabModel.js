@@ -106,3 +106,19 @@ export const toSessionReport = (session) => ({
     hasContent: tab.hasContent === true,
   })),
 });
+
+// ⌘⌥→ / ⌘⌥←: the next or previous tab, wrapping around at either end.
+export const selectAdjacentTab = (session, offset) => {
+  const count = session.tabs.length;
+  const index = session.tabs.findIndex((tab) => tab.id === session.activeId);
+  if (count < 2 || index === -1) return session;
+  const next = session.tabs[(((index + offset) % count) + count) % count];
+  return { ...session, activeId: next.id };
+};
+
+// ⌘1…⌘8 pick that tab; ⌘9 is always the last tab, as in browsers.
+export const selectTabByNumber = (session, number) => {
+  const target = number === 9 ? session.tabs[session.tabs.length - 1] : session.tabs[number - 1];
+  if (!target || target.id === session.activeId) return session;
+  return { ...session, activeId: target.id };
+};
