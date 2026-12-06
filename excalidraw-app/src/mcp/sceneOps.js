@@ -383,7 +383,7 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
     graph.setEdge(
       edge.from,
       edge.to,
-      { width: label.width ? label.width + 16 : 0, height: label.height, labelpos: "c" },
+      { width: label.width ? label.width + 40 : 0, height: label.height, labelpos: "c" },
       String(index),
     );
   });
@@ -427,17 +427,21 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR" }) => {
     const passed = [...boxes.values()].filter((box) => along(box) >= low && along(box) <= high);
     backLanes += 1;
     const offset = 50 + (backLanes - 1) * 36;
+    // The loop leaves and enters a quarter of the way in from the centers, toward each other,
+    // so it doesn't share the center line with an arrow drawn straight out of the same node.
+    const toward = (box, other, key, size) =>
+      box[key] + Math.sign(other[key] - box[key]) * box[size] * 0.25;
     if (horizontal) {
       const lane = Math.max(...passed.map((box) => box.y + box.height)) + offset;
       return [
-        { x: from.cx, y: lane },
-        { x: to.cx, y: lane },
+        { x: toward(from, to, "cx", "width"), y: lane },
+        { x: toward(to, from, "cx", "width"), y: lane },
       ];
     }
     const lane = Math.max(...passed.map((box) => box.x + box.width)) + offset;
     return [
-      { x: lane, y: from.cy },
-      { x: lane, y: to.cy },
+      { x: lane, y: toward(from, to, "cy", "height") },
+      { x: lane, y: toward(to, from, "cy", "height") },
     ];
   };
 
