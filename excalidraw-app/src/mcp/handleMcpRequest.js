@@ -39,6 +39,9 @@ const resolveTab = (ctx, tabId) => {
 
 // The longest side of view_drawing's preview, which Claude reads as an image.
 const PREVIEW_MAX_SIDE = 1600;
+// The longest side of an exported PNG: sharp in a README or on a slide, without a wide
+// diagram at scale 2 becoming an 8000-pixel file.
+const EXPORT_MAX_SIDE = 4096;
 
 // Renders the drawing through Excalidraw's SVG export, which (unlike its PNG export) cuts
 // arrow lines around their labels the way the canvas does. PNGs are drawn from that SVG.
@@ -159,6 +162,7 @@ const handlers = {
     const rendered = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
       format,
       scale,
+      maxSide: EXPORT_MAX_SIDE,
       background: background ?? true,
       dark: darkMode ?? false,
     });

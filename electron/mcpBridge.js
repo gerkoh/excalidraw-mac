@@ -43,6 +43,25 @@ const createRendererRouter = ({
 }) => {
   let nextRequestId = 1;
   const pending = new Map();
+  // Windows whose renderer is listening for requests. A window that is still loading (just
+  // launched, or reloading) gets its requests once it says it is ready, not before.
+  const ready = new Set();
+  const readyWaiters = new Map();
+
+  const markReady = (webContentsId) => {
+    ready.add(webContentsId);
+    for (const resolve of readyWaiters.get(webContentsId) ?? []) resolve();
+    readyWaiters.delete(webContentsId);
+  };
+
+  const markNotReady = (webContentsId) => ready.delete(webContentsId);
+
+  const whenReady = (webContentsId) =>
+    ready.has(webContentsId)
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+          readyWaiters.set(webContentsId, [...(readyWaiters.get(webContentsId) ?? []), resolve]);
+        });
 
   const liveWindows = () => getWindows().filter((win) => !win.isDestroyed());
 
@@ -63,12 +82,17 @@ const createRendererRouter = ({
   const ask = (win, method, params) =>
     new Promise((resolve, reject) => {
       const requestId = nextRequestId++;
+      const webContentsId = win.webContents.id;
+      // the clock covers waiting for the window to load as well as its answer
       const timer = setTimeout(() => {
         pending.delete(requestId);
         reject(new Error("excalidraw-mac did not answer in time."));
       }, timeoutMs);
-      pending.set(requestId, { resolve, reject, timer, webContentsId: win.webContents.id });
-      win.webContents.send("mcp-request", { requestId, method, params });
+      pending.set(requestId, { resolve, reject, timer, webContentsId });
+      whenReady(webContentsId).then(() => {
+        if (!pending.has(requestId) || win.isDestroyed()) return;
+        win.webContents.send("mcp-request", { requestId, method, params });
+      });
     });
 
   // Called by main's ipcMain "mcp-response" listener.
@@ -142,6 +166,8 @@ const createRendererRouter = ({
 
   // A closed window can't answer; fail its requests now instead of at the timeout.
   const forgetWindow = (webContentsId) => {
+    ready.delete(webContentsId);
+    readyWaiters.delete(webContentsId);
     for (const [requestId, entry] of pending) {
       if (entry.webContentsId !== webContentsId) continue;
       pending.delete(requestId);
@@ -150,7 +176,7 @@ const createRendererRouter = ({
     }
   };
 
-  return { route, handleResponse, forgetWindow };
+  return { route, handleResponse, forgetWindow, markReady, markNotReady };
 };
 
 // --- Socket server ---

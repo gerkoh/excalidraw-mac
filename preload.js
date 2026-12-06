@@ -85,4 +85,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // renderer answers with { requestId, result } or { requestId, error }
   onMcpRequest: subscribe("mcp-request"),
   sendMcpResponse: (response) => ipcRenderer.send("mcp-response", response),
+  // the renderer is listening, so main may start relaying requests to this window
+  mcpReady: () => ipcRenderer.send("mcp-ready"),
 });

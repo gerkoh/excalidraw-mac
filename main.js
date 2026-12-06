@@ -201,6 +201,7 @@ const registerIpcHandlers = () => {
   ipcMain.on("mcp-response", (event, payload) =>
     mcpRouter.handleResponse(event.sender.id, payload),
   );
+  ipcMain.on("mcp-ready", (event) => mcpRouter.markReady(event.sender.id));
 
   // Excalidraw's in-app theme toggle maps onto an explicit Light/Dark preference
   ipcMain.on("set-theme-preference", (_event, preference) => theme.setPreference(preference));
@@ -310,6 +311,8 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
     syncMenu();
   });
   win.webContents.on("render-process-gone", () => session.handleRendererGone());
+  // a reload drops the renderer's listener until it says it is ready again
+  win.webContents.on("did-start-loading", () => mcpRouter?.markNotReady(webContentsId));
 
   attachNavigationGuard(win.webContents, {
     appUrl,

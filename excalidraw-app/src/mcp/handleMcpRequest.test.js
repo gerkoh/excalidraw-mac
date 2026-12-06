@@ -128,6 +128,7 @@ describe("handleMcpRequest", () => {
     expect(ctx.renderDrawing).toHaveBeenLastCalledWith(apis["tab-1"], {
       format: "svg",
       scale: 2,
+      maxSide: 4096,
       background: true,
       dark: false,
     });

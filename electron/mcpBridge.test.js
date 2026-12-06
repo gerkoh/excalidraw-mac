@@ -147,6 +147,18 @@ describe("createRendererRouter", () => {
       isReadableFile: (p) => p !== "/missing.excalidraw",
       timeoutMs: 50,
     });
+    for (const win of windows) router.markReady(win.webContents.id);
+  });
+
+  it("holds a request until a loading window says it is ready", async () => {
+    const win = fakeWindow(11, () => ({ tabs: [] }));
+    windows = [win];
+    router.markNotReady(11);
+    const answer = router.route("list_tabs");
+    await Promise.resolve();
+    expect(win.webContents.send).not.toHaveBeenCalled();
+    router.markReady(11);
+    expect(await answer).toEqual({ tabs: [] });
   });
 
   it("lists every window's tabs with window-qualified ids", async () => {
@@ -195,6 +207,7 @@ describe("createRendererRouter", () => {
       writeExport,
       timeoutMs: 50,
     });
+    router.markReady(4);
     expect(await router.route("export_image", { fileName: "cover", includeImage: true })).toEqual({
       tabId: "w4:tab-2",
       path: "/d/plan.png",
@@ -227,7 +240,9 @@ describe("createRendererRouter", () => {
   it("times out when a window never answers, and ignores answers from the wrong window", async () => {
     windows = [{ webContents: { id: 3, send: vi.fn() }, isDestroyed: () => false }];
     focused = null;
+    router.markReady(3);
     const pending = router.route("list_tabs");
+    await Promise.resolve();
     const { requestId } = windows[0].webContents.send.mock.calls[0][1];
     router.handleResponse(4, { requestId, result: { tabs: [] } });
     await expect(pending).rejects.toThrow(/did not answer/);

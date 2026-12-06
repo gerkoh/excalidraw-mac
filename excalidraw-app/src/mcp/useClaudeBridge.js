@@ -93,14 +93,19 @@ const useClaudeBridge = ({ sessionRef, commit, openPath }) => {
       },
     };
 
-    return window.electronAPI.onMcpRequest(async (_event, { requestId, method, params }) => {
-      try {
-        const result = await handleMcpRequest(ctx, method, params);
-        window.electronAPI.sendMcpResponse({ requestId, result });
-      } catch (err) {
-        window.electronAPI.sendMcpResponse({ requestId, error: err?.message ?? String(err) });
-      }
-    });
+    const unsubscribe = window.electronAPI.onMcpRequest(
+      async (_event, { requestId, method, params }) => {
+        try {
+          const result = await handleMcpRequest(ctx, method, params);
+          window.electronAPI.sendMcpResponse({ requestId, result });
+        } catch (err) {
+          window.electronAPI.sendMcpResponse({ requestId, error: err?.message ?? String(err) });
+        }
+      },
+    );
+    // listening now: main may relay requests it held while this window was loading
+    window.electronAPI.mcpReady?.();
+    return unsubscribe;
   }, [sessionRef, commit, markClaudeEdit]);
 
   return { apiReporter, editingTabIds };

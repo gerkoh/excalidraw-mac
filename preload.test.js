@@ -88,6 +88,7 @@ describe("preload", () => {
         "onLibraryInstallRequested",
         "onMcpRequest",
         "sendMcpResponse",
+        "mcpReady",
       ].sort(),
     );
     Object.values(api).forEach((value) => expect(value).toBeTypeOf("function"));
