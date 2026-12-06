@@ -41,8 +41,8 @@ describe("openModeFor", () => {
     expect(openModeFor({ tabCount: MAX_TABS - 1, alreadyOpen: false })).toBe("add");
   });
 
-  it("replaces the active tab at the cap", () => {
-    expect(openModeFor({ tabCount: MAX_TABS, alreadyOpen: false })).toBe("replace");
+  it("reports a full window at the cap, never a replace", () => {
+    expect(openModeFor({ tabCount: MAX_TABS, alreadyOpen: false })).toBe("full");
   });
 });
 

@@ -3,7 +3,6 @@ import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
 const { createWindowSession, CLOSE_ACK_TIMEOUT_MS } = require("./windowSession");
-const { PROMPT_OPTIONS } = require("./unsavedChanges");
 
 const SAVE = 0;
 const DONT_SAVE = 1;
@@ -128,149 +127,6 @@ describe("document state", () => {
     session.setDocumentState(UNSAVED_UNTITLED);
     expect(win.setDocumentEdited).not.toHaveBeenCalled();
     expect(session.getDocumentState()).toEqual(UNSAVED_UNTITLED);
-  });
-});
-
-describe("confirmReplaceDocument (⌘N, ⌘O, open-file)", () => {
-  it.each([
-    ["clean", { dirty: false, hasFilePath: false, hasContent: true }],
-    ["titled (auto-saved)", { dirty: true, hasFilePath: true, hasContent: true }],
-    ["empty", { dirty: true, hasFilePath: false, hasContent: false }],
-  ])("proceeds without a prompt when the drawing is %s", async (_label, state) => {
-    session.setDocumentState(state);
-    await expect(session.confirmReplaceDocument()).resolves.toBe(true);
-    expect(showMessageBox).not.toHaveBeenCalled();
-  });
-
-  it("prompts on the window itself for an unsaved untitled drawing", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    userChooses(DONT_SAVE);
-    await session.confirmReplaceDocument();
-    expect(showMessageBox).toHaveBeenCalledWith(win, PROMPT_OPTIONS);
-  });
-
-  it("Don't Save proceeds without saving", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    userChooses(DONT_SAVE);
-    await expect(session.confirmReplaceDocument()).resolves.toBe(true);
-    expect(sentChannels()).toEqual([]);
-  });
-
-  it("Cancel keeps the current drawing", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    userChooses(CANCEL);
-    await expect(session.confirmReplaceDocument()).resolves.toBe(false);
-    expect(sentChannels()).toEqual([]);
-  });
-
-  it("Save asks the renderer for Save As and proceeds once it saved", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    userChooses(SAVE);
-    const confirming = session.confirmReplaceDocument();
-    await flushPromises();
-    expect(sentChannels()).toEqual(["save-as-request"]);
-
-    session.handleSaveAsResult(true);
-    await expect(confirming).resolves.toBe(true);
-  });
-
-  it("Save then cancelling the Save As dialog keeps the current drawing", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    userChooses(SAVE);
-    const confirming = session.confirmReplaceDocument();
-    await flushPromises();
-    session.handleSaveAsResult(false);
-    await expect(confirming).resolves.toBe(false);
-  });
-
-  it.each([["true"], [1], [undefined], [{}]])(
-    "only a strict true Save As result counts as saved (%j)",
-    async (result) => {
-      session.setDocumentState(UNSAVED_UNTITLED);
-      userChooses(SAVE);
-      const confirming = session.confirmReplaceDocument();
-      await flushPromises();
-      session.handleSaveAsResult(result);
-      await expect(confirming).resolves.toBe(false);
-    },
-  );
-
-  it("waits for the Save As dialog with no timeout", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    userChooses(SAVE);
-    let settled = false;
-    session.confirmReplaceDocument().then(() => {
-      settled = true;
-    });
-    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
-    expect(settled).toBe(false);
-  });
-
-  it("restores a minimized window and shows it before prompting", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    win.minimized = true;
-    userChooses(CANCEL);
-    await session.confirmReplaceDocument();
-    expect(win.restore).toHaveBeenCalledTimes(1);
-    expect(win.show).toHaveBeenCalledTimes(1);
-    expect(win.restore.mock.invocationCallOrder[0]).toBeLessThan(
-      showMessageBox.mock.invocationCallOrder[0],
-    );
-  });
-
-  it("does not restore a window that isn't minimized", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    await session.confirmReplaceDocument();
-    expect(win.restore).not.toHaveBeenCalled();
-  });
-
-  it("ignores a second request while a prompt is already open", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    let answer;
-    showMessageBox.mockReturnValue(
-      new Promise((resolve) => {
-        answer = resolve;
-      }),
-    );
-    const first = session.confirmReplaceDocument();
-    await expect(session.confirmReplaceDocument()).resolves.toBe(false);
-    expect(showMessageBox).toHaveBeenCalledTimes(1);
-
-    answer({ response: DONT_SAVE });
-    await expect(first).resolves.toBe(true);
-  });
-
-  it("can prompt again after a previous prompt finished", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    userChooses(CANCEL);
-    await session.confirmReplaceDocument();
-    await session.confirmReplaceDocument();
-    expect(showMessageBox).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps the current drawing (and logs) if the prompt itself fails", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    showMessageBox.mockRejectedValue(new Error("dialog failed"));
-    await expect(session.confirmReplaceDocument()).resolves.toBe(false);
-    expect(console.error).toHaveBeenCalled();
-    userChooses(DONT_SAVE);
-    await expect(session.confirmReplaceDocument()).resolves.toBe(true);
-  });
-
-  it("proceeds without prompting when the renderer has crashed", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    win.webContents.isCrashed.mockReturnValue(true);
-    await expect(session.confirmReplaceDocument()).resolves.toBe(true);
-    expect(showMessageBox).not.toHaveBeenCalled();
-  });
-
-  it("refuses while the window is closing", async () => {
-    requestClose();
-    await expect(session.confirmReplaceDocument()).resolves.toBe(false);
-  });
-
-  it("ignores a stray Save As result when nothing is waiting", () => {
-    expect(() => session.handleSaveAsResult(true)).not.toThrow();
   });
 });
 
@@ -460,9 +316,9 @@ describe("handleClose", () => {
       expect(console.error).toHaveBeenCalled();
     });
 
-    it("a close while a ⌘N / ⌘O prompt is open is ignored and cancels the quit", async () => {
+    it("a close while a reload prompt is open is ignored and cancels the quit", async () => {
       showMessageBox.mockReturnValue(new Promise(() => {}));
-      session.confirmReplaceDocument();
+      session.prepareToDiscardContents();
       await flushPromises();
 
       const { event, flow } = requestClose();

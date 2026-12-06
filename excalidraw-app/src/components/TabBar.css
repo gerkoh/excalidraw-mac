@@ -284,17 +284,13 @@
     color 120ms ease;
 }
 
-.drawing-tab-new:hover:not(:disabled) {
+.drawing-tab-new:hover {
   background: var(--tab-hover);
   color: var(--tab-text-strong);
 }
 
-.drawing-tab-new:active:not(:disabled) {
+.drawing-tab-new:active {
   background: var(--tab-active);
-}
-
-.drawing-tab-new:disabled {
-  opacity: 0.3;
 }
 
 /* --- Hover card: full name, folder and save state --- */

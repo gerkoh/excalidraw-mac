@@ -9,11 +9,20 @@ const tabFilePath = (tab) => (isFilePath(tab?.filePath) ? tab.filePath : null);
 // null means "no window", which can still open the first one. A number is the open count.
 const canAddTab = (count, max = MAX_TABS) => Number.isInteger(count) && count >= 0 && count < max;
 
-// "focus" the path is already open, "add" there is room, "replace" the window is at the cap
+// "focus" the path is already open, "add" there is room, "full" the window is at the cap.
+// A full window never replaces a drawing: the user is told instead (see TAB_LIMIT_NOTICE).
 const openModeFor = ({ tabCount, alreadyOpen }) => {
   if (alreadyOpen) return "focus";
   if (canAddTab(tabCount)) return "add";
-  return "replace";
+  return "full";
+};
+
+// The popup shown when something would add a tab to a full window.
+const TAB_LIMIT_NOTICE = {
+  type: "info",
+  message: `This window already has ${MAX_TABS} tabs`,
+  detail: "Close a tab to open another drawing.",
+  buttons: ["OK"],
 };
 
 // Closest saved tab to `anchor`. A tie keeps the earlier one (the drawing before the gap).
@@ -101,6 +110,7 @@ const filterStoredTabs = (raw, keep) => {
 
 module.exports = {
   MAX_TABS,
+  TAB_LIMIT_NOTICE,
   canAddTab,
   openModeFor,
   snapshotForQuit,

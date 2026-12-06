@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { canAddTab, MAX_TABS } from "../../../electron/tabSession.js";
+import { MAX_TABS } from "../../../electron/tabSession.js";
 import { TITLE_BAR_HEIGHT, TRAFFIC_LIGHT_INSET } from "../../../electron/windowChrome.js";
 import { tabLabel } from "../tabs/tabModel";
 import "./TabBar.css";
@@ -51,7 +51,6 @@ const TabBar = ({
   onClose,
   onNew,
 }) => {
-  const canAdd = canAddTab(tabs.length);
   const [card, setCard] = useState(null);
   const hoverTimer = useRef(null);
 
@@ -206,7 +205,6 @@ const TabBar = ({
         aria-label="New tab"
         title="New tab (⌘T)"
         className="drawing-tab-new"
-        disabled={!canAdd}
         onClick={onNew}
       >
         <PlusIcon />

@@ -7,7 +7,8 @@ const { canAddTab } = require("./tabSession");
 // builds the Menu template; electron calls are injected so this stays unit-testable.
 // getOpenTabCount() is null when no window is open, otherwise the number of tabs.
 // prepareToDiscardContents(win) asks about every dirty untitled tab and flushes saves
-// before a reload. createWindow({ blank, openDialog }) opens a window when none is focused.
+// before a reload. getFocusedWindow() is the app's one window (focused or not), null once
+// ⌘W has closed it; createWindow({ blank, openDialog }) then brings a window back.
 const buildMenuTemplate = ({
   appName,
   getFocusedWindow,
@@ -18,6 +19,7 @@ const buildMenuTemplate = ({
   setThemePreference,
   claudeEditsAllowed = true,
   setClaudeEditsAllowed = () => {},
+  showTabLimit = () => {},
   showConnectToClaude = () => {},
 }) => {
   const sendToFocusedWindow = (channel, ...args) => {
@@ -35,10 +37,8 @@ const buildMenuTemplate = ({
     click: () => sendToFocusedWindow("menu-select-tab", { number }),
   }));
 
-  const openTabCount = getOpenTabCount();
-  const canCreateTab = openTabCount === null || canAddTab(openTabCount);
-
-  // ⌘N and ⌘T. With no window, open a blank one; otherwise add a tab in this window.
+  // ⌘N and ⌘T. With no window, open a blank one; otherwise add a tab in this window, or say
+  // the window is full. They stay enabled at the cap so the shortcut never silently does nothing.
   const openNewTab = () => {
     const win = getFocusedWindow();
     if (!win) {
@@ -46,7 +46,10 @@ const buildMenuTemplate = ({
       return;
     }
     const count = getOpenTabCount();
-    if (typeof count === "number" && !canAddTab(count)) return;
+    if (typeof count === "number" && !canAddTab(count)) {
+      showTabLimit(win);
+      return;
+    }
     win.webContents.send("menu-new-tab");
   };
 
@@ -69,13 +72,11 @@ const buildMenuTemplate = ({
         {
           label: "New",
           accelerator: "Cmd+N",
-          enabled: canCreateTab,
           click: () => openNewTab(),
         },
         {
           label: "New Tab",
           accelerator: "Cmd+T",
-          enabled: canCreateTab,
           click: () => openNewTab(),
         },
         { type: "separator" },

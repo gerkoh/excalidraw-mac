@@ -252,7 +252,6 @@ describe("createOpenFileHandler", () => {
     storeReady = true,
     appReady = true,
     win = createFakeWindow(),
-    mayReplace = true,
     tabCount = 1,
     alreadyOpen = false,
   } = {}) => {
@@ -264,7 +263,7 @@ describe("createOpenFileHandler", () => {
       recordCurrentFile: vi.fn(),
       getWindow: vi.fn(() => win),
       describeWindow: vi.fn(() => ({ tabCount, hasPath: () => alreadyOpen })),
-      confirmReplaceDocument: vi.fn(() => Promise.resolve(mayReplace)),
+      showTabLimit: vi.fn(() => Promise.resolve()),
       isAppReady: vi.fn(() => appReady),
       setPendingFile: vi.fn(),
       createWindow: vi.fn(),
@@ -281,7 +280,7 @@ describe("createOpenFileHandler", () => {
       expect(deps.showError).not.toHaveBeenCalled();
       expect(deps.recordCurrentFile).not.toHaveBeenCalled();
       expect(deps.setPendingFile).not.toHaveBeenCalled();
-      expect(deps.confirmReplaceDocument).not.toHaveBeenCalled();
+      expect(deps.showTabLimit).not.toHaveBeenCalled();
     },
   );
 
@@ -307,7 +306,7 @@ describe("createOpenFileHandler", () => {
       expect(deps.setPendingFile).not.toHaveBeenCalled();
       expect(deps.createWindow).not.toHaveBeenCalled();
       expect(win.webContents.send).not.toHaveBeenCalled();
-      expect(deps.confirmReplaceDocument).not.toHaveBeenCalled();
+      expect(deps.showTabLimit).not.toHaveBeenCalled();
     });
 
     it("doesn't open a window when all windows are closed", async () => {
@@ -324,7 +323,7 @@ describe("createOpenFileHandler", () => {
       expect(deps.recordCurrentFile).toHaveBeenCalledWith(FILE);
       expect(win.webContents.send).toHaveBeenCalledTimes(1);
       expect(win.webContents.send).toHaveBeenCalledWith("open-file", FILE, "add");
-      expect(deps.confirmReplaceDocument).not.toHaveBeenCalled();
+      expect(deps.showTabLimit).not.toHaveBeenCalled();
       expect(deps.setPendingFile).not.toHaveBeenCalled();
       expect(deps.createWindow).not.toHaveBeenCalled();
     });
@@ -333,35 +332,26 @@ describe("createOpenFileHandler", () => {
       const { deps, win, handle } = setup({ alreadyOpen: true, tabCount: 8 });
       expect(await handle(FILE)).toBe("sent");
       expect(win.webContents.send).toHaveBeenCalledWith("open-file", FILE, "focus");
-      expect(deps.confirmReplaceDocument).not.toHaveBeenCalled();
+      expect(deps.showTabLimit).not.toHaveBeenCalled();
     });
 
-    it("asks before replacing the active tab when the window is at the cap", async () => {
+    it("shows the tab-limit popup at the cap and replaces nothing", async () => {
       const { deps, win, handle } = setup({ tabCount: 8 });
-      expect(await handle(FILE)).toBe("sent");
-      expect(deps.confirmReplaceDocument).toHaveBeenCalledTimes(1);
-      expect(deps.confirmReplaceDocument).toHaveBeenCalledWith(win);
-      expect(deps.confirmReplaceDocument.mock.invocationCallOrder[0]).toBeLessThan(
-        deps.recordCurrentFile.mock.invocationCallOrder[0],
-      );
-      expect(win.webContents.send).toHaveBeenCalledWith("open-file", FILE, "replace");
+      expect(await handle(FILE)).toBe("full");
+      expect(deps.showTabLimit).toHaveBeenCalledTimes(1);
+      expect(deps.showTabLimit).toHaveBeenCalledWith(win);
+      expect(win.webContents.send).not.toHaveBeenCalled();
+      expect(deps.recordCurrentFile).not.toHaveBeenCalled();
+      expect(deps.setPendingFile).not.toHaveBeenCalled();
+      expect(deps.createWindow).not.toHaveBeenCalled();
     });
 
-    it("focuses the window before prompting so the sheet appears on a visible window", async () => {
+    it("focuses the window before the popup so it appears on a visible window", async () => {
       const { deps, win, handle } = setup({ tabCount: 8 });
       await handle(FILE);
       expect(win.focus.mock.invocationCallOrder[0]).toBeLessThan(
-        deps.confirmReplaceDocument.mock.invocationCallOrder[0],
+        deps.showTabLimit.mock.invocationCallOrder[0],
       );
-    });
-
-    it("leaves the drawing and the remembered path alone when the user cancels the replace", async () => {
-      const { deps, win, handle } = setup({ tabCount: 8, mayReplace: false });
-      expect(await handle(FILE)).toBe("cancelled");
-      expect(deps.recordCurrentFile).not.toHaveBeenCalled();
-      expect(win.webContents.send).not.toHaveBeenCalled();
-      expect(deps.setPendingFile).not.toHaveBeenCalled();
-      expect(deps.createWindow).not.toHaveBeenCalled();
     });
 
     it("records before sending so a renderer that is still loading picks it up as last path", async () => {
@@ -394,7 +384,7 @@ describe("createOpenFileHandler", () => {
       expect(deps.recordCurrentFile).toHaveBeenCalledWith(FILE);
       expect(deps.setPendingFile).toHaveBeenCalledWith(FILE);
       expect(deps.createWindow).toHaveBeenCalledTimes(1);
-      expect(deps.confirmReplaceDocument).not.toHaveBeenCalled();
+      expect(deps.showTabLimit).not.toHaveBeenCalled();
     });
 
     it("queues the pending file before creating the window that reads it", async () => {

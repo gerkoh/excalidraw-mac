@@ -57,7 +57,7 @@ const createWindowSession = ({
   const { webContents } = win;
   let sessionState = { activeTabId: null, tabs: [] };
   let isClosing = false; // close flow running (prompt, Save As or final save)
-  let isReplacing = false; // a prompt is open (replace, close-tab, or reload)
+  let isReplacing = false; // a prompt is open (close-tab or reload)
   let allowClose = false;
   let resolveSaveAs = null;
   let resolveCloseAck = null;
@@ -161,20 +161,6 @@ const createWindowSession = ({
       if (!isRendererAlive()) return true;
     }
     return true;
-  };
-
-  // ⌘O at the tab cap, and anything else that replaces only the active drawing
-  const confirmReplaceDocument = async () => {
-    if (isClosing || isReplacing) return false;
-    isReplacing = true;
-    try {
-      return await resolveOne(activeTab());
-    } catch (err) {
-      console.error("[main] Unsaved-changes prompt failed, keeping current drawing:", err);
-      return false;
-    } finally {
-      isReplacing = false;
-    }
   };
 
   // Close button on one tab. "window" means this is the last tab, so the caller closes the window.
@@ -292,7 +278,6 @@ const createWindowSession = ({
     getActiveFilePath,
     hasPath,
     setDocumentState,
-    confirmReplaceDocument,
     confirmCloseTab,
     prepareToDiscardContents,
     handleSaveAsResult,

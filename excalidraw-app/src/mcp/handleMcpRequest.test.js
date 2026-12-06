@@ -266,6 +266,6 @@ describe("handleMcpRequest", () => {
       /list_tabs/,
     );
     ctx.addTab = () => null;
-    await expect(handleMcpRequest(ctx, "new_tab")).rejects.toThrow(/most tabs/);
+    await expect(handleMcpRequest(ctx, "new_tab")).rejects.toThrow(/already has 8 tabs/);
   });
 });

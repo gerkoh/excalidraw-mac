@@ -32,7 +32,11 @@ const {
 } = require("./electron/theme");
 const { attachNavigationGuard } = require("./electron/navigationGuard");
 const { createWindowSession } = require("./electron/windowSession");
-const { filterStoredTabs, normalizeStoredSession } = require("./electron/tabSession");
+const {
+  TAB_LIMIT_NOTICE,
+  filterStoredTabs,
+  normalizeStoredSession,
+} = require("./electron/tabSession");
 const { windowChromeOptions } = require("./electron/windowChrome");
 const { getLibraryPath } = require("./electron/libraryStore");
 const { registerLibraryIpcHandlers } = require("./electron/libraryIpc");
@@ -75,15 +79,25 @@ const sessions = new Map();
 let isQuitting = false;
 // per-window launch flags (blank tab, or blank tab plus the open dialog). Consumed by get-open-tabs.
 const windowStartup = new WeakMap();
-// rebuilt when the tab count changes, so New / New Tab disable at the cap
-let lastMenuTabCount;
 
 const sessionFor = (webContents) => sessions.get(webContents.id);
 
-// resolves true when the window's drawing may be replaced (prompting for unsaved changes if needed)
-const confirmReplaceDocument = async (win) => {
-  const session = sessionFor(win.webContents);
-  return session ? session.confirmReplaceDocument() : true;
+// The app keeps one window. It may not be the focused one: while a sheet (like the popup
+// below) is up, macOS reports no focused window, and treating that as "no window" made ⌘T
+// open a second one.
+const theWindow = () => BrowserWindow.getAllWindows()[0] ?? null;
+
+// "This window already has 8 tabs": shown instead of adding a tab to a full window.
+// Pressing ⌘T again while it is up doesn't stack a second one.
+let tabLimitShowing = false;
+const showTabLimit = async (win) => {
+  if (tabLimitShowing) return;
+  tabLimitShowing = true;
+  try {
+    await dialog.showMessageBox(win, TAB_LIMIT_NOTICE);
+  } finally {
+    tabLimitShowing = false;
+  }
 };
 
 // --- IPC Handlers (registered inside app.whenReady) ---
@@ -146,7 +160,6 @@ const registerIpcHandlers = () => {
     if (!session) return;
     session.setDocumentState(state);
     if (win) applyReportedFile(win, session.getActiveFilePath(), isAllowedPath);
-    syncMenu();
   });
 
   ipcMain.handle("get-open-tabs", (event) => {
@@ -171,10 +184,9 @@ const registerIpcHandlers = () => {
     return result ? "remove" : "cancel";
   });
 
-  ipcMain.handle("confirm-replace-active", (event) => {
+  ipcMain.handle("show-tab-limit", async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win) return false;
-    return confirmReplaceDocument(win);
+    if (win) await showTabLimit(win);
   });
 
   ipcMain.on("save-as-result", (event, saved) => {
@@ -237,19 +249,20 @@ const persistOpenTabs = (snapshot) => {
 };
 
 const currentTabCount = () => {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
+  const win = theWindow();
   if (!win) return null;
   const session = sessionFor(win.webContents);
   return session ? session.getTabCount() : null;
 };
 
-const syncMenu = () => {
-  const count = currentTabCount();
-  if (count === lastMenuTabCount) return;
-  buildMenu();
-};
-
 const createWindow = ({ blank = false, openDialog = false } = {}) => {
+  // one window only: anything asking for another brings the existing one forward
+  const existing = theWindow();
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return existing;
+  }
   const win = new BrowserWindow({
     width: windowConfig?.windowWidth ?? 1512,
     height: windowConfig?.windowHeight ?? 982,
@@ -298,7 +311,6 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
   win.on("closed", () => {
     sessions.delete(webContentsId);
     mcpRouter?.forgetWindow(webContentsId);
-    syncMenu();
   });
   win.webContents.on("render-process-gone", () => session.handleRendererGone());
   // a reload drops the renderer's listener until it says it is ready again
@@ -316,11 +328,11 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
 // --- Application Menu ---
 
 const buildMenu = () => {
-  lastMenuTabCount = currentTabCount();
   const template = buildMenuTemplate({
     appName: app.name,
-    getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
+    getFocusedWindow: () => theWindow(),
     getOpenTabCount: () => currentTabCount(),
+    showTabLimit: (win) => showTabLimit(win),
     createWindow: (options) => createWindow(options),
     prepareToDiscardContents: async (win) => {
       const session = sessionFor(win.webContents);
@@ -414,7 +426,7 @@ const handleOpenFile = createOpenFileHandler({
       hasPath: (filePath) => session.hasPath(filePath),
     };
   },
-  confirmReplaceDocument,
+  showTabLimit,
   isAppReady: () => app.isReady(),
   setPendingFile: (filePath) => {
     pendingFilePath = filePath;

@@ -10,7 +10,6 @@ import {
   addPathTab,
   blankSession,
   closeTab,
-  replaceActivePath,
   selectAdjacentTab,
   selectTabByNumber,
   sessionFromFiles,
@@ -78,36 +77,29 @@ export default function App() {
     if (actions?.getState().hasFilePath) await actions.save();
   }, []);
 
+  // Shows the file in its tab, or a new one. Returns "focus", "add", or "full" when the window
+  // already has MAX_TABS tabs: then nothing changes, and the caller tells the user (or Claude).
   const openPath = useCallback(
-    async (filePath, mode) => {
+    (filePath) => {
       const current = sessionRef.current;
-      if (!current || !filePath) return;
+      if (!current || !filePath) return null;
       const decision = addPathTab(current, filePath);
-      if (decision.mode === "focus") {
-        commit(decision.session);
-        return;
-      }
-      const replace = mode === "replace" || decision.mode === "replace";
-      if (replace) {
-        // main already confirmed when it sent mode "replace" (Finder / Open Recent at the cap)
-        if (mode !== "replace") {
-          const ok = await window.electronAPI.confirmReplaceActive();
-          if (!ok) return;
-        }
-        // the new file remounts the active canvas, which drops any save still waiting to run
-        await flushTab(sessionRef.current.activeId);
-        commit(replaceActivePath(sessionRef.current, filePath));
-        return;
-      }
-      commit(decision.session);
+      if (decision.mode !== "full") commit(decision.session);
+      return decision.mode;
     },
-    [commit, flushTab],
+    [commit],
   );
 
   const openFromDialog = useCallback(async () => {
+    // a full window says so up front, rather than after a file has been picked
+    const current = sessionRef.current;
+    if (current && !canAddTab(current.tabs.length)) {
+      await window.electronAPI.showTabLimit();
+      return;
+    }
     const result = await window.electronAPI.openFileDialog();
     if (!result?.path) return;
-    await openPath(result.path, null);
+    if (openPath(result.path) === "full") await window.electronAPI.showTabLimit();
   }, [openPath]);
 
   const closeTabById = useCallback(
@@ -125,7 +117,11 @@ export default function App() {
 
   const addTab = useCallback(() => {
     const current = sessionRef.current;
-    if (!current || !canAddTab(current.tabs.length)) return;
+    if (!current) return;
+    if (!canAddTab(current.tabs.length)) {
+      window.electronAPI.showTabLimit();
+      return;
+    }
     commit(addBlankTab(current));
   }, [commit]);
 
@@ -185,7 +181,10 @@ export default function App() {
             : selectAdjacentTab(current, offset ?? 0);
         if (next !== current) commit(next);
       }),
-      api.onOpenFile((_event, filePath, mode) => openPath(filePath, mode)),
+      // main checks for room first; the popup covers a tab added in the meantime
+      api.onOpenFile((_event, filePath) => {
+        if (openPath(filePath) === "full") api.showTabLimit();
+      }),
       api.onActivateTab((_event, tabId) => {
         const current = sessionRef.current;
         if (!current?.tabs.some((tab) => tab.id === tabId)) return;
@@ -263,7 +262,7 @@ export default function App() {
       />
       <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
         {session.tabs.map((tab) => (
-          <CanvasLayer key={`${tab.id}:${tab.generation}`} active={tab.id === session.activeId}>
+          <CanvasLayer key={tab.id} active={tab.id === session.activeId}>
             <TabCanvas
               tabId={tab.id}
               startupPath={tab.initialFilePath}

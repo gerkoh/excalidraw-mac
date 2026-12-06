@@ -43,8 +43,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Close one tab (prompts when that drawing is an unsaved untitled). "remove" | "cancel" | "window"
   confirmCloseTab: (tabId) => ipcRenderer.invoke("confirm-close-tab", tabId),
-  // At the tab cap, opening another file replaces the active drawing
-  confirmReplaceActive: () => ipcRenderer.invoke("confirm-replace-active"),
+  // "This window already has 8 tabs" popup, when something would add a tab to a full window
+  showTabLimit: () => ipcRenderer.invoke("show-tab-limit"),
 
   // Theme: effective "light" | "dark" (View -> Appearance preference resolved against macOS)
   getTheme: () => ipcRenderer.invoke("get-theme"),

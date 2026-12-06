@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addBlankTab } from "../tabs/tabModel";
-import { handleMcpRequest } from "./handleMcpRequest";
+import { handleMcpRequest, TAB_LIMIT_ERROR } from "./handleMcpRequest";
 
 // How long a tab shows the "Claude" marker after Claude changes it.
 const MARKER_MS = 4000;
@@ -89,7 +89,8 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, sessionLoaded }) => {
         return next.activeId;
       },
       openPath: async (filePath) => {
-        await openPathRef.current(filePath, null);
+        // a full window is left alone: Claude gets the error, the user gets no popup
+        if (openPathRef.current(filePath) === "full") throw new Error(TAB_LIMIT_ERROR);
         const tab = sessionRef.current?.tabs.find(
           (candidate) => (candidate.filePath ?? candidate.initialFilePath) === filePath,
         );

@@ -70,8 +70,8 @@ const missingFileError = (filePath) => ({
 
 // electron calls are injected so every branch is unit-testable.
 // describeWindow(win) reports { tabCount, hasPath(filePath) } so a file opens in a new tab,
-// focuses the tab that already has it, or — only at the cap — replaces the active drawing.
-// confirmReplaceDocument(win) resolves false if the user cancelled the "Save changes?" prompt.
+// focuses the tab that already has it, or — at the cap — leaves the window alone and shows
+// showTabLimit(win), the "this window is full" popup. A drawing is never replaced.
 const createOpenFileHandler = ({
   isAllowedPath,
   isReadable,
@@ -80,7 +80,7 @@ const createOpenFileHandler = ({
   recordCurrentFile,
   getWindow,
   describeWindow,
-  confirmReplaceDocument,
+  showTabLimit,
   isAppReady,
   setPendingFile,
   createWindow,
@@ -105,13 +105,15 @@ const createOpenFileHandler = ({
 
     const win = getWindow();
     if (win) {
-      // app is running with a window: hand the file to the renderer. Replacing the active
-      // tab (only when the window is already at the cap) is the one path that can discard a drawing.
+      // app is running with a window: hand the file to the renderer, unless the window is full
       if (win.isMinimized()) win.restore();
       win.focus();
       const { tabCount, hasPath } = describeWindow(win);
       const mode = openModeFor({ tabCount, alreadyOpen: hasPath(filePath) });
-      if (mode === "replace" && !(await confirmReplaceDocument(win))) return "cancelled";
+      if (mode === "full") {
+        await showTabLimit(win);
+        return "full";
+      }
       recordCurrentFile(filePath);
       win.webContents.send("open-file", filePath, mode);
       return "sent";
