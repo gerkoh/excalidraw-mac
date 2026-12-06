@@ -82,8 +82,23 @@ const windowStartup = new WeakMap();
 
 const sessionFor = (webContents) => sessions.get(webContents.id);
 
-// "This window already has 8 tabs": shown instead of adding a tab to a full window
-const showTabLimit = (win) => dialog.showMessageBox(win, TAB_LIMIT_NOTICE);
+// The app keeps one window. It may not be the focused one: while a sheet (like the popup
+// below) is up, macOS reports no focused window, and treating that as "no window" made ⌘T
+// open a second one.
+const theWindow = () => BrowserWindow.getAllWindows()[0] ?? null;
+
+// "This window already has 8 tabs": shown instead of adding a tab to a full window.
+// Pressing ⌘T again while it is up doesn't stack a second one.
+let tabLimitShowing = false;
+const showTabLimit = async (win) => {
+  if (tabLimitShowing) return;
+  tabLimitShowing = true;
+  try {
+    await dialog.showMessageBox(win, TAB_LIMIT_NOTICE);
+  } finally {
+    tabLimitShowing = false;
+  }
+};
 
 // --- IPC Handlers (registered inside app.whenReady) ---
 
@@ -234,13 +249,20 @@ const persistOpenTabs = (snapshot) => {
 };
 
 const currentTabCount = () => {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
+  const win = theWindow();
   if (!win) return null;
   const session = sessionFor(win.webContents);
   return session ? session.getTabCount() : null;
 };
 
 const createWindow = ({ blank = false, openDialog = false } = {}) => {
+  // one window only: anything asking for another brings the existing one forward
+  const existing = theWindow();
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return existing;
+  }
   const win = new BrowserWindow({
     width: windowConfig?.windowWidth ?? 1512,
     height: windowConfig?.windowHeight ?? 982,
@@ -308,7 +330,7 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
 const buildMenu = () => {
   const template = buildMenuTemplate({
     appName: app.name,
-    getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
+    getFocusedWindow: () => theWindow(),
     getOpenTabCount: () => currentTabCount(),
     showTabLimit: (win) => showTabLimit(win),
     createWindow: (options) => createWindow(options),
