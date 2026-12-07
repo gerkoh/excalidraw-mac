@@ -167,6 +167,115 @@ describe("layoutDiagram", () => {
 });
 
 describe("updateElements and deleteElements", () => {
+  const labelOf = (elements, id) =>
+    elements.find((e) => e.type === "text" && e.containerId === id && !e.isDeleted);
+  const centre = (e) => ({ x: e.x + e.width / 2, y: e.y + e.height / 2 });
+
+  it("keeps a shape's label centred when the shape is resized", () => {
+    const before = addElements([], [box("a", 0, 0, "Client")]).elements;
+    const after = updateElements(before, [{ id: "a", width: 300, height: 140 }]);
+    const shape = after.find((e) => e.id === "a");
+    const label = labelOf(after, "a");
+    expect(centre(label).x).toBeCloseTo(centre(shape).x, 0);
+    expect(centre(label).y).toBeCloseTo(centre(shape).y, 0);
+  });
+
+  it("rewraps and centres a label when its shape is moved and resized at once", () => {
+    const before = addElements(
+      [],
+      [
+        {
+          id: "u",
+          type: "ellipse",
+          x: 0,
+          y: 0,
+          width: 360,
+          height: 100,
+          label: "Users (web / mobile)",
+        },
+      ],
+    ).elements;
+    const after = updateElements(before, [{ id: "u", x: 60, y: 20, width: 160, height: 80 }]);
+    const shape = after.find((e) => e.id === "u");
+    const label = labelOf(after, "u");
+    expect(label.width).toBeLessThanOrEqual(shape.width);
+    expect(label.y + label.height).toBeLessThanOrEqual(shape.y + shape.height);
+    expect(centre(label).x).toBeCloseTo(centre(shape).x, 0);
+    expect(centre(label).y).toBeCloseTo(centre(shape).y, 0);
+  });
+
+  const arrowEnds = (arrow) => ({
+    start: { x: arrow.x + arrow.points[0][0], y: arrow.y + arrow.points[0][1] },
+    end: { x: arrow.x + arrow.points.at(-1)[0], y: arrow.y + arrow.points.at(-1)[1] },
+  });
+
+  it("keeps an attached arrow on the edge of a shape that is resized", () => {
+    const before = addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        box("b", 400, 0, "B"),
+        { id: "ab", type: "arrow", x: 0, y: 0, from: "a", to: "b", label: "calls" },
+      ],
+      { placement: "exact" },
+    ).elements;
+    const after = updateElements(before, [{ id: "a", width: 200 }]);
+    const { start, end } = arrowEnds(after.find((e) => e.id === "ab"));
+    // starts just past A's new right edge (x = 200), still ends at B's left edge (x = 400)
+    expect(start.x).toBeGreaterThan(200);
+    expect(start.x).toBeLessThan(215);
+    expect(start.y).toBeCloseTo(30, 0);
+    expect(end.x).toBeLessThan(400);
+    expect(end.x).toBeGreaterThan(385);
+    // the arrow's label stays on the arrow, between the two ends
+    const label = labelOf(after, "ab");
+    expect(centre(label).x).toBeGreaterThan(start.x);
+    expect(centre(label).x).toBeLessThan(end.x);
+  });
+
+  it("keeps an attached arrow on an ellipse that is moved and resized at once", () => {
+    const before = addElements(
+      [],
+      [
+        { id: "u", type: "ellipse", x: 440, y: -90, width: 320, height: 110, label: "Users" },
+        box("lb", 550, 150, "LB"),
+        { id: "https", type: "arrow", x: 0, y: 0, from: "u", to: "lb", label: "HTTPS" },
+      ],
+      { placement: "exact" },
+    ).elements;
+    const after = updateElements(before, [{ id: "u", x: 500, y: -70, width: 200, height: 80 }]);
+    const u = after.find((e) => e.id === "u");
+    const { start } = arrowEnds(after.find((e) => e.id === "https"));
+    // the start sits just below the ellipse's new bottom, near its centre line
+    expect(start.y).toBeGreaterThan(u.y + u.height);
+    expect(start.y).toBeLessThan(u.y + u.height + 15);
+    expect(Math.abs(start.x - (u.x + u.width / 2))).toBeLessThan(25);
+  });
+
+  it("rewraps a label to fit when its shape gets narrower", () => {
+    const before = addElements(
+      [],
+      [
+        {
+          id: "u",
+          type: "ellipse",
+          x: 0,
+          y: 0,
+          width: 360,
+          height: 100,
+          label: "Users (web / mobile)",
+        },
+      ],
+    ).elements;
+    const after = updateElements(before, [{ id: "u", width: 160 }]);
+    const shape = after.find((e) => e.id === "u");
+    const label = labelOf(after, "u");
+    expect(label.width).toBeLessThanOrEqual(shape.width);
+    expect(label.y).toBeGreaterThanOrEqual(shape.y);
+    expect(label.y + label.height).toBeLessThanOrEqual(shape.y + shape.height);
+    expect(centre(label).x).toBeCloseTo(centre(shape).x, 0);
+  });
+
   const scene = () => addElements([], [box("a", 0, 0, "Old"), box("b", 300, 0, "Keep")]).elements;
 
   it("moves, restyles and relabels a shape, bumping its version", () => {

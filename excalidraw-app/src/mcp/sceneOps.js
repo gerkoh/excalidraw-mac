@@ -658,12 +658,164 @@ export const updateElements = (existing, updates) => {
   const updated = existing.map((element) =>
     changes.has(element.id) ? newElementWith(element, changes.get(element.id)) : element,
   );
-  return remeasureText(
+  // A resized shape's label is rewrapped to the new width and placed again, like a resize by
+  // hand in Excalidraw; without this it keeps its old size and position.
+  const resized = [...changes]
+    .filter(([id, patch]) => ("width" in patch || "height" in patch) && !isLinear(byId.get(id)))
+    .map(([id]) => byId.get(id)?.boundElements?.find((entry) => entry.type === "text")?.id)
+    .filter(Boolean);
+  // (a label can already be in changes, e.g. carried along when its shape also moved)
+  const textChanged = [...changes]
+    .filter(([, patch]) => "text" in patch || "fontFamily" in patch || "fontSize" in patch)
+    .map(([id]) => id);
+  const remeasured = remeasureText(
     updated,
-    [...changes].filter(
-      ([, patch]) => "text" in patch || "fontFamily" in patch || "fontSize" in patch,
-    ),
+    [...new Set([...textChanged, ...resized])].map((id) => [id, {}]),
   );
+  const placed = resized.length ? placeLabels(remeasured, new Set(resized)) : remeasured;
+
+  // Arrows attached to a shape whose size changed (by Claude, or grown to fit its label) are
+  // put back on its new outline. An arrow Claude placed itself in this call is left alone.
+  const before = new Map(existing.map((element) => [element.id, element]));
+  const reshaped = new Set(
+    placed
+      .filter((element) => !isLinear(element) && before.has(element.id))
+      .filter((element) => {
+        const old = before.get(element.id);
+        return old.width !== element.width || old.height !== element.height;
+      })
+      .map((element) => element.id),
+  );
+  const placedByClaude = new Set(
+    updates.filter((u) => u.x !== undefined || u.y !== undefined).map((u) => u.id),
+  );
+  return reshaped.size ? resnapArrows(placed, reshaped, placedByClaude) : placed;
+};
+
+const isLinear = (element) => element?.type === "arrow" || element?.type === "line";
+
+// Where Excalidraw draws an arrow's label: the middle point, or the middle of the middle segment.
+const arrowMidpoint = (arrow) => {
+  const { points } = arrow;
+  const half = (points.length - 1) / 2;
+  const a = points[Math.floor(half)];
+  const b = points[Math.ceil(half)];
+  return { x: arrow.x + (a[0] + b[0]) / 2, y: arrow.y + (a[1] + b[1]) / 2 };
+};
+
+// Moves the attached ends of arrows bound to the given shapes onto those shapes' outlines,
+// each aimed at the arrow's next point, keeping any bends. The arrow's label follows.
+const resnapArrows = (elements, shapeIds, skip) => {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const fixes = new Map();
+  for (const arrow of elements) {
+    if (arrow.type !== "arrow" || arrow.isDeleted || skip.has(arrow.id)) continue;
+    const startShape = shapeIds.has(arrow.startBinding?.elementId)
+      ? byId.get(arrow.startBinding.elementId)
+      : null;
+    const endShape = shapeIds.has(arrow.endBinding?.elementId)
+      ? byId.get(arrow.endBinding.elementId)
+      : null;
+    if (!startShape && !endShape) continue;
+    const absolute = arrow.points.map(([px, py]) => ({ x: arrow.x + px, y: arrow.y + py }));
+    const last = absolute.length - 1;
+    // aim at the neighbouring bend, or at the far shape's centre for a straight arrow
+    const farShape = (binding) => binding && byId.get(binding.elementId);
+    const aimFromStart =
+      last > 1
+        ? absolute[1]
+        : farShape(arrow.endBinding)
+          ? centerOf(farShape(arrow.endBinding))
+          : absolute[last];
+    const aimFromEnd =
+      last > 1
+        ? absolute[last - 1]
+        : farShape(arrow.startBinding)
+          ? centerOf(farShape(arrow.startBinding))
+          : absolute[0];
+    if (startShape) absolute[0] = edgePoint(startShape, aimFromStart);
+    if (endShape) absolute[last] = edgePoint(endShape, aimFromEnd);
+    const [origin] = absolute;
+    const points = absolute.map(({ x, y }) => [x - origin.x, y - origin.y]);
+    const xs = points.map(([px]) => px);
+    const ys = points.map(([, py]) => py);
+    const moved = newElementWith(arrow, {
+      x: origin.x,
+      y: origin.y,
+      points,
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys),
+    });
+    fixes.set(arrow.id, moved);
+    const label = elements.find((t) => t.containerId === arrow.id && !t.isDeleted);
+    if (label) {
+      const from = arrowMidpoint(arrow);
+      const to = arrowMidpoint(moved);
+      fixes.set(
+        label.id,
+        newElementWith(label, { x: label.x + to.x - from.x, y: label.y + to.y - from.y }),
+      );
+    }
+  }
+  return elements.map((element) => fixes.get(element.id) ?? element);
+};
+
+// Excalidraw's own rules for a label inside a shape (element/textElement.ts, not exported):
+// 5px padding, and for ellipses and diamonds the box inscribed in the shape.
+const BOUND_TEXT_PADDING = 5;
+const innerBox = (container) => {
+  const { type, x, y, width, height } = container;
+  const half = (size) =>
+    type === "ellipse"
+      ? Math.round((size / 2) * Math.SQRT2)
+      : type === "diamond"
+        ? Math.round(size / 2)
+        : size;
+  const inset = (size) =>
+    type === "ellipse" ? (size / 2) * (1 - Math.SQRT2 / 2) : type === "diamond" ? size / 4 : 0;
+  return {
+    x: x + BOUND_TEXT_PADDING + inset(width),
+    y: y + BOUND_TEXT_PADDING + inset(height),
+    width: half(width) - BOUND_TEXT_PADDING * 2,
+    height: half(height) - BOUND_TEXT_PADDING * 2,
+  };
+};
+// The container height that fits text of this height (computeContainerDimensionForBoundText).
+const heightToFit = (textHeight, type) => {
+  const padded = Math.ceil(textHeight) + BOUND_TEXT_PADDING * 2;
+  if (type === "ellipse") return Math.round((padded / Math.SQRT2) * 2);
+  if (type === "diamond") return 2 * padded;
+  return padded;
+};
+
+// Grows each label's container to fit it if needed, then aligns the label inside it.
+const placeLabels = (elements, labelIds) => {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const fixes = new Map();
+  for (const labelId of labelIds) {
+    const label = byId.get(labelId);
+    let container = label && byId.get(label.containerId);
+    if (!container) continue;
+    if (innerBox(container).height < label.height) {
+      container = newElementWith(container, { height: heightToFit(label.height, container.type) });
+      fixes.set(container.id, container);
+    }
+    const box = innerBox(container);
+    const x =
+      label.textAlign === "left"
+        ? box.x
+        : label.textAlign === "right"
+          ? box.x + box.width - label.width
+          : box.x + (box.width - label.width) / 2;
+    const y =
+      label.verticalAlign === "top"
+        ? box.y
+        : label.verticalAlign === "bottom"
+          ? box.y + box.height - label.height
+          : box.y + (box.height - label.height) / 2;
+    fixes.set(label.id, newElementWith(label, { x, y }));
+  }
+  return elements.map((element) => fixes.get(element.id) ?? element);
 };
 
 // Moving a shape takes its label along, moving a frame takes everything in it, and arrows
