@@ -1,6 +1,6 @@
 # Excalidraw Mac
 
-![excalidraw-mac with several drawings open in tabs](docs/showcase.png)
+[![Demo: in Claude Desktop, Claude draws a web platform's architecture in excalidraw-mac, then explains the selected upload path with a note beside it](docs/demo.webp)](docs/demo.mp4)
 
 A desktop application for [Excalidraw](https://excalidraw.com/), which auto-saves your drawings to local files.
 
@@ -36,6 +36,86 @@ Then launch with:
 ```bash
 npm start
 ```
+
+## Drawing with Claude
+
+Claude Code and Claude Desktop can read and draw in your open drawings over a local
+[MCP](https://modelcontextprotocol.io/) server, on your own Claude subscription. Ask Claude to
+"draw the architecture of this repo", "explain this" with part of a drawing selected, or "add a
+cache between these two services". The edits appear on the canvas as Claude makes them, are
+autosaved like your own, and each tool call is one ⌘Z undo step. A small icon before a tab's
+name shows which tabs Claude has edited.
+
+The demo at the top is a real Claude Desktop session ([full 68 s video](docs/demo.mp4)):
+
+1. The prompt asks for a web platform's architecture "one layer at a time", and the diagram builds
+   up on the canvas as Claude calls the tools.
+2. Part of the drawing is selected, and Claude is asked to explain it. Claude reads the selection,
+   outlines it, and adds a numbered note beside it.
+3. ⌘Z removes Claude's note and ⇧⌘Z brings it back.
+
+How it fits together, drawn by Claude in the app:
+
+![Architecture diagram that Claude drew of this integration, in excalidraw-mac](docs/mcp-architecture.png)
+
+### Setup
+
+1. Install the app (see [Getting Started](#getting-started)).
+2. Choose **Help → Connect to Claude…**.
+3. For **Claude Code**, click **Copy Claude Code Command** and run it in a terminal. It looks like:
+
+   ```bash
+   claude mcp add excalidraw-mac -e ELECTRON_RUN_AS_NODE=1 \
+     -e 'EXCALIDRAW_MAC_SOCKET=/Users/you/Library/Application Support/excalidraw-mac/mcp.sock' \
+     -- /Applications/excalidraw-mac.app/Contents/MacOS/excalidraw-mac \
+        /Applications/excalidraw-mac.app/Contents/Resources/mcp/excalidraw-mac-mcp.cjs
+   ```
+
+   For **Claude Desktop**, click **Copy Claude Desktop Config**, add the entry to
+   `~/Library/Application Support/Claude/claude_desktop_config.json`, and restart Claude Desktop.
+
+The server runs on the app's own binary in Node mode, so no separate Node install is needed. If
+the app isn't running when Claude calls a tool, it is started.
+
+### Tools
+
+| Tool              | What it does                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `list_tabs`       | The open drawings: tab id, name, file path, unsaved changes, which tab is active             |
+| `read_drawing`    | A drawing's elements, what the user has selected, and what part of the canvas is in view     |
+| `view_drawing`    | Renders the drawing to a PNG so Claude can check its own work                                |
+| `fit_view`        | Zooms to everything or to given elements; `highlight` selects them to point at them          |
+| `draw_diagram`    | Draws boxes-and-arrows diagrams from nodes, edges and groups, laid out automatically (dagre) |
+| `add_elements`    | Adds shapes, text, arrows and lines; arrows attach to shapes so they follow them when moved  |
+| `update_elements` | Moves, resizes, restyles or retexts elements by id                                           |
+| `delete_elements` | Deletes elements by id (a shape's label goes with it)                                        |
+| `export_image`    | Saves the drawing as PNG or SVG next to its `.excalidraw` file, e.g. for a README            |
+| `new_tab`         | Opens a new Untitled tab                                                                     |
+| `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open             |
+
+### Turning it off
+
+Uncheck **File → Allow Claude to Edit Drawings**. The app closes the socket the MCP server
+connects to, so Claude's tool calls fail until you turn it back on. To remove the server
+entirely, run `claude mcp remove excalidraw-mac` or delete the entry from Claude Desktop's config.
+
+### How it works
+
+```text
+Claude Code / Claude Desktop
+  │ MCP over stdio
+  ▼
+mcp/server.cjs  (MCP server; holds no drawing state)
+  │ newline-delimited JSON over a Unix socket (chmod 600, in the app's data folder)
+  ▼
+electron/mcpBridge.js  (main process: routes each request to the window that owns the tab)
+  │ IPC "mcp-request" / "mcp-response"
+  ▼
+excalidraw-app/src/mcp/  (renderer: reads and edits the live Excalidraw scene)
+```
+
+Edits go through the same scene as the user's own, so autosave, unsaved-changes prompts and
+undo all work unchanged. Only the current user can connect to the socket.
 
 ## Architecture
 
@@ -131,6 +211,12 @@ sequenceDiagram
 | `excalidraw-app/src/utils/saveController.js` | renderer | Current file, dirty state, debounced + coalesced saves; every renderer write goes through it             |
 | `excalidraw-app/src/utils/themeUtils.js`     | renderer | Tells Excalidraw's in-app theme toggle apart from prop-driven theme changes                              |
 | `excalidraw-app/src/utils/sceneUtils.js`     | renderer | Parse and serialize scenes (including the viewport, see #3 below)                                        |
+| `mcp/server.cjs`, `mcp/tools.cjs`            | MCP      | MCP server Claude starts over stdio; tool definitions and schemas                                        |
+| `mcp/socketClient.cjs`                       | MCP      | Connects to the app's Unix socket, and starts the app if it isn't running                                |
+| `electron/mcpBridge.js`                      | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                    |
+| `electron/mcpConnect.js`                     | main     | The command and config shown by Help → Connect to Claude…                                                |
+| `electron/mcpExport.js`                      | main     | Writes `export_image` files next to the drawing                                                          |
+| `excalidraw-app/src/mcp/`                    | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
 
 ## Design Considerations
 
