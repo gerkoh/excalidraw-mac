@@ -353,6 +353,65 @@ describe("handleMcpRequest", () => {
     });
   });
 
+  describe("plot_graph", () => {
+    it("plots functions as one undo step, and read_drawing shows the graph's source", async () => {
+      const result = await handleMcpRequest(ctx, "plot_graph", {
+        functions: [{ expression: "x^2" }, { expression: "2x + 1", color: "#e03131" }],
+        xRange: [-3, 3],
+        x: 0,
+        y: 0,
+      });
+      const api = apis["tab-1"];
+      expect(api.updates).toHaveLength(1);
+      expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
+      const [graph] = api.updates[0].elements;
+      expect(graph).toMatchObject({
+        id: result.id,
+        type: "image",
+        x: 0,
+        y: 0,
+        width: 480,
+        height: 320,
+      });
+      expect(api.addFiles).toHaveBeenCalledTimes(1);
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.elements[0].graph).toEqual({
+        functions: ["x^2", "2x + 1"],
+        xRange: [-3, 3],
+      });
+    });
+
+    it("defaults to x from -10 to 10, takes a size, and replaces a graph in place", async () => {
+      const first = await handleMcpRequest(ctx, "plot_graph", {
+        functions: [{ expression: "x" }],
+        width: 600,
+        height: 400,
+      });
+      expect([first.width, first.height]).toEqual([600, 400]);
+      const second = await handleMcpRequest(ctx, "plot_graph", {
+        functions: [{ expression: "x^3" }],
+        yRange: [-5, 5],
+        replace: first.id,
+      });
+      expect(second.id).toBe(first.id);
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.elements).toHaveLength(1);
+      expect(read.elements[0].graph).toEqual({
+        functions: ["x^3"],
+        xRange: [-10, 10],
+        yRange: [-5, 5],
+      });
+      expect([second.width, second.height]).toEqual([600, 400]);
+    });
+
+    it("explains a function it can't read, changing nothing", async () => {
+      await expect(
+        handleMcpRequest(ctx, "plot_graph", { functions: [{ expression: "x +" }] }),
+      ).rejects.toThrow(/Function 1/);
+      expect(apis["tab-1"].updates).toHaveLength(0);
+    });
+  });
+
   it("explains bad requests", async () => {
     await expect(handleMcpRequest(ctx, "format_disk")).rejects.toThrow(/Unknown method/);
     await expect(handleMcpRequest(ctx, "read_drawing", { tabId: "tab-9" })).rejects.toThrow(

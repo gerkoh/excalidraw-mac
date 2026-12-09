@@ -43,6 +43,15 @@ export const summarizeElements = (elements) => {
         if (element.type === "image" && typeof element.customData?.latex === "string") {
           summary.latex = element.customData.latex;
         }
+        // a graph of functions of x, from plot_graph or the graph dialog
+        const plot = element.type === "image" ? element.customData?.plot : undefined;
+        if (Array.isArray(plot?.functions)) {
+          summary.graph = {
+            functions: plot.functions.map((fn) => fn.expression),
+            xRange: plot.xRange,
+            ...(plot.yRange && { yRange: plot.yRange }),
+          };
+        }
         const label = labelOf(element);
         if (label !== undefined) summary.label = label;
         // a frame's title, which add_elements also takes as its label

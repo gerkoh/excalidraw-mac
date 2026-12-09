@@ -3,16 +3,25 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import useFormulaEditor from "./useFormulaEditor";
 import { renderLatex } from "../math/latex.js";
-import { insertFormula } from "../math/formulaScene.js";
+import { insertFormula, insertGraph } from "../math/formulaScene.js";
+import { renderPlot } from "../math/plot.js";
 
 let menuHandler;
+let graphMenuHandler;
 beforeEach(() => {
   menuHandler = undefined;
+  graphMenuHandler = undefined;
   window.electronAPI = {
     onMenuInsertFormula: vi.fn((callback) => {
       menuHandler = callback;
       return () => {
         menuHandler = undefined;
+      };
+    }),
+    onMenuInsertGraph: vi.fn((callback) => {
+      graphMenuHandler = callback;
+      return () => {
+        graphMenuHandler = undefined;
       };
     }),
   };
@@ -56,7 +65,7 @@ describe("useFormulaEditor", () => {
     const api = fakeApi();
     const { result } = renderHook(() => useFormulaEditor({ api, active: true }));
     act(() => menuHandler());
-    expect(result.current.dialog).toEqual({ initialLatex: "", color: "#2f9e44" });
+    expect(result.current.dialog).toEqual({ kind: "formula", initialLatex: "", color: "#2f9e44" });
 
     const rendered = await renderLatex("x^2", { color: "#2f9e44" });
     await act(() => result.current.submit("x^2", rendered));
@@ -88,6 +97,7 @@ describe("useFormulaEditor", () => {
     act(() => result.current.onDoubleClickCapture(event));
     expect(event.stopPropagation).toHaveBeenCalled();
     expect(result.current.dialog).toEqual({
+      kind: "formula",
       initialLatex: "a+b",
       color: "#e03131",
       id: placed.element.id,
@@ -129,5 +139,33 @@ describe("useFormulaEditor", () => {
     act(() => result.current.cancel());
     expect(result.current.dialog).toBe(null);
     expect(api.updateScene).not.toHaveBeenCalled();
+  });
+
+  it("Insert Graph… opens the graph dialog, and inserting adds the graph", async () => {
+    const api = fakeApi();
+    const { result } = renderHook(() => useFormulaEditor({ api, active: true }));
+    act(() => graphMenuHandler());
+    expect(result.current.dialog).toEqual({ kind: "graph", plot: null });
+
+    const plot = { functions: [{ expression: "x^2" }], xRange: [-5, 5] };
+    await act(() => result.current.submit(plot, renderPlot(plot)));
+    const [graph] = api.updateScene.mock.calls[0][0].elements;
+    expect(graph.customData).toEqual({ plot });
+    expect(result.current.dialog).toBe(null);
+  });
+
+  it("double-clicking a graph opens it in the graph dialog, and applying redraws it", async () => {
+    const plot = { functions: [{ expression: "x" }], xRange: [-5, 5] };
+    const placed = insertGraph([], fakeApi().appState, plot, renderPlot(plot));
+    const api = fakeApi(placed.elements);
+    const { result } = renderHook(() => useFormulaEditor({ api, active: true }));
+    act(() => result.current.onDoubleClickCapture(doubleClick(500, 440)));
+    expect(result.current.dialog).toEqual({ kind: "graph", plot, id: placed.element.id });
+
+    const next = { ...plot, functions: [{ expression: "x^3" }] };
+    await act(() => result.current.submit(next, renderPlot(next)));
+    const [updated] = api.updateScene.mock.calls[0][0].elements;
+    expect(updated.id).toBe(placed.element.id);
+    expect(updated.customData.plot).toEqual(next);
   });
 });

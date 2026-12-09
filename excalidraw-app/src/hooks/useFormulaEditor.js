@@ -1,58 +1,85 @@
 import { useCallback, useEffect, useState } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { renderLatex } from "../math/latex.js";
-import { formulaAt, insertFormula, replaceFormula } from "../math/formulaScene.js";
+import { renderPlot } from "../math/plot.js";
+import {
+  insertFormula,
+  insertGraph,
+  isGraph,
+  mathImageAt,
+  replaceFormula,
+  replaceGraph,
+} from "../math/formulaScene.js";
 
-// The formula dialog for one tab: Edit → Insert Formula… (⌘⇧M) opens it empty, double-clicking
-// a formula opens it with that formula's LaTeX. Each insert or edit is one undo step.
-// `dialog` is null when closed, else { initialLatex, color, id? } (id: the formula being edited).
+// The formula and graph dialogs for one tab. Edit → Insert Formula… (⌘⇧M) and Insert Graph…
+// open them empty; double-clicking a formula or graph opens its dialog with what it was drawn
+// from. Each insert or edit is one undo step. `dialog` is null when closed, else
+//   { kind: "formula", initialLatex, color, id? } or { kind: "graph", plot, id? }
+// (id: the picture being edited; plot null for a new graph).
 export default function useFormulaEditor({ api, active }) {
   const [dialog, setDialog] = useState(null);
 
   useEffect(() => {
     if (!active || !api) return undefined;
-    return window.electronAPI.onMenuInsertFormula(() => {
-      setDialog({ initialLatex: "", color: api.getAppState().currentItemStrokeColor });
-    });
+    const unsubscribes = [
+      window.electronAPI.onMenuInsertFormula(() => {
+        const color = api.getAppState().currentItemStrokeColor;
+        setDialog({ kind: "formula", initialLatex: "", color });
+      }),
+      window.electronAPI.onMenuInsertGraph(() => setDialog({ kind: "graph", plot: null })),
+    ];
+    return () => unsubscribes.forEach((unsubscribe) => unsubscribe?.());
   }, [active, api]);
 
-  // Capture phase, so a formula's double-click opens this instead of Excalidraw's image cropper.
+  // Capture phase, so a double-click opens these instead of Excalidraw's image cropper.
   const onDoubleClickCapture = useCallback(
     (event) => {
-      // only on the drawing itself, not on toolbars or menus floating over a formula
+      // only on the drawing itself, not on toolbars or menus floating over a picture
       if (!api || event.target?.tagName !== "CANVAS") return;
       const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = api.getAppState();
       const x = (event.clientX - offsetLeft) / zoom.value - scrollX;
       const y = (event.clientY - offsetTop) / zoom.value - scrollY;
-      const formula = formulaAt(api.getSceneElementsIncludingDeleted(), x, y);
-      if (!formula) return;
+      const picture = mathImageAt(api.getSceneElementsIncludingDeleted(), x, y);
+      if (!picture) return;
       event.preventDefault();
       event.stopPropagation();
-      const { latex, color = "#1e1e1e" } = formula.customData;
-      setDialog({ initialLatex: latex, color, id: formula.id });
+      if (isGraph(picture)) {
+        setDialog({ kind: "graph", plot: picture.customData.plot, id: picture.id });
+      } else {
+        const { latex, color = "#1e1e1e" } = picture.customData;
+        setDialog({ kind: "formula", initialLatex: latex, color, id: picture.id });
+      }
     },
     [api],
   );
 
+  // value: the LaTeX for a formula, the plot for a graph; rendered: what the dialog previewed
   const submit = useCallback(
-    async (latex, rendered) => {
-      const current = dialog;
-      if (!api || !current) return;
+    async (value, rendered) => {
+      if (!api || !dialog) return;
       const elements = api.getSceneElementsIncludingDeleted();
+      const appState = api.getAppState();
       let result;
-      let appState;
-      if (current.id) {
+      if (dialog.kind === "graph" && dialog.id) {
+        // redrawn at its current size, so labels stay sharp and the shape doesn't change
+        const { width, height } = elements.find((element) => element.id === dialog.id);
+        const next = renderPlot({ ...value, width, height });
+        result = replaceGraph(elements, dialog.id, value, { next, previous: next });
+      } else if (dialog.kind === "graph") {
+        result = insertGraph(elements, appState, value, rendered);
+      } else if (dialog.id) {
         // the formula as first drawn, to keep any scaling the user gave it
-        const previous = await renderLatex(current.initialLatex, { color: current.color });
-        result = replaceFormula(elements, current.id, latex, { next: rendered, previous });
+        const previous = await renderLatex(dialog.initialLatex, { color: dialog.color });
+        result = replaceFormula(elements, dialog.id, value, { next: rendered, previous });
       } else {
-        result = insertFormula(elements, api.getAppState(), latex, rendered, current.color);
-        appState = { selectedElementIds: result.selectedElementIds };
+        result = insertFormula(elements, appState, value, rendered, dialog.color);
       }
       api.addFiles([result.file]);
       api.updateScene({
         elements: result.elements,
-        ...(appState && { appState }),
+        ...(result.selectedElementIds && {
+          appState: { selectedElementIds: result.selectedElementIds },
+        }),
         captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       });
       setDialog(null);

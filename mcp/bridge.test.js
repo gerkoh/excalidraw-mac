@@ -168,6 +168,15 @@ describe("tools", () => {
     ).toEqual({ latex: "x^2", x: 1, y: 2, color: "#e03131", fontSize: 32, replace: "f1" });
   });
 
+  it("plot_graph needs at least one function and two-number ranges", () => {
+    const graph = TOOLS.find((tool) => tool.name === "plot_graph").inputSchema;
+    expect(graph.safeParse({ functions: [] }).success).toBe(false);
+    expect(graph.safeParse({ functions: [{ expression: "x" }], xRange: [1] }).success).toBe(false);
+    expect(
+      graph.parse({ functions: [{ expression: "x", color: "#e03131" }], xRange: [0, 1] }),
+    ).toEqual({ functions: [{ expression: "x", color: "#e03131" }], xRange: [0, 1] });
+  });
+
   it("turns replies into text or image results, and failures into tool errors", () => {
     const view = TOOLS.find((tool) => tool.name === "view_drawing");
     expect(

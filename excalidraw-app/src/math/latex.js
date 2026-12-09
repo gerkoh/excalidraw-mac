@@ -1,4 +1,4 @@
-import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import { mathImageElement } from "./mathImage.js";
 import { mathjax } from "@mathjax/src/js/mathjax.js";
 import { TeX } from "@mathjax/src/js/input/tex.js";
 import { SVG } from "@mathjax/src/js/output/svg.js";
@@ -76,37 +76,7 @@ export const renderLatex = async (
   return { svg, width, height };
 };
 
-const toDataURL = (svg) => {
-  const bytes = new TextEncoder().encode(svg);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return `data:image/svg+xml;base64,${btoa(binary)}`;
-};
-
-// The file an image element shows: the rendered SVG, under a new id.
-export const formulaFile = (svg) => ({
-  id: `latex-${crypto.randomUUID()}`,
-  mimeType: "image/svg+xml",
-  dataURL: toDataURL(svg),
-  created: Date.now(),
-});
-
 // The image element showing a rendered formula, and the file it shows. Add both to the scene.
 // customData keeps the LaTeX and colour, so the formula can be edited and drawn again.
-export const formulaElement = (latex, { svg, width, height }, { x, y, color = "#1e1e1e" }) => {
-  const file = formulaFile(svg);
-  const [element] = convertToExcalidrawElements([
-    {
-      type: "image",
-      id: crypto.randomUUID(),
-      x,
-      y,
-      width,
-      height,
-      fileId: file.id,
-      status: "saved",
-      customData: { latex, color },
-    },
-  ]);
-  return { element, file };
-};
+export const formulaElement = (latex, rendered, { x, y, color = "#1e1e1e" }) =>
+  mathImageElement({ latex, color }, rendered, { x, y });

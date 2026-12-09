@@ -282,6 +282,43 @@ const TOOLS = [
     }),
   },
   {
+    name: "plot_graph",
+    description:
+      "Plot functions of x (y = f(x)) as a graph with a grid, axes and tick labels, e.g. to " +
+      "show a curve next to the formula it comes from. Write functions as people do: " +
+      '"2x^2 - 3", "sin(2x)", "|x - 1|", "e^(-x^2)", "ln(x)"; log is base 10. Several ' +
+      "functions share one graph, with a key. The graph is a picture that keeps its functions: " +
+      "read_drawing lists it with `graph`, and the user can double-click it to edit. Without " +
+      "x/y it goes in the middle of the user's view. To change a graph, pass its id as " +
+      "`replace` with the full new functions and ranges; it is redrawn in place at its current " +
+      "size. Each call is one undo step.",
+    inputSchema: z.object({
+      tabId,
+      functions: z
+        .array(
+          z.object({
+            expression: z.string().min(1).describe('A function of x, e.g. "x^2 - 1".'),
+            color: color.optional().describe("Curve colour; by default each gets its own."),
+          }),
+        )
+        .min(1)
+        .max(5),
+      xRange: z
+        .tuple([z.number(), z.number()])
+        .optional()
+        .describe("[from, to] for x, default [-10, 10]."),
+      yRange: z
+        .tuple([z.number(), z.number()])
+        .optional()
+        .describe("[from, to] for y; by default it fits the curves."),
+      x: z.number().optional().describe("Left edge."),
+      y: z.number().optional().describe("Top edge."),
+      width: z.number().min(160).max(1600).optional().describe("Default 480 (new graphs)."),
+      height: z.number().min(120).max(1200).optional().describe("Default 320 (new graphs)."),
+      replace: z.string().optional().describe("Id of a graph to redraw with these functions."),
+    }),
+  },
+  {
     name: "new_tab",
     description:
       "Open a new, empty Untitled tab and make it active. It is not saved to disk until the user " +

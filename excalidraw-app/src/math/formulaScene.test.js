@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
-import { formulaAt, insertFormula, isFormula, replaceFormula } from "./formulaScene.js";
+import {
+  insertFormula,
+  insertGraph,
+  isFormula,
+  isGraph,
+  mathImageAt,
+  replaceFormula,
+  replaceGraph,
+} from "./formulaScene.js";
 
 const rendered = (width, height) => ({ svg: `<svg width="${width}"/>`, width, height });
 const view = { scrollX: 0, scrollY: 0, zoom: { value: 1 }, width: 1000, height: 800 };
@@ -29,7 +37,7 @@ describe("insertFormula", () => {
   });
 });
 
-describe("isFormula / formulaAt", () => {
+describe("isFormula / mathImageAt", () => {
   const { element: formula } = insertFormula([], view, "x", rendered(100, 40), "#1e1e1e");
 
   it("tells formulas from other elements", () => {
@@ -40,9 +48,9 @@ describe("isFormula / formulaAt", () => {
 
   it("finds the formula under a point, the top one first", () => {
     const above = { ...formula, id: "above" };
-    expect(formulaAt([rectangle, formula], 460, 390)?.id).toBe(formula.id);
-    expect(formulaAt([formula, above], 460, 390)?.id).toBe("above");
-    expect(formulaAt([rectangle, formula], 10, 10)).toBe(null);
+    expect(mathImageAt([rectangle, formula], 460, 390)?.id).toBe(formula.id);
+    expect(mathImageAt([formula, above], 460, 390)?.id).toBe("above");
+    expect(mathImageAt([rectangle, formula], 10, 10)).toBe(null);
   });
 });
 
@@ -77,5 +85,38 @@ describe("replaceFormula", () => {
     expect(() =>
       replaceFormula([rectangle], "box", "x", { next: rendered(1, 1), previous: rendered(1, 1) }),
     ).toThrow(/formula/);
+  });
+});
+
+describe("graphs", () => {
+  const plot = { functions: [{ expression: "x^2" }], xRange: [-5, 5] };
+
+  it("insert like formulas, keeping their plot, and are found by mathImageAt", () => {
+    const { element } = insertGraph([], view, plot, rendered(480, 320));
+    expect(element.customData).toEqual({ plot });
+    expect([element.x, element.y]).toEqual([260, 240]);
+    expect(isGraph(element)).toBe(true);
+    expect(isFormula(element)).toBe(false);
+    expect(mathImageAt([element], 300, 300)?.id).toBe(element.id);
+  });
+
+  it("replace in place at the user's scale", () => {
+    const { element } = insertGraph([], view, plot, rendered(480, 320));
+    const half = { ...element, width: 240, height: 160 };
+    const next = { ...plot, xRange: [0, 10] };
+    const result = replaceGraph([half], element.id, next, {
+      next: rendered(480, 320),
+      previous: rendered(480, 320),
+    });
+    expect(result.element.customData).toEqual({ plot: next });
+    expect([result.element.width, result.element.height]).toEqual([240, 160]);
+  });
+
+  it("won't replace a formula with a graph or the other way round", () => {
+    const { element: formula } = insertFormula([], view, "x", rendered(10, 10), "#1e1e1e");
+    const { element: graph } = insertGraph([], view, plot, rendered(10, 10));
+    const pair = { next: rendered(1, 1), previous: rendered(1, 1) };
+    expect(() => replaceGraph([formula], formula.id, plot, pair)).toThrow(/not a graph/);
+    expect(() => replaceFormula([graph], graph.id, "x", pair)).toThrow(/not a formula/);
   });
 });

@@ -155,6 +155,8 @@ const buildMenuTemplate = ({
           accelerator: "Cmd+Shift+M",
           click: () => sendToFocusedWindow("menu-insert-formula"),
         },
+        // no shortcut: ⌘⇧G is Excalidraw's Ungroup
+        { label: "Insert Graph…", click: () => sendToFocusedWindow("menu-insert-graph") },
       ],
     },
     {

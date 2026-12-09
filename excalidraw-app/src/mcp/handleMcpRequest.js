@@ -1,7 +1,15 @@
 import { CaptureUpdateAction, exportToSvg, getCommonBounds } from "@excalidraw/excalidraw";
 import { MAX_TABS } from "../../../electron/tabSession.js";
 import { renderLatex } from "../math/latex.js";
-import { insertFormula, isFormula, replaceFormula } from "../math/formulaScene.js";
+import { renderPlot } from "../math/plot.js";
+import {
+  insertFormula,
+  insertGraph,
+  isFormula,
+  isGraph,
+  replaceFormula,
+  replaceGraph,
+} from "../math/formulaScene.js";
 import { tabLabel } from "../tabs/tabModel";
 import {
   addElements,
@@ -43,6 +51,16 @@ const describeTab = (tab, activeId) => ({
 });
 
 const round = (value) => Math.round(value * 100) / 100;
+
+// Puts a new or redrawn formula or graph into the scene as one undo step and shows it.
+const placeMathImage = (ctx, api, tab, result) => {
+  api.addFiles([result.file]);
+  applyScene(api, result.elements);
+  ctx.markClaudeEdit(tab.id);
+  fitCamera(api, [result.element]);
+  const { id, width, height } = result.element;
+  return { tabId: tab.id, id, width: round(width), height: round(height) };
+};
 
 const resolveTab = (ctx, tabId) => {
   const session = ctx.getSession();
@@ -281,12 +299,34 @@ const handlers = {
         y,
       });
     }
-    api.addFiles([result.file]);
-    applyScene(api, result.elements);
-    ctx.markClaudeEdit(tab.id);
-    fitCamera(api, [result.element]);
-    const { id, width, height } = result.element;
-    return { tabId: tab.id, id, width: round(width), height: round(height) };
+    return placeMathImage(ctx, api, tab, result);
+  },
+
+  // Plots before anything changes, so a function that can't be read fails cleanly.
+  plot_graph: async (
+    ctx,
+    { tabId, functions, xRange = [-10, 10], yRange, x, y, width, height, replace } = {},
+  ) => {
+    const { tab } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const scene = api.getSceneElementsIncludingDeleted();
+    const plot = { functions, xRange, ...(yRange && { yRange }) };
+    let result;
+    if (replace !== undefined) {
+      const current = scene.find((element) => element.id === replace);
+      if (!isGraph(current)) {
+        throw new Error(
+          `"${replace}" is not a graph in this drawing; read_drawing lists graphs with their functions.`,
+        );
+      }
+      // drawn at its current size, so labels stay sharp and the shape doesn't change
+      const next = renderPlot({ ...plot, width: current.width, height: current.height });
+      result = replaceGraph(scene, replace, plot, { next, previous: next });
+    } else {
+      const rendered = renderPlot({ ...plot, width, height });
+      result = insertGraph(scene, api.getAppState(), plot, rendered, { x, y });
+    }
+    return placeMathImage(ctx, api, tab, result);
   },
 
   delete_elements: async (ctx, { tabId, ids } = {}) => {

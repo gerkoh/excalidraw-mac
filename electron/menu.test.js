@@ -242,6 +242,15 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-formula");
   });
 
+  it("Edit → Insert Graph… asks the focused window to open the graph dialog", () => {
+    const { findMenu, focusedWindow } = setup();
+    const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert Graph…");
+    // no shortcut: ⌘⇧G is Excalidraw's Ungroup
+    expect(item.accelerator).toBeUndefined();
+    item.click();
+    expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-graph");
+  });
+
   it("keeps the standard roles in the app, Edit, View and Window menus", () => {
     const { findMenu, template } = setup();
     const roles = (menu) => menu.submenu.filter((item) => item.role).map((item) => item.role);
