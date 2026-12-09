@@ -16,6 +16,7 @@ const MCP_METHODS = [
   "draw_diagram",
   "update_elements",
   "delete_elements",
+  "insert_math",
   "new_tab",
   "open_file",
 ];

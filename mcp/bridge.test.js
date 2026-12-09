@@ -159,6 +159,15 @@ describe("tools", () => {
     });
   });
 
+  it("insert_math needs LaTeX and takes a spot, colour, size or a formula to replace", () => {
+    const math = TOOLS.find((tool) => tool.name === "insert_math").inputSchema;
+    expect(math.safeParse({}).success).toBe(false);
+    expect(math.safeParse({ latex: "" }).success).toBe(false);
+    expect(
+      math.parse({ latex: "x^2", x: 1, y: 2, color: "#e03131", fontSize: 32, replace: "f1" }),
+    ).toEqual({ latex: "x^2", x: 1, y: 2, color: "#e03131", fontSize: 32, replace: "f1" });
+  });
+
   it("turns replies into text or image results, and failures into tool errors", () => {
     const view = TOOLS.find((tool) => tool.name === "view_drawing");
     expect(

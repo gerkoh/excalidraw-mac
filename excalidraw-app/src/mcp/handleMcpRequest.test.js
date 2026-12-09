@@ -26,6 +26,7 @@ const fakeApi = () => {
       if (update.appState) appState = { ...appState, ...update.appState };
     },
     scrollToContent: vi.fn(),
+    addFiles: vi.fn(),
   };
 };
 
@@ -273,6 +274,82 @@ describe("handleMcpRequest", () => {
       await handleMcpRequest(ctx, "fit_view", { ids: ["api"] });
       expect(api.updates).toEqual([]);
       await expect(handleMcpRequest(ctx, "fit_view", { highlight: true })).rejects.toThrow(/ids/);
+    });
+  });
+
+  describe("insert_math", () => {
+    it("puts a LaTeX formula at the given spot as one undo step, and read_drawing shows its LaTeX", async () => {
+      const result = await handleMcpRequest(ctx, "insert_math", {
+        latex: "e^{i\\pi} + 1 = 0",
+        x: 50,
+        y: 60,
+        color: "#1971c2",
+      });
+      const api = apis["tab-1"];
+      expect(api.updates).toHaveLength(1);
+      expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
+      const [formula] = api.updates[0].elements;
+      expect(formula).toMatchObject({ id: result.id, type: "image", x: 50, y: 60 });
+      expect(formula.customData).toEqual({ latex: "e^{i\\pi} + 1 = 0", color: "#1971c2" });
+      const [[files]] = api.addFiles.mock.calls;
+      expect(files[0].id).toBe(formula.fileId);
+      expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1");
+      expect(api.scrollToContent).toHaveBeenCalled();
+      expect(result).toMatchObject({
+        tabId: "tab-1",
+        width: formula.width,
+        height: formula.height,
+      });
+
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.elements[0]).toMatchObject({
+        id: result.id,
+        type: "image",
+        latex: "e^{i\\pi} + 1 = 0",
+      });
+    });
+
+    it("draws bigger with a bigger fontSize", async () => {
+      const normal = await handleMcpRequest(ctx, "insert_math", { latex: "x^2", x: 0, y: 0 });
+      const big = await handleMcpRequest(ctx, "insert_math", {
+        latex: "x^2",
+        x: 0,
+        y: 100,
+        fontSize: 40,
+      });
+      expect(big.width).toBeCloseTo(normal.width * 2, 0);
+    });
+
+    it("replaces a formula in place, keeping its colour", async () => {
+      const first = await handleMcpRequest(ctx, "insert_math", {
+        latex: "a+b",
+        x: 10,
+        y: 20,
+        color: "#e03131",
+      });
+      const second = await handleMcpRequest(ctx, "insert_math", {
+        latex: "a+b+c",
+        replace: first.id,
+      });
+      expect(second.id).toBe(first.id);
+      const scene = apis["tab-1"].getSceneElements();
+      expect(scene).toHaveLength(1);
+      expect(scene[0]).toMatchObject({ x: 10, y: 20 });
+      expect(scene[0].customData).toEqual({ latex: "a+b+c", color: "#e03131" });
+      expect(second.width).toBeGreaterThan(first.width);
+    });
+
+    it("explains LaTeX it can't read, and ids that aren't formulas, changing nothing", async () => {
+      await expect(
+        handleMcpRequest(ctx, "insert_math", { latex: "\\frac{1}{", x: 0, y: 0 }),
+      ).rejects.toThrow(/LaTeX/);
+      await handleMcpRequest(ctx, "add_elements", {
+        elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 10, height: 10 }],
+      });
+      await expect(
+        handleMcpRequest(ctx, "insert_math", { latex: "x", replace: "box" }),
+      ).rejects.toThrow(/not a formula/);
+      expect(apis["tab-1"].addFiles).not.toHaveBeenCalled();
     });
   });
 

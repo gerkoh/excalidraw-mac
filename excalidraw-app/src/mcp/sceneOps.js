@@ -39,6 +39,10 @@ export const summarizeElements = (elements) => {
           height: round(element.height),
         };
         if (element.type === "text") summary.text = element.text;
+        // a LaTeX formula (an image that keeps its source), from insert_math or the dialog
+        if (element.type === "image" && typeof element.customData?.latex === "string") {
+          summary.latex = element.customData.latex;
+        }
         const label = labelOf(element);
         if (label !== undefined) summary.label = label;
         // a frame's title, which add_elements also takes as its label

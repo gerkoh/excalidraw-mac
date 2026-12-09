@@ -89,6 +89,7 @@ the app isn't running when Claude calls a tool, it is started.
 | `add_elements`    | Adds shapes, text, arrows and lines; arrows attach to shapes so they follow them when moved  |
 | `update_elements` | Moves, resizes, restyles or retexts elements by id                                           |
 | `delete_elements` | Deletes elements by id (a shape's label goes with it)                                        |
+| `insert_math`     | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit               |
 | `export_image`    | Saves the drawing as PNG or SVG next to its `.excalidraw` file, e.g. for a README            |
 | `new_tab`         | Opens a new Untitled tab                                                                     |
 | `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open             |

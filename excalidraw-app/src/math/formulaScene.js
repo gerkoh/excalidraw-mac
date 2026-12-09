@@ -30,12 +30,13 @@ const viewCentre = ({ scrollX, scrollY, zoom, width, height }) => ({
   y: -scrollY + height / 2 / zoom.value,
 });
 
-// Adds a rendered formula in the middle of the view, to be selected.
-export const insertFormula = (elements, appState, latex, rendered, color) => {
+// Adds a rendered formula, to be selected: its top-left at `at` ({ x, y }, either may be left
+// out), else in the middle of the view.
+export const insertFormula = (elements, appState, latex, rendered, color, at = {}) => {
   const centre = viewCentre(appState);
   const { element, file } = formulaElement(latex, rendered, {
-    x: centre.x - rendered.width / 2,
-    y: centre.y - rendered.height / 2,
+    x: at.x ?? centre.x - rendered.width / 2,
+    y: at.y ?? centre.y - rendered.height / 2,
     color,
   });
   return {
@@ -46,9 +47,10 @@ export const insertFormula = (elements, appState, latex, rendered, color) => {
   };
 };
 
-// Swaps a formula for a new rendering of edited LaTeX. The top-left corner stays put, and a
-// formula the user resized stays at that scale (measured against the previous rendering).
-export const replaceFormula = (elements, id, latex, { next, previous }) => {
+// Swaps a formula for a new rendering of edited LaTeX (in a new colour, if given). The top-left
+// corner stays put, and a formula the user resized stays at that scale (measured against the
+// previous rendering).
+export const replaceFormula = (elements, id, latex, { next, previous, color }) => {
   const current = elements.find((element) => element.id === id);
   if (!isFormula(current)) throw new Error(`"${id}" is not a formula in this drawing.`);
   const scale = previous.width > 0 ? current.width / previous.width : 1;
@@ -57,7 +59,7 @@ export const replaceFormula = (elements, id, latex, { next, previous }) => {
     width: next.width * scale,
     height: next.height * scale,
     fileId: file.id,
-    customData: { ...current.customData, latex },
+    customData: { ...current.customData, latex, ...(color && { color }) },
   });
   return {
     elements: elements.map((element) => (element.id === id ? updated : element)),

@@ -1,5 +1,7 @@
 import { CaptureUpdateAction, exportToSvg, getCommonBounds } from "@excalidraw/excalidraw";
 import { MAX_TABS } from "../../../electron/tabSession.js";
+import { renderLatex } from "../math/latex.js";
+import { insertFormula, isFormula, replaceFormula } from "../math/formulaScene.js";
 import { tabLabel } from "../tabs/tabModel";
 import {
   addElements,
@@ -39,6 +41,8 @@ const describeTab = (tab, activeId) => ({
   unsaved: Boolean(tab.dirty),
   active: tab.id === activeId,
 });
+
+const round = (value) => Math.round(value * 100) / 100;
 
 const resolveTab = (ctx, tabId) => {
   const session = ctx.getSession();
@@ -251,6 +255,38 @@ const handlers = {
       updates,
     );
     return { tabId: tab.id, updatedIds: updates.map((update) => update.id) };
+  },
+
+  // Renders first, so LaTeX that can't be read fails before anything changes.
+  insert_math: async (ctx, { tabId, latex, x, y, color, fontSize, replace } = {}) => {
+    const { tab } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const scene = api.getSceneElementsIncludingDeleted();
+    let result;
+    if (replace !== undefined) {
+      const current = scene.find((element) => element.id === replace);
+      if (!isFormula(current)) {
+        throw new Error(
+          `"${replace}" is not a formula in this drawing; read_drawing lists formulas with their latex.`,
+        );
+      }
+      const { latex: previousLatex, color: previousColor = "#1e1e1e" } = current.customData;
+      const previous = await renderLatex(previousLatex, { color: previousColor });
+      const next = await renderLatex(latex, { color: color ?? previousColor });
+      result = replaceFormula(scene, replace, latex, { next, previous, color });
+    } else {
+      const rendered = await renderLatex(latex, { color: color ?? "#1e1e1e", fontSize });
+      result = insertFormula(scene, api.getAppState(), latex, rendered, color ?? "#1e1e1e", {
+        x,
+        y,
+      });
+    }
+    api.addFiles([result.file]);
+    applyScene(api, result.elements);
+    ctx.markClaudeEdit(tab.id);
+    fitCamera(api, [result.element]);
+    const { id, width, height } = result.element;
+    return { tabId: tab.id, id, width: round(width), height: round(height) };
   },
 
   delete_elements: async (ctx, { tabId, ids } = {}) => {

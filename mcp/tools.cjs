@@ -255,6 +255,33 @@ const TOOLS = [
     inputSchema: z.object({ tabId, ids: z.array(z.string()).min(1).max(500) }),
   },
   {
+    name: "insert_math",
+    description:
+      "Put a LaTeX formula into a drawing (an equation, a matrix, a sum), drawn by MathJax as " +
+      "a picture that keeps its LaTeX: read_drawing lists it as an image with `latex`, and the " +
+      "user can double-click it to edit. Base and AMS LaTeX work; LaTeX that can't be read " +
+      "comes back as an error and nothing is added. Without x/y it goes in the middle of the " +
+      "user's view. To change a formula, pass its id as `replace`: it is redrawn in place, at " +
+      "the size the user gave it. Each call is one undo step.",
+    inputSchema: z.object({
+      tabId,
+      latex: z
+        .string()
+        .min(1)
+        .describe('LaTeX without $ signs, e.g. "\\frac{a}{b} = \\sqrt{x^2 + 1}".'),
+      x: z.number().optional().describe("Left edge."),
+      y: z.number().optional().describe("Top edge."),
+      color: color.optional().describe('Default "#1e1e1e" (or the replaced formula\'s colour).'),
+      fontSize: z
+        .number()
+        .min(8)
+        .max(200)
+        .optional()
+        .describe("Text size in px, default 20 (Excalidraw's normal text). New formulas only."),
+      replace: z.string().optional().describe("Id of a formula to redraw with this LaTeX."),
+    }),
+  },
+  {
     name: "new_tab",
     description:
       "Open a new, empty Untitled tab and make it active. It is not saved to disk until the user " +
