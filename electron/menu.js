@@ -149,6 +149,12 @@ const buildMenuTemplate = ({
         { role: "copy" },
         { role: "paste" },
         { role: "selectAll" },
+        { type: "separator" },
+        {
+          label: "Insert Formula…",
+          accelerator: "Cmd+Shift+M",
+          click: () => sendToFocusedWindow("menu-insert-formula"),
+        },
       ],
     },
     {

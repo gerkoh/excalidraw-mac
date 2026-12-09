@@ -37,7 +37,11 @@ describe("renderLatex", () => {
 describe("formulaElement", () => {
   it("makes an image element that keeps its LaTeX, and the file it shows", async () => {
     const rendered = await renderLatex("a^2 + b^2 = c^2");
-    const { element, file } = formulaElement("a^2 + b^2 = c^2", rendered, { x: 10, y: 20 });
+    const { element, file } = formulaElement("a^2 + b^2 = c^2", rendered, {
+      x: 10,
+      y: 20,
+      color: "#e03131",
+    });
 
     expect(element.type).toBe("image");
     expect(element.x).toBe(10);
@@ -46,7 +50,7 @@ describe("formulaElement", () => {
     expect(element.height).toBe(rendered.height);
     expect(element.fileId).toBe(file.id);
     expect(element.status).toBe("saved");
-    expect(element.customData).toEqual({ latex: "a^2 + b^2 = c^2" });
+    expect(element.customData).toEqual({ latex: "a^2 + b^2 = c^2", color: "#e03131" });
 
     expect(file.mimeType).toBe("image/svg+xml");
     expect(svgOf(file.dataURL)).toBe(rendered.svg);

@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onMenuOpen: subscribe("menu-open"),
   onMenuSave: subscribe("menu-save"),
   onMenuSaveAs: subscribe("menu-save-as"),
+  // Edit -> Insert Formula… (⌘⇧M)
+  onMenuInsertFormula: subscribe("menu-insert-formula"),
   // Window -> Show Next/Previous Tab ({ offset }) and ⌘1…⌘9 ({ number })
   onMenuSelectTab: subscribe("menu-select-tab"),
 

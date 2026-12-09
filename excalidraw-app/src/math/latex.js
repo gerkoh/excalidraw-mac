@@ -83,9 +83,18 @@ const toDataURL = (svg) => {
   return `data:image/svg+xml;base64,${btoa(binary)}`;
 };
 
+// The file an image element shows: the rendered SVG, under a new id.
+export const formulaFile = (svg) => ({
+  id: `latex-${crypto.randomUUID()}`,
+  mimeType: "image/svg+xml",
+  dataURL: toDataURL(svg),
+  created: Date.now(),
+});
+
 // The image element showing a rendered formula, and the file it shows. Add both to the scene.
-export const formulaElement = (latex, { svg, width, height }, { x, y }) => {
-  const fileId = `latex-${crypto.randomUUID()}`;
+// customData keeps the LaTeX and colour, so the formula can be edited and drawn again.
+export const formulaElement = (latex, { svg, width, height }, { x, y, color = "#1e1e1e" }) => {
+  const file = formulaFile(svg);
   const [element] = convertToExcalidrawElements([
     {
       type: "image",
@@ -94,16 +103,10 @@ export const formulaElement = (latex, { svg, width, height }, { x, y }) => {
       y,
       width,
       height,
-      fileId,
+      fileId: file.id,
       status: "saved",
-      customData: { latex },
+      customData: { latex, color },
     },
   ]);
-  const file = {
-    id: fileId,
-    mimeType: "image/svg+xml",
-    dataURL: toDataURL(svg),
-    created: Date.now(),
-  };
   return { element, file };
 };

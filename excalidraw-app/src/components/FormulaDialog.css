@@ -1,0 +1,137 @@
+/* A small sheet over the canvas, in Excalidraw's island style, light or dark with the drawing. */
+
+.formula-dialog-backdrop {
+  --fd-bg: #ffffff;
+  --fd-text: #1b1b1f;
+  --fd-muted: #6b6b75;
+  --fd-border: #e3e3e8;
+  --fd-field: #f7f7f9;
+  --fd-accent: #6965db; /* Excalidraw's brand violet */
+  --fd-accent-text: #ffffff;
+  --fd-error: #c92a2a;
+
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 120px;
+  background: rgba(0, 0, 0, 0.18);
+  font:
+    14px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    sans-serif;
+}
+
+.formula-dialog-backdrop.theme-dark {
+  --fd-bg: #232329;
+  --fd-text: #e3e3e8;
+  --fd-muted: #9a9aa5;
+  --fd-border: #3a3a42;
+  --fd-field: #1b1b1f;
+  --fd-accent: #a8a5ff;
+  --fd-accent-text: #1b1b1f;
+  --fd-error: #ff8787;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.formula-dialog {
+  width: min(560px, calc(100% - 48px));
+  box-sizing: border-box;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--fd-bg);
+  color: var(--fd-text);
+  box-shadow:
+    0 0 0 1px var(--fd-border),
+    0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+.formula-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.formula-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 72px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--fd-border);
+  border-radius: 8px;
+  background: var(--fd-field);
+  color: var(--fd-text);
+  font:
+    14px/1.4 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  outline: none;
+}
+
+.formula-dialog textarea:focus {
+  border-color: var(--fd-accent);
+}
+
+.formula-dialog-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  max-height: 260px;
+  margin: 12px 0 16px;
+  overflow: auto;
+  border: 1px dashed var(--fd-border);
+  border-radius: 8px;
+}
+
+.formula-dialog-preview img {
+  max-width: 100%;
+  padding: 12px;
+}
+
+/* the same colour flip Excalidraw gives images on a dark canvas, so the preview matches it */
+.theme-dark .formula-dialog-preview img {
+  filter: invert(93%) hue-rotate(180deg);
+}
+
+.formula-dialog-preview p {
+  margin: 0;
+  padding: 12px;
+  color: var(--fd-muted);
+}
+
+.formula-dialog-preview p[role="alert"] {
+  color: var(--fd-error);
+}
+
+.formula-dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.formula-dialog-buttons button {
+  padding: 8px 16px;
+  border: 1px solid var(--fd-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fd-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.formula-dialog-buttons button.primary {
+  border-color: var(--fd-accent);
+  background: var(--fd-accent);
+  color: var(--fd-accent-text);
+}
+
+.formula-dialog-buttons button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

@@ -234,6 +234,14 @@ describe("buildMenuTemplate", () => {
     );
   });
 
+  it("Edit → Insert Formula… (⌘⇧M) asks the focused window to open the formula dialog", () => {
+    const { findMenu, focusedWindow } = setup();
+    const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert Formula…");
+    expect(item.accelerator).toBe("Cmd+Shift+M");
+    item.click();
+    expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-formula");
+  });
+
   it("keeps the standard roles in the app, Edit, View and Window menus", () => {
     const { findMenu, template } = setup();
     const roles = (menu) => menu.submenu.filter((item) => item.role).map((item) => item.role);

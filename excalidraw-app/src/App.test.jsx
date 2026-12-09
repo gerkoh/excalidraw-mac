@@ -84,6 +84,7 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
       return () => {};
     }),
     onMenuSaveAs: noopSubscribe,
+    onMenuInsertFormula: noopSubscribe,
     onMenuSelectTab: vi.fn((callback) => {
       selectTabHandler = callback;
       return () => {};

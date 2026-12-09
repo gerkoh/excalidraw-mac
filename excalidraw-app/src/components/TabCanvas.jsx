@@ -6,7 +6,12 @@ import useFileOperations from "../hooks/useFileOperations";
 import { useLibraryBinding } from "../hooks/useLibrary";
 import { getSceneSnapshot, serializeScene } from "../utils/sceneUtils";
 import { createImageFileCache } from "../utils/imageFileCache";
+import useFormulaEditor from "../hooks/useFormulaEditor";
+import FormulaDialog from "./FormulaDialog";
 import { LIBRARY_RETURN_URL } from "../../../shared/libraryUrl.mjs";
+
+// Excalidraw sizes itself to its parent; the formula dialog lays over it
+const fill = { position: "relative", width: "100%", height: "100%" };
 
 // One drawing. It stays mounted while hidden so undo, selection and pasted images survive a switch.
 // Memoized, and App's callbacks are stable, so a change to one tab doesn't re-render the others.
@@ -50,6 +55,7 @@ const TabCanvas = memo(function TabCanvas({
   });
 
   useLibraryBinding({ excalidrawAPI });
+  const formulas = useFormulaEditor({ api: excalidrawAPI, active });
 
   useEffect(() => {
     if (active && excalidrawAPI) onActiveApi(excalidrawAPI);
@@ -79,22 +85,34 @@ const TabCanvas = memo(function TabCanvas({
   if (initialData === undefined || theme === undefined) return null;
 
   return (
-    <Excalidraw
-      tabKey={tabId}
-      excalidrawAPI={setExcalidrawAPI}
-      onChange={handleChange}
-      initialData={initialData}
-      theme={theme}
-      libraryReturnUrl={LIBRARY_RETURN_URL}
-      UIOptions={{
-        canvasActions: {
-          toggleTheme: true,
-          loadScene: false,
-          saveToActiveFile: false,
-          export: false,
-        },
-      }}
-    />
+    <div style={fill} onDoubleClickCapture={formulas.onDoubleClickCapture}>
+      <Excalidraw
+        tabKey={tabId}
+        excalidrawAPI={setExcalidrawAPI}
+        onChange={handleChange}
+        initialData={initialData}
+        theme={theme}
+        libraryReturnUrl={LIBRARY_RETURN_URL}
+        UIOptions={{
+          canvasActions: {
+            toggleTheme: true,
+            loadScene: false,
+            saveToActiveFile: false,
+            export: false,
+          },
+        }}
+      />
+      {formulas.dialog && (
+        <FormulaDialog
+          key={formulas.dialog.id ?? "new"}
+          theme={theme}
+          color={formulas.dialog.color}
+          initialLatex={formulas.dialog.initialLatex}
+          onSubmit={formulas.submit}
+          onCancel={formulas.cancel}
+        />
+      )}
+    </div>
   );
 });
 
