@@ -79,6 +79,25 @@ export default [
     },
   },
 
+  // Developer scripts (ESM, Node)
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+        setInterval: "readonly",
+        clearInterval: "readonly",
+        performance: "readonly",
+        Buffer: "readonly",
+      },
+    },
+  },
+
   // Vite + Vitest config (ESM, Node)
   {
     files: ["vite.config.mjs", "vitest.config.mjs", "mcp/vite.config.mjs"],
