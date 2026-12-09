@@ -203,11 +203,13 @@ const handlers = {
 
   // Renders the image; main writes it next to the drawing (the window has no file access).
   export_image: async (ctx, { tabId, format = "png", scale = 2, background, darkMode } = {}) => {
-    const { tab } = resolveTab(ctx, tabId);
+    const { tab: requested } = resolveTab(ctx, tabId);
+    // a background tab learns its saved path when it loads, so load it before asking
+    const api = await ctx.waitForApi(requested.id);
+    const tab = ctx.getSession().tabs.find((item) => item.id === requested.id) ?? requested;
     if (!tab.filePath) {
       throw new Error("Save this drawing first (⌘S): images are written next to its file.");
     }
-    const api = await ctx.waitForApi(tab.id);
     const rendered = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
       format,
       scale,

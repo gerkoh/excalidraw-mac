@@ -11,15 +11,17 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Answers Claude's tool calls for this window: keeps every tab's Excalidraw editor,
 // runs each request through handleMcpRequest, and tracks which tabs Claude just edited.
-const useClaudeBridge = ({ sessionRef, commit, openPath, sessionLoaded }) => {
+const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded }) => {
   const apisRef = useRef(new Map());
   const reportersRef = useRef(new Map());
   const timersRef = useRef(new Map());
   const openPathRef = useRef(openPath);
+  const loadTabRef = useRef(loadTab);
   const [editingTabIds, setEditingTabIds] = useState(() => new Set());
 
   useEffect(() => {
     openPathRef.current = openPath;
+    loadTabRef.current = loadTab;
   });
 
   // One stable callback per tab, so TabCanvas's effect doesn't rerun on every render.
@@ -62,7 +64,9 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, sessionLoaded }) => {
   useEffect(() => {
     // A new or just-opened tab mounts its editor a moment later, and a file loads after that.
     // Editing before the load finishes would be overwritten by it.
+    // A background tab that was never shown has no editor yet: load it (it stays hidden).
     const waitForApi = async (tabId) => {
+      loadTabRef.current?.(tabId);
       const deadline = Date.now() + API_WAIT_MS;
       while (Date.now() < deadline) {
         const api = apisRef.current.get(tabId);

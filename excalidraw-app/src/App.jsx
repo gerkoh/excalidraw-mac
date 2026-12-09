@@ -10,6 +10,8 @@ import {
   addPathTab,
   blankSession,
   closeTab,
+  markLoaded,
+  withActiveLoaded,
   selectAdjacentTab,
   selectTabByNumber,
   sessionFromFiles,
@@ -52,7 +54,9 @@ export default function App() {
   const { theme, handleAppThemeChange } = useTheme();
   useLibraryInstalls({ excalidrawAPI: activeApi });
 
-  const commit = useCallback((next) => {
+  // every session change goes through here, so the tab being shown is always loaded
+  const commit = useCallback((proposed) => {
+    const next = proposed ? withActiveLoaded(proposed) : proposed;
     sessionRef.current = next;
     setSession(next);
     if (next) window.electronAPI.setDocumentState(toSessionReport(next));
@@ -245,11 +249,23 @@ export default function App() {
     [commit],
   );
 
+  // Claude can work in a tab without it being shown; that tab loads then
+  const loadTab = useCallback(
+    (tabId) => {
+      const current = sessionRef.current;
+      if (!current) return;
+      const next = markLoaded(current, tabId);
+      if (next !== current) commit(next);
+    },
+    [commit],
+  );
+
   // Claude Code / Claude Desktop drawing in this window's tabs (relayed by main over IPC)
   const claude = useClaudeBridge({
     sessionRef,
     commit,
     openPath,
+    loadTab,
     sessionLoaded: session !== null,
   });
 
@@ -268,22 +284,24 @@ export default function App() {
         onNew={addTab}
       />
       <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-        {session.tabs.map((tab) => (
-          <CanvasLayer key={tab.id} active={tab.id === session.activeId}>
-            <TabCanvas
-              tabId={tab.id}
-              startupPath={tab.initialFilePath}
-              config={config}
-              theme={theme}
-              active={tab.id === session.activeId}
-              onState={onTabState}
-              onReady={onReady}
-              onActiveApi={onActiveApi}
-              onApi={claude.apiReporter(tab.id)}
-              onThemeChange={handleAppThemeChange}
-            />
-          </CanvasLayer>
-        ))}
+        {session.tabs
+          .filter((tab) => tab.loaded)
+          .map((tab) => (
+            <CanvasLayer key={tab.id} active={tab.id === session.activeId}>
+              <TabCanvas
+                tabId={tab.id}
+                startupPath={tab.initialFilePath}
+                config={config}
+                theme={theme}
+                active={tab.id === session.activeId}
+                onState={onTabState}
+                onReady={onReady}
+                onActiveApi={onActiveApi}
+                onApi={claude.apiReporter(tab.id)}
+                onThemeChange={handleAppThemeChange}
+              />
+            </CanvasLayer>
+          ))}
       </div>
     </div>
   );

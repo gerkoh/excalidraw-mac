@@ -9,13 +9,32 @@ export const createTabId = () => {
 
 // filePath stays null until the canvas reports a successful load or save, so a missing
 // file is never announced to the window title. initialFilePath is what the canvas loads.
+// loaded: whether the tab's canvas exists. A tab loads the first time it is shown (or Claude
+// works in it) and then stays loaded, so restoring eight tabs reads and draws one, not eight.
 export const createTab = (filePath = null) => ({
   id: createTabId(),
   initialFilePath: filePath,
   filePath: null,
   dirty: false,
   hasContent: false,
+  loaded: false,
 });
+
+export const markLoaded = (session, tabId) => {
+  const tab = session.tabs.find((item) => item.id === tabId);
+  if (!tab || tab.loaded) return session;
+  return {
+    ...session,
+    tabs: session.tabs.map((item) => (item.id === tabId ? { ...item, loaded: true } : item)),
+  };
+};
+
+// the shown tab always has its canvas
+export const withActiveLoaded = (session) => markLoaded(session, session.activeId);
+
+// The file a tab shows. An unloaded tab will show its initial file: main checked it can be
+// read when the tab was restored or opened.
+const shownPath = (tab) => (tab.loaded ? tab.filePath : tab.initialFilePath);
 
 export const blankSession = () => {
   const tab = createTab(null);
@@ -45,7 +64,7 @@ export const addBlankTab = (session) => {
 
 // "focus" when that file is already open, "add" when there is room, "full" at the cap.
 export const addPathTab = (session, filePath) => {
-  const existing = session.tabs.find((tab) => tab.filePath === filePath);
+  const existing = session.tabs.find((tab) => shownPath(tab) === filePath);
   if (existing) return { session: { ...session, activeId: existing.id }, mode: "focus" };
   if (!canAddTab(session.tabs.length)) return { session, mode: "full" };
   const tab = createTab(filePath);
@@ -81,13 +100,17 @@ export const updateTabState = (session, tabId, state) => {
 
 export const toSessionReport = (session) => ({
   activeTabId: session.activeId,
-  tabs: session.tabs.map((tab) => ({
-    id: tab.id,
-    filePath: tab.filePath,
-    dirty: tab.dirty === true,
-    hasFilePath: tab.filePath !== null,
-    hasContent: tab.hasContent === true,
-  })),
+  tabs: session.tabs.map((tab) => {
+    const filePath = shownPath(tab) ?? null;
+    return {
+      id: tab.id,
+      filePath,
+      dirty: tab.dirty === true,
+      hasFilePath: filePath !== null,
+      // an unloaded tab is a saved file, untouched
+      hasContent: tab.loaded ? tab.hasContent === true : true,
+    };
+  }),
 });
 
 // ⌘⌥→ / ⌘⌥←: the next or previous tab, wrapping around at either end.

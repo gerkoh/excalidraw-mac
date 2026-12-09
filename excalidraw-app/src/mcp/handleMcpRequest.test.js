@@ -149,6 +149,22 @@ describe("handleMcpRequest", () => {
     );
   });
 
+  it("exports a tab that was never opened, once it has loaded its file", async () => {
+    session.tabs.push({ id: "tab-5", filePath: null, initialFilePath: "/d/later.excalidraw" });
+    apis["tab-5"] = fakeApi();
+    // loading the tab (inside waitForApi) is what fills in its saved path
+    ctx.waitForApi = async (tabId) => {
+      session.tabs = session.tabs.map((tab) =>
+        tab.id === tabId ? { ...tab, filePath: tab.initialFilePath } : tab,
+      );
+      return apis[tabId];
+    };
+    expect(await handleMcpRequest(ctx, "export_image", { tabId: "tab-5" })).toMatchObject({
+      tabId: "tab-5",
+      drawingPath: "/d/later.excalidraw",
+    });
+  });
+
   it("fits the view to the whole drawing and shows that tab", async () => {
     ctx.selectTab = vi.fn();
     await handleMcpRequest(ctx, "add_elements", {

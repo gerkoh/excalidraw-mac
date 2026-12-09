@@ -20,7 +20,12 @@ vi.mock("@excalidraw/excalidraw", async () => {
     excalidrawProps.current = props;
     const { excalidrawAPI, tabKey } = props;
     useEffect(() => {
-      excalidrawAPI?.({ id: tabKey, getFiles: () => ({}), updateLibrary: async () => {} });
+      excalidrawAPI?.({
+        id: tabKey,
+        getFiles: () => ({}),
+        updateLibrary: async () => {},
+        getAppState: () => ({ isLoading: false }),
+      });
     }, [excalidrawAPI, tabKey]);
     return null;
   };
@@ -45,6 +50,7 @@ let menuSaveHandler;
 let selectTabHandler;
 let menuOpenHandler;
 let openFileHandler;
+let mcpRequestHandler;
 
 const emptyTabs = { blank: false, openDialog: false, tabs: [], activeIndex: 0 };
 
@@ -100,7 +106,10 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     saveLibrary: vi.fn(() => Promise.resolve(true)),
     takePendingLibraryInstalls: vi.fn(() => Promise.resolve([])),
     onLibraryInstallRequested: noopSubscribe,
-    onMcpRequest: noopSubscribe,
+    onMcpRequest: vi.fn((callback) => {
+      mcpRequestHandler = callback;
+      return () => {};
+    }),
     sendMcpResponse: vi.fn(),
     getTheme: vi.fn(() => Promise.resolve(theme)),
     setThemePreference: vi.fn(),
@@ -182,6 +191,8 @@ describe("App: theme", () => {
       },
       files: { "/a.excalidraw": scene, "/b.excalidraw": scene },
     });
+    await waitFor(() => expect(selectTabHandler).toBeTypeOf("function"));
+    act(() => selectTabHandler({}, { number: 2 }));
     await waitFor(() => expect(canvases.size).toBe(2));
     for (const props of canvases.values()) expect(props.theme).toBe("light");
 
@@ -310,8 +321,9 @@ describe("App: answering main's close and Save As requests", () => {
   const renderTabs = async (options) => {
     const api = await renderReady(options);
     await waitFor(() => expect(beforeCloseHandler).toBeTypeOf("function"));
+    // only the active tab reads its file at startup
     await waitFor(() =>
-      expect(api.readFile).toHaveBeenCalledTimes(options?.openTabs?.tabs.length ?? 0),
+      expect(api.readFile).toHaveBeenCalledTimes(Math.min(1, options?.openTabs?.tabs.length ?? 0)),
     );
     await act(async () => {});
     return api;
@@ -395,7 +407,7 @@ describe("App: ⌘S", () => {
     const api = await renderReady(options);
     await waitFor(() => expect(menuSaveHandler).toBeTypeOf("function"));
     await waitFor(() =>
-      expect(api.readFile).toHaveBeenCalledTimes(options?.openTabs?.tabs.length ?? 0),
+      expect(api.readFile).toHaveBeenCalledTimes(Math.min(1, options?.openTabs?.tabs.length ?? 0)),
     );
     await act(async () => {});
     return api;
@@ -451,8 +463,8 @@ describe("App: a full window (8 tabs) never replaces a drawing", () => {
         [newPath]: scene,
       },
     });
-    await waitFor(() => expect(canvases.size).toBe(8));
-    await waitFor(() => expect(api.readFile).toHaveBeenCalledTimes(8));
+    await waitFor(() => expect(canvases.size).toBe(1));
+    await waitFor(() => expect(api.readFile).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(menuOpenHandler).toBeTypeOf("function"));
     await act(async () => {});
     return api;
@@ -527,6 +539,9 @@ describe("App: hidden tabs stay still", () => {
       },
       files: Object.fromEntries(paths.map((filePath) => [filePath, scene])),
     });
+    await waitFor(() => expect(selectTabHandler).toBeTypeOf("function"));
+    // every tab has been shown once, so all four canvases exist
+    for (const number of [2, 3, 4, 1]) await act(async () => selectTabHandler({}, { number }));
     await waitFor(() => expect(canvases.size).toBe(4));
     await waitFor(() => expect(api.readFile).toHaveBeenCalledTimes(4));
     await act(async () => {});
@@ -583,5 +598,74 @@ describe("App: image data survives undo", () => {
     act(() => props().onChange([image], {}, {})); // undo
     expect(excalidrawAPI.addFiles).toHaveBeenCalledTimes(1);
     expect(excalidrawAPI.addFiles).toHaveBeenCalledWith([f1]);
+  });
+});
+
+describe("App: background tabs load when first shown", () => {
+  const scene = JSON.stringify({ elements: [], appState: {} });
+  const twoFiles = {
+    openTabs: {
+      blank: false,
+      openDialog: false,
+      tabs: [{ filePath: "/a.excalidraw" }, { filePath: "/b.excalidraw" }],
+      activeIndex: 0,
+    },
+    files: { "/a.excalidraw": scene, "/b.excalidraw": scene },
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mcpRequestHandler = undefined;
+    cleanup(); // the tests above leave their apps mounted
+  });
+  afterEach(() => cleanup());
+
+  it("reads only the active tab's file at startup", async () => {
+    const api = await renderReady(twoFiles);
+    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith("/a.excalidraw"));
+    await act(async () => {});
+    expect(api.readFile).not.toHaveBeenCalledWith("/b.excalidraw");
+    expect(canvases.size).toBe(1);
+  });
+
+  it("still reports the background tab's file, so quitting restores it", async () => {
+    const api = await renderReady(twoFiles);
+    await waitFor(() => expect(api.setDocumentState).toHaveBeenCalled());
+    const report = api.setDocumentState.mock.calls.at(-1)[0];
+    expect(report.tabs.map((tab) => tab.filePath)).toEqual(["/a.excalidraw", "/b.excalidraw"]);
+  });
+
+  it("loads a background tab the first time it is shown, and keeps it loaded", async () => {
+    const api = await renderReady(twoFiles);
+    await waitFor(() => expect(selectTabHandler).toBeTypeOf("function"));
+
+    await act(async () => selectTabHandler({}, { number: 2 }));
+    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith("/b.excalidraw"));
+    await act(async () => selectTabHandler({}, { number: 1 }));
+
+    expect(canvases.size).toBe(2);
+    expect(api.readFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads a background tab Claude asks about, without switching to it", async () => {
+    const api = await renderReady(twoFiles);
+    await waitFor(() => expect(mcpRequestHandler).toBeTypeOf("function"));
+
+    const listed = await new Promise((resolve) => {
+      api.sendMcpResponse.mockImplementationOnce(resolve);
+      mcpRequestHandler({}, { requestId: 2, method: "list_tabs", params: {} });
+    });
+    const background = listed.result.tabs[1].tabId;
+    act(() => {
+      mcpRequestHandler(
+        {},
+        { requestId: 3, method: "read_drawing", params: { tabId: background } },
+      );
+    });
+
+    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith("/b.excalidraw"));
+    await act(async () => {});
+    const selected = screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-selected"));
+    expect(selected).toEqual(["true", "false"]);
   });
 });

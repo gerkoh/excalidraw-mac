@@ -10,6 +10,9 @@ import {
   updateTabState,
   selectAdjacentTab,
   selectTabByNumber,
+  markLoaded,
+  withActiveLoaded,
+  toSessionReport,
 } from "./tabModel";
 
 const fileState = (filePath) => ({ filePath, hasFilePath: true, dirty: false, hasContent: true });
@@ -125,5 +128,50 @@ describe("tab shortcuts", () => {
     // no such tab, or already there: nothing changes
     expect(selectTabByNumber(session, 5)).toBe(session);
     expect(selectTabByNumber(session, 1)).toBe(session);
+  });
+});
+
+describe("background tabs load when first shown", () => {
+  it("restored tabs start unloaded, and only the active one is loaded", () => {
+    const session = withActiveLoaded(
+      sessionFromFiles(["/a.excalidraw", "/b.excalidraw", "/c.excalidraw"], 1),
+    );
+    expect(session.tabs.map((tab) => tab.loaded)).toEqual([false, true, false]);
+  });
+
+  it("markLoaded keeps the same session when the tab is already loaded", () => {
+    const session = withActiveLoaded(sessionFromFiles(["/a.excalidraw"], 0));
+    expect(markLoaded(session, session.tabs[0].id)).toBe(session);
+    expect(markLoaded(session, "no-such-tab")).toBe(session);
+  });
+
+  it("a tab stays loaded after another one is selected", () => {
+    let session = withActiveLoaded(sessionFromFiles(["/a.excalidraw", "/b.excalidraw"], 0));
+    session = withActiveLoaded(selectTabByNumber(session, 2));
+    expect(session.tabs.map((tab) => tab.loaded)).toEqual([true, true]);
+  });
+
+  it("reports an unloaded tab by the file it will load, with nothing unsaved", () => {
+    const session = withActiveLoaded(sessionFromFiles(["/a.excalidraw", "/b.excalidraw"], 0));
+    const [, background] = toSessionReport(session).tabs;
+    expect(background).toEqual({
+      id: session.tabs[1].id,
+      filePath: "/b.excalidraw",
+      dirty: false,
+      hasFilePath: true,
+      hasContent: true,
+    });
+  });
+
+  it("reports a loaded tab whose file never loaded as untitled, as before", () => {
+    const session = withActiveLoaded(sessionFromFiles(["/missing.excalidraw"], 0));
+    expect(toSessionReport(session).tabs[0]).toMatchObject({ filePath: null, hasFilePath: false });
+  });
+
+  it("focuses an unloaded tab of the same file instead of opening it twice", () => {
+    const session = withActiveLoaded(sessionFromFiles(["/a.excalidraw", "/b.excalidraw"], 0));
+    const result = addPathTab(session, "/b.excalidraw");
+    expect(result.mode).toBe("focus");
+    expect(result.session.activeId).toBe(session.tabs[1].id);
   });
 });
