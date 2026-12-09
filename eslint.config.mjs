@@ -33,6 +33,10 @@ export default [
         Blob: "readonly",
         Image: "readonly",
         XMLSerializer: "readonly",
+        TextEncoder: "readonly",
+        atob: "readonly",
+        btoa: "readonly",
+        crypto: "readonly",
       },
     },
     settings: {
