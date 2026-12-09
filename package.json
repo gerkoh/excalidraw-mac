@@ -96,6 +96,15 @@
             "LSItemContentTypes": [
               "com.geraldkoh.excalidraw"
             ]
+          },
+          {
+            "CFBundleTypeName": "Image with an Excalidraw drawing",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.png",
+              "public.svg-image"
+            ]
           }
         ],
         "UTExportedTypeDeclarations": [

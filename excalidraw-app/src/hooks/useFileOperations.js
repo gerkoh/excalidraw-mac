@@ -34,7 +34,8 @@ const useFileOperations = ({ excalidrawAPI, saver, startupPath, onReady }) => {
           showInitialData(null, null);
           return;
         }
-        showInitialData(startupPath, data);
+        // the drawing inside a PNG or SVG opens untitled, so saving never writes the image
+        showInitialData(/\.(png|svg)$/i.test(startupPath) ? null : startupPath, data);
       } catch (err) {
         console.error("[useFileOperations] Error loading initial file:", err);
         showInitialData(null, null);

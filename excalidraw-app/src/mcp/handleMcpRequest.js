@@ -51,12 +51,14 @@ export const TAB_LIMIT_ERROR = `This window already has ${MAX_TABS} tabs, the mo
 const describeTab = (tab, activeId) => ({
   tabId: tab.id,
   name: tabLabel(tab.filePath ?? tab.initialFilePath),
-  filePath: tab.filePath ?? tab.initialFilePath ?? null,
+  // a drawing opened from a PNG or SVG is an unsaved copy: it is never written to the image
+  filePath: drawingPath(tab.filePath ?? tab.initialFilePath ?? null),
   unsaved: Boolean(tab.dirty),
   active: tab.id === activeId,
 });
 
 const round = (value) => Math.round(value * 100) / 100;
+const drawingPath = (filePath) => (/\.(png|svg)$/i.test(filePath ?? "") ? null : filePath);
 
 // Puts a new or redrawn formula or graph into the scene as one undo step and shows it.
 const placeMathImage = (ctx, api, tab, result) => {

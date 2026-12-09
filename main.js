@@ -16,13 +16,21 @@ const { pathToFileURL } = require("url");
 // electron-store v12 is ESM-only. Electron 45's Node can require() it;
 // the class is the default export.
 const { default: Store } = require("electron-store");
-const { isAllowedPath, readConfig, readDrawing, writeDrawing } = require("./electron/fileService");
+const {
+  isAllowedPath,
+  isOpenablePath,
+  readConfig,
+  readDrawing,
+  writeDrawing,
+} = require("./electron/fileService");
+const { isImagePath } = require("./electron/embeddedScene");
 const { buildMenuTemplate } = require("./electron/menu");
 const {
   createCurrentFileRecorder,
   createOpenFileHandler,
   applyReportedFile,
   isReadableFile,
+  noDrawingError,
 } = require("./electron/document");
 const {
   backgroundColorFor,
@@ -125,14 +133,23 @@ const registerIpcHandlers = () => {
     const config = await readConfig(configPath);
     const result = await dialog.showOpenDialog(win, {
       defaultPath: config?.defaultOpenDir || undefined,
-      filters: [{ name: "Excalidraw", extensions: ["excalidraw"] }],
+      // PNG and SVG images open as an untitled copy of the drawing inside them
+      filters: [
+        { name: "Excalidraw drawings and images", extensions: ["excalidraw", "png", "svg"] },
+      ],
       properties: ["openFile"],
     });
     if (result.canceled || result.filePaths.length === 0) return null;
 
     const filePath = result.filePaths[0];
     const content = await readDrawing(filePath);
-    if (content === null) return null;
+    if (content === null) {
+      if (isImagePath(filePath)) {
+        const { title, content: message } = noDrawingError(filePath);
+        await dialog.showMessageBox(win, { type: "info", message: title, detail: message });
+      }
+      return null;
+    }
     recordCurrentFile(filePath);
     return { path: filePath, content };
   });
@@ -412,8 +429,12 @@ const showConnectToClaude = async () => {
 let pendingFilePath = null;
 
 const handleOpenFile = createOpenFileHandler({
-  isAllowedPath,
+  isAllowedPath: isOpenablePath,
   isReadable: isReadableFile,
+  checkContent: async (filePath) =>
+    isImagePath(filePath) && (await readDrawing(filePath)) === null
+      ? noDrawingError(filePath)
+      : null,
   // safe before app "ready" and without a window
   showError: (title, content) => dialog.showErrorBox(title, content),
   // store may not be ready if this fires before app.whenReady() completes

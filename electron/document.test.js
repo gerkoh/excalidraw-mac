@@ -144,6 +144,15 @@ describe("applyReportedFile", () => {
 });
 
 describe("createCurrentFileRecorder", () => {
+  it("leaves images out of Open Recent, quietly", () => {
+    const store = { set: vi.fn() };
+    const addRecentDocument = vi.fn();
+    const record = createCurrentFileRecorder({ store, addRecentDocument, isAllowedPath });
+    expect(record("/Users/me/plan.excalidraw.png")).toBe(false);
+    expect(addRecentDocument).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   const setup = () => {
     const store = { set: vi.fn() };
     const addRecentDocument = vi.fn();
@@ -283,6 +292,20 @@ describe("createOpenFileHandler", () => {
       expect(deps.showTabLimit).not.toHaveBeenCalled();
     },
   );
+
+  it("explains an image with no drawing inside instead of opening it", async () => {
+    const { deps } = setup();
+    const problem = { title: "no drawing", content: "export with Embed scene" };
+    deps.isAllowedPath = () => true;
+    deps.checkContent = vi.fn(async () => problem);
+    const handleImage = createOpenFileHandler(deps);
+    expect(await handleImage("/Users/me/photo.png")).toBe("unopenable");
+    expect(deps.showError).toHaveBeenCalledWith("no drawing", "export with Embed scene");
+    expect(deps.setPendingFile).not.toHaveBeenCalled();
+    // a file that passes the check opens as before
+    deps.checkContent = vi.fn(async () => null);
+    expect(await createOpenFileHandler(deps)(FILE)).toBe("sent");
+  });
 
   describe("missing file (e.g. a recent item that was moved or deleted)", () => {
     it.each([

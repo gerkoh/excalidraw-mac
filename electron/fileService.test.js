@@ -6,7 +6,13 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const require = createRequire(import.meta.url);
-const { isAllowedPath, readConfig, readDrawing, writeDrawing } = require("./fileService");
+const {
+  isAllowedPath,
+  isOpenablePath,
+  readConfig,
+  readDrawing,
+  writeDrawing,
+} = require("./fileService");
 
 let tmpDir;
 
@@ -108,6 +114,33 @@ describe("readConfig", () => {
 
   it("returns null when the path is a directory", async () => {
     await expect(readConfig(tmpDir)).resolves.toBeNull();
+  });
+});
+
+describe("images with a drawing inside", () => {
+  const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+
+  it("can be opened, but never written", async () => {
+    expect(isOpenablePath("/a/plan.excalidraw.png")).toBe(true);
+    expect(isOpenablePath("/a/plan.svg")).toBe(true);
+    expect(isOpenablePath("/a/plan.excalidraw")).toBe(true);
+    expect(isOpenablePath("/a/plan.jpg")).toBe(false);
+    const target = path.join(tmpDir, "plan.png");
+    await expect(writeDrawing(target, "{}")).resolves.toBe(false);
+    expect(fs.existsSync(target)).toBe(false);
+  });
+
+  it("read as the drawing they hold", async () => {
+    const png = await readDrawing(path.join(fixture, "box-excalidraw-export.png"));
+    expect(JSON.parse(png).elements.map((element) => element.type)).toEqual(["rectangle"]);
+    const svg = await readDrawing(path.join(fixture, "box-excalidraw-export.svg"));
+    expect(JSON.parse(svg).type).toBe("excalidraw");
+  });
+
+  it("read as null when they hold no drawing", async () => {
+    const plain = path.join(tmpDir, "photo.svg");
+    fs.writeFileSync(plain, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    await expect(readDrawing(plain)).resolves.toBe(null);
   });
 });
 

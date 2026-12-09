@@ -74,6 +74,17 @@ describe("handleMcpRequest", () => {
     });
   });
 
+  it("reports a tab opened from an image as an unsaved copy, not as that image", async () => {
+    session.tabs.push({
+      id: "tab-5",
+      filePath: null,
+      initialFilePath: "/d/plan.png",
+      dirty: false,
+    });
+    const { tabs } = await handleMcpRequest(ctx, "list_tabs");
+    expect(tabs[2]).toMatchObject({ tabId: "tab-5", name: "plan", filePath: null });
+  });
+
   it("draws into the active tab by default as one undoable step, and marks the tab", async () => {
     const result = await handleMcpRequest(ctx, "draw_diagram", {
       nodes: [

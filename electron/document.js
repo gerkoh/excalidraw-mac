@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { openModeFor } = require("./tabSession");
+const { isImagePath } = require("./embeddedScene");
 
 // --- Window title + proxy icon ---
 
@@ -41,6 +42,8 @@ const applyReportedFile = (win, filePath, isAllowedPath) => {
 // one place that persists the last opened path and feeds File -> Open Recent
 const createCurrentFileRecorder = ({ store, addRecentDocument, isAllowedPath }) => {
   return (filePath) => {
+    // an image opens as an untitled copy of its drawing: nothing to reopen
+    if (isImagePath(filePath)) return false;
     if (!isAllowedPath(filePath)) {
       console.error("[main] Not recording disallowed path:", filePath);
       return false;
@@ -63,6 +66,13 @@ const isReadableFile = (filePath) => {
   }
 };
 
+const noDrawingError = (filePath) => ({
+  title: `"${path.basename(filePath)}" has no drawing inside`,
+  content:
+    "Only images that carry their drawing can be opened: ones exported from Excalidraw with " +
+    '"Embed scene" on, or by Claude\'s export_image.',
+});
+
 const missingFileError = (filePath) => ({
   title: `"${path.basename(filePath)}" can't be opened`,
   content: `The file may have been moved, renamed or deleted.\n\n${filePath}`,
@@ -72,9 +82,12 @@ const missingFileError = (filePath) => ({
 // describeWindow(win) reports { tabCount, hasPath(filePath) } so a file opens in a new tab,
 // focuses the tab that already has it, or — at the cap — leaves the window alone and shows
 // showTabLimit(win), the "this window is full" popup. A drawing is never replaced.
+// checkContent(filePath), optional, resolves to { title, content } for a file that can be read
+// but not opened (an image with no drawing inside), else null.
 const createOpenFileHandler = ({
   isAllowedPath,
   isReadable,
+  checkContent = async () => null,
   showError,
   isStoreReady,
   recordCurrentFile,
@@ -94,6 +107,12 @@ const createOpenFileHandler = ({
       const { title, content } = missingFileError(filePath);
       showError(title, content);
       return "missing";
+    }
+
+    const problem = await checkContent(filePath);
+    if (problem) {
+      showError(problem.title, problem.content);
+      return "unopenable";
     }
 
     // store isn't created until app.whenReady(); get-pending-file records it later
@@ -147,6 +166,7 @@ module.exports = {
   createCurrentFileRecorder,
   isReadableFile,
   missingFileError,
+  noDrawingError,
   createOpenFileHandler,
   buildOpenRecentMenuItem,
 };

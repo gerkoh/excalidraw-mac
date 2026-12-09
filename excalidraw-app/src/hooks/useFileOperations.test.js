@@ -77,6 +77,15 @@ describe("useFileOperations startup", () => {
     expect(currentFilePath()).toBe("/a.excalidraw");
   });
 
+  it("opens the drawing inside an image as an untitled drawing, so saving never writes the image", async () => {
+    createElectronAPI({ files: { "/a/plan.excalidraw.png": savedScene() } });
+    const { result } = await renderLoaded({ startupPath: "/a/plan.excalidraw.png" });
+
+    expect(window.electronAPI.readFile).toHaveBeenCalledWith("/a/plan.excalidraw.png");
+    expect(result.current.initialData.elements).toEqual([{ id: "a", version: 1 }]);
+    expect(currentFilePath()).toBe(null);
+  });
+
   it("exposes the parsed file as initialData", async () => {
     createElectronAPI({ files: { "/a.excalidraw": savedScene() } });
     const { result } = await renderLoaded({ startupPath: "/a.excalidraw" });
