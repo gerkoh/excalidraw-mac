@@ -1,15 +1,20 @@
 const DEFAULT_AUTOSAVE_DEBOUNCE_MS = 2000;
+const DEFAULT_AUTOSAVE_INTERVAL_MS = 30000;
 
 // a missing or malformed config must not disable auto-save
-const resolveDebounceMs = (config) => {
-  const value = config?.autoSaveDebounceMs;
-  return Number.isFinite(value) && value >= 0 ? value : DEFAULT_AUTOSAVE_DEBOUNCE_MS;
-};
+const validMsOr = (value, fallback) => (Number.isFinite(value) && value >= 0 ? value : fallback);
+const resolveDebounceMs = (config) =>
+  validMsOr(config?.autoSaveDebounceMs, DEFAULT_AUTOSAVE_DEBOUNCE_MS);
+const resolveIntervalMs = (config) =>
+  validMsOr(config?.autoSaveIntervalMs, DEFAULT_AUTOSAVE_INTERVAL_MS);
 
 // Owns everything about saving the current drawing:
 // - which file it belongs to (null = untitled)
 // - whether it has edits since the last successful save/load (dirty)
-// - debounced auto-save, driven by observe() from Excalidraw's onChange
+// - auto-save, driven by observe() from Excalidraw's onChange: after a pause in editing
+//   (debounceMs), but no sooner than intervalMs after the previous save, and no edit waits
+//   longer than intervalMs. Each save rewrites the whole file, so spacing them out is what
+//   keeps disk writes down; intervalMs is also the most work a crash can lose. 0 turns it off.
 // - coalescing: a save requested while one is in flight runs exactly once more afterwards,
 //   with the scene as it is then, so no save is ever dropped
 // Every renderer write of the current file (auto-save, ⌘S, before switching, before close)
@@ -17,6 +22,10 @@ const resolveDebounceMs = (config) => {
 const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
   // set by the owner once config / the Excalidraw API are available
   let debounceMs = DEFAULT_AUTOSAVE_DEBOUNCE_MS;
+  let intervalMs = DEFAULT_AUTOSAVE_INTERVAL_MS;
+  // when the last successful write finished, and when the oldest edit it lacks was made
+  let lastWriteAt = -Infinity;
+  let firstUnsavedAt = null;
   let serialize = () => {
     throw new Error("Scene serializer not set yet");
   };
@@ -70,6 +79,8 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     if (targetPath === null) return false;
     const changeCountAtStart = changeCount;
     const viewKeyAtStart = viewKey;
+    // this write carries every edit so far
+    firstUnsavedAt = null;
     let saved = false;
     try {
       saved = (await writeFile(targetPath, serialize())) === true;
@@ -77,6 +88,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     } catch (err) {
       console.error("[saveController] ❌ Save failed:", targetPath, err);
     }
+    if (saved) lastWriteAt = Date.now();
     if (saved && filePath === targetPath) savedViewKey = viewKeyAtStart;
     if (saved && changeCount === changeCountAtStart && filePath === targetPath) {
       dirty = false;
@@ -122,15 +134,28 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
 
   const scheduleSave = () => {
     cancelDebounce();
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null;
-      save();
-    }, debounceMs);
+    const now = Date.now();
+    let due = now + debounceMs;
+    if (intervalMs > 0) {
+      due = Math.max(due, lastWriteAt + intervalMs);
+      if (firstUnsavedAt !== null) due = Math.min(due, firstUnsavedAt + intervalMs);
+    }
+    debounceTimer = setTimeout(
+      () => {
+        debounceTimer = null;
+        save();
+      },
+      Math.max(0, due - now),
+    );
   };
 
   // takes effect from the next edit; a pending debounce keeps its delay
   const setDebounceMs = (ms) => {
     debounceMs = ms;
+  };
+
+  const setIntervalMs = (ms) => {
+    intervalMs = ms;
   };
 
   const setSerializer = (nextSerialize) => {
@@ -143,6 +168,8 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     saveRequestedDuringFlight = false;
     filePath = nextFilePath ?? null;
     dirty = false;
+    lastWriteAt = -Infinity;
+    firstUnsavedAt = null;
     awaitingBaseline = true;
     changeCount += 1;
     notify();
@@ -166,6 +193,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     lastSnapshotKey = snapshot.key;
     changeCount += 1;
     dirty = true;
+    if (firstUnsavedAt === null) firstUnsavedAt = Date.now();
     notify();
     if (filePath !== null) scheduleSave();
   };
@@ -201,6 +229,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     getState,
     setReporter,
     setDebounceMs,
+    setIntervalMs,
     setSerializer,
     startDocument,
     observe,
@@ -211,4 +240,10 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
   };
 };
 
-export { createSaveController, resolveDebounceMs, DEFAULT_AUTOSAVE_DEBOUNCE_MS };
+export {
+  createSaveController,
+  resolveDebounceMs,
+  resolveIntervalMs,
+  DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+  DEFAULT_AUTOSAVE_INTERVAL_MS,
+};

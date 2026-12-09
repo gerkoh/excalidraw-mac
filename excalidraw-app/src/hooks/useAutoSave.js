@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { createSaveController, resolveDebounceMs } from "../utils/saveController";
+import {
+  createSaveController,
+  resolveDebounceMs,
+  resolveIntervalMs,
+} from "../utils/saveController";
 
 // Creates the save controller for one drawing (see saveController.js).
 // onStateChange receives this drawing's state; the shell folds it into the window session
@@ -20,6 +24,7 @@ const useAutoSave = ({ config, getSerializedScene, onStateChange }) => {
 
   useEffect(() => {
     saver.setDebounceMs(resolveDebounceMs(config));
+    saver.setIntervalMs(resolveIntervalMs(config));
   }, [saver, config]);
 
   useEffect(() => {

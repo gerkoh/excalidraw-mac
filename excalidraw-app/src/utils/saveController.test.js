@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   createSaveController,
   resolveDebounceMs,
+  resolveIntervalMs,
   DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+  DEFAULT_AUTOSAVE_INTERVAL_MS,
 } from "./saveController";
 
 const DEBOUNCE_MS = 1000;
@@ -38,6 +40,8 @@ const setup = () => {
   saver = createSaveController({ writeFile, saveFileDialog, onStateChange });
   saver.setSerializer(serialize);
   saver.setDebounceMs(DEBOUNCE_MS);
+  // most tests check the pause-then-save rule alone; "spaced auto-save" covers the interval
+  saver.setIntervalMs(0);
 };
 
 // a document that has been opened and baselined by its first onChange
@@ -85,6 +89,98 @@ describe("resolveDebounceMs", () => {
 
   it("defaults to 2000ms", () => {
     expect(DEFAULT_AUTOSAVE_DEBOUNCE_MS).toBe(2000);
+  });
+});
+
+describe("resolveIntervalMs", () => {
+  it.each([
+    [{ autoSaveIntervalMs: 60000 }, 60000],
+    [{ autoSaveIntervalMs: 0 }, 0],
+  ])("uses a valid config value (%j)", (config, expected) => {
+    expect(resolveIntervalMs(config)).toBe(expected);
+  });
+
+  it.each([
+    ["null config", null],
+    ["missing key", {}],
+    ["negative", { autoSaveIntervalMs: -1 }],
+    ["a string", { autoSaveIntervalMs: "30000" }],
+  ])("falls back to the default for %s", (_label, config) => {
+    expect(resolveIntervalMs(config)).toBe(DEFAULT_AUTOSAVE_INTERVAL_MS);
+  });
+
+  it("defaults to 30 seconds", () => {
+    expect(DEFAULT_AUTOSAVE_INTERVAL_MS).toBe(30000);
+  });
+});
+
+describe("spaced auto-save (at most one save per interval, none waiting longer)", () => {
+  const INTERVAL_MS = 10000;
+  beforeEach(() => {
+    saver.setIntervalMs(INTERVAL_MS);
+    openDocument();
+  });
+
+  it("the first edit after opening still saves after a short pause", async () => {
+    saver.observe(snapshot("edit-1"));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("an edit soon after a save waits until the interval since that save", async () => {
+    saver.observe(snapshot("edit-1"));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    // the save finished just now, so the next one is due a full interval from here
+    saver.observe(snapshot("edit-2"));
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS - 1);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(writeFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("nonstop editing is still saved, once per interval", async () => {
+    // an edit every half second for 25 s: the pause rule alone would never save
+    for (let i = 0; i < 50; i++) {
+      saver.observe(snapshot(`edit-${i}`));
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    expect(writeFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("10 edits 3 s apart over 30 s are 4 saves, not 10", async () => {
+    for (let i = 0; i < 10; i++) {
+      saver.observe(snapshot(`edit-${i}`));
+      await vi.advanceTimersByTimeAsync(3000);
+    }
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(writeFile).toHaveBeenCalledTimes(4);
+  });
+
+  it("an edit long after the last save saves after a short pause", async () => {
+    saver.observe(snapshot("edit-1"));
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS * 3);
+    saver.observe(snapshot("edit-2"));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(writeFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("⌘S counts as a save: the next auto-save waits the interval from it", async () => {
+    saver.observe(snapshot("edit-1"));
+    await saver.save();
+    saver.observe(snapshot("edit-2"));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(writeFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failed save doesn't hold the next one back", async () => {
+    writeFile.mockResolvedValueOnce(false);
+    saver.observe(snapshot("edit-1"));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    saver.observe(snapshot("edit-2"));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(writeFile).toHaveBeenCalledTimes(2);
   });
 });
 
