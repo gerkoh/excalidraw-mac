@@ -1,4 +1,10 @@
-import { CaptureUpdateAction, exportToSvg, getCommonBounds } from "@excalidraw/excalidraw";
+import {
+  CaptureUpdateAction,
+  exportToSvg,
+  getCommonBounds,
+  serializeAsJSON,
+} from "@excalidraw/excalidraw";
+import { embedSceneInPng } from "../utils/pngScene.js";
 import { MAX_TABS } from "../../../electron/tabSession.js";
 import { renderLatex } from "../math/latex.js";
 import { renderPlot } from "../math/plot.js";
@@ -79,17 +85,32 @@ const EXPORT_MAX_SIDE = 4096;
 
 // Renders the drawing through Excalidraw's SVG export, which (unlike its PNG export) cuts
 // arrow lines around their labels the way the canvas does. PNGs are drawn from that SVG.
-// Returns { data, width, height }: base64 for PNG, SVG markup for SVG.
+// Returns { data, width, height }: base64 for PNG, SVG markup for SVG. With embedScene, the
+// file also carries the drawing (as Excalidraw's "Embed scene" does), so it opens as a drawing.
 const defaultRenderDrawing = async (
   api,
-  { format = "png", scale = 1, maxSide = null, background = true, dark = false } = {},
+  {
+    format = "png",
+    scale = 1,
+    maxSide = null,
+    background = true,
+    dark = false,
+    embedScene = false,
+  } = {},
 ) => {
   const elements = api.getSceneElements();
   if (elements.length === 0) throw new Error("The drawing is empty.");
+  const appState = api.getAppState();
+  const files = api.getFiles();
   const svg = await exportToSvg({
     elements,
-    appState: { ...api.getAppState(), exportBackground: background, exportWithDarkMode: dark },
-    files: api.getFiles(),
+    appState: {
+      ...appState,
+      exportBackground: background,
+      exportWithDarkMode: dark,
+      exportEmbedScene: embedScene && format === "svg",
+    },
+    files,
     exportPadding: 24,
   });
   const width = Number(svg.getAttribute("width"));
@@ -107,8 +128,11 @@ const defaultRenderDrawing = async (
     canvas.width = Math.round(width * factor);
     canvas.height = Math.round(height * factor);
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = canvas.toDataURL("image/png").split(",")[1];
     return {
-      data: canvas.toDataURL("image/png").split(",")[1],
+      data: embedScene
+        ? embedSceneInPng(png, serializeAsJSON(elements, appState, files, "local"))
+        : png,
       width: canvas.width,
       height: canvas.height,
     };
@@ -238,6 +262,7 @@ const handlers = {
       maxSide: EXPORT_MAX_SIDE,
       background: background ?? true,
       dark: darkMode ?? false,
+      embedScene: true,
     });
     return { tabId: tab.id, drawingPath: tab.filePath, format, ...rendered };
   },

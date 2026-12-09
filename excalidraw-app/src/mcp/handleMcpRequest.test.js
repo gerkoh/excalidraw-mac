@@ -143,6 +143,8 @@ describe("handleMcpRequest", () => {
       maxSide: 4096,
       background: true,
       dark: false,
+      // the file carries the drawing, so it opens again as an editable drawing
+      embedScene: true,
     });
     // an untitled drawing has nowhere to put the image yet
     await expect(handleMcpRequest(ctx, "export_image", { tabId: "tab-2" })).rejects.toThrow(

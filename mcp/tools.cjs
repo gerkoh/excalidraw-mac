@@ -159,8 +159,9 @@ const TOOLS = [
     description:
       "Save the drawing as a PNG or SVG file next to its .excalidraw file (plan.excalidraw -> " +
       "plan.png) and return the path, e.g. for a README or slides. Use this instead of taking " +
-      "screenshots. The drawing must have been saved once. Set includeImage to also get the " +
-      "PNG back to look at.",
+      "screenshots. The drawing must have been saved once. The file also carries the drawing " +
+      "itself, so it can be opened again in excalidraw-mac (or excalidraw.com) and edited. Set " +
+      "includeImage to also get the PNG back to look at.",
     inputSchema: z.object({
       tabId,
       format: z.enum(["png", "svg"]).optional().describe('Default "png".'),
