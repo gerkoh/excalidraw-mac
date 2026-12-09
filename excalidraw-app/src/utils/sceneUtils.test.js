@@ -6,6 +6,7 @@ import {
   getSceneSnapshot,
   serializeScene,
   injectViewport,
+  compactScene,
 } from "./sceneUtils";
 import { createImageFileCache } from "./imageFileCache";
 
@@ -270,9 +271,16 @@ describe("serializeScene", () => {
     expect(data.files).toEqual({});
   });
 
-  it("pretty-prints with two-space indentation", () => {
-    const output = serializeScene({ current: [] }, { current: {} }, createExcalidrawAPI());
-    expect(output).toBe(JSON.stringify(JSON.parse(output), null, 2));
+  it("writes one element per line, with no indentation", () => {
+    const second = { ...rectangle, id: "rect-2" };
+    const output = serializeScene(
+      { current: [rectangle, second] },
+      { current: {} },
+      createExcalidrawAPI(),
+    );
+    const lines = output.split("\n");
+    expect(lines.filter((line) => line.startsWith('{"id":"rect-'))).toHaveLength(2);
+    expect(lines.every((line) => !line.startsWith(" "))).toBe(true);
   });
 
   it("re-injects scrollX, scrollY and zoom that serializeAsJSON strips", () => {
@@ -451,13 +459,14 @@ describe("serializeScene single pass", () => {
     },
   );
 
-  it.each(cases)("is canonical 2-space JSON for %s", (_l, elements, appState, f) => {
+  it.each(cases)("is smaller than 2-space JSON for %s", (_l, elements, appState, f) => {
     const output = serializeScene(
       { current: elements },
       { current: appState },
       createExcalidrawAPI(f),
     );
-    expect(output).toBe(JSON.stringify(JSON.parse(output), null, 2));
+    expect(output.length).toBeLessThan(JSON.stringify(JSON.parse(output), null, 2).length);
+    expect(output.endsWith("}\n")).toBe(true);
   });
 
   it("does not parse the serialized scene", () => {
@@ -547,6 +556,74 @@ describe("serializeScene single pass", () => {
       serializeScene({ current: [image] }, { current: {} }, createExcalidrawAPI({})),
     );
     expect(data.files).toEqual({});
+  });
+});
+
+describe("compactScene", () => {
+  const pretty = (data) => JSON.stringify(data, null, 2);
+
+  it("keeps exactly the same data", () => {
+    const data = {
+      type: "excalidraw",
+      elements: [
+        {
+          id: "a",
+          points: [
+            [0, 0],
+            [1, 2],
+          ],
+        },
+        { id: "b", text: "x" },
+      ],
+      appState: { gridSize: 20, zoom: { value: 1 } },
+      files: { f1: { id: "f1", dataURL: "data:image/png;base64,AAAA" } },
+    };
+    expect(JSON.parse(compactScene(pretty(data)))).toEqual(data);
+  });
+
+  it("puts each element, each file and each top-level key on its own line", () => {
+    const data = {
+      type: "excalidraw",
+      elements: [{ id: "a", points: [[0, 0]] }, { id: "b" }],
+      appState: { gridSize: 20 },
+      files: { f1: { id: "f1" } },
+    };
+    expect(compactScene(pretty(data))).toBe(
+      [
+        "{",
+        '"type":"excalidraw",',
+        '"elements":[',
+        '{"id":"a","points":[[0,0]]},',
+        '{"id":"b"}',
+        "],",
+        '"appState":{',
+        '"gridSize":20',
+        "},",
+        '"files":{',
+        '"f1":{"id":"f1"}',
+        "}",
+        "}",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("writes empty lists and objects as [] and {}", () => {
+    const output = compactScene(pretty({ elements: [], files: {} }));
+    expect(output).toBe('{\n"elements":[],\n"files":{}\n}\n');
+  });
+
+  it("leaves text inside strings alone: spaces, quotes, backslashes, newlines, brackets", () => {
+    const texts = [
+      "  two  spaces ",
+      'a "quoted" word',
+      "back\\slash\\",
+      "line\nbreak\ttab",
+      "{ [ , ] }",
+      'ends with \\"',
+    ];
+    const data = { elements: texts.map((text, i) => ({ id: `t${i}`, text })) };
+    expect(JSON.parse(compactScene(pretty(data)))).toEqual(data);
   });
 });
 

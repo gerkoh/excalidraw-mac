@@ -99,6 +99,69 @@ const injectViewport = (serialized, viewport) => {
   );
 };
 
+// --- File layout ---
+
+// Rewrites valid JSON with line breaks only inside the outer two levels: one line per top-level
+// key, per element, per image file and per appState key; everything deeper on that line, with no
+// indentation. A third smaller than 2-space JSON for a diagram (images barely shrink), and git
+// diffs still show one line per changed element. One pass with no parse, so large embedded
+// images are copied, never rebuilt. Strings are copied untouched, so text keeps its spaces.
+const LINE_DEPTH = 2;
+const isSpace = (char) => char === " " || char === "\n" || char === "\r" || char === "\t";
+
+const compactScene = (json) => {
+  const out = [];
+  let depth = 0;
+  let i = 0;
+  const nextNonSpace = (from) => {
+    let j = from;
+    while (j < json.length && isSpace(json[j])) j += 1;
+    return json[j];
+  };
+  while (i < json.length) {
+    const char = json[i];
+    if (char === '"') {
+      // the closing quote is the first one not escaped by an odd run of backslashes
+      let end = i;
+      for (;;) {
+        end = json.indexOf('"', end + 1);
+        let backslashes = 0;
+        while (json[end - 1 - backslashes] === "\\") backslashes += 1;
+        if (backslashes % 2 === 0) break;
+      }
+      out.push(json.slice(i, end + 1));
+      i = end + 1;
+    } else if (isSpace(char)) {
+      i += 1;
+    } else if (char === "{" || char === "[") {
+      depth += 1;
+      out.push(char);
+      const close = char === "{" ? "}" : "]";
+      if (nextNonSpace(i + 1) === close) {
+        out.push(close);
+        depth -= 1;
+        i = json.indexOf(close, i + 1) + 1;
+      } else {
+        if (depth <= LINE_DEPTH) out.push("\n");
+        i += 1;
+      }
+    } else if (char === "}" || char === "]") {
+      if (depth <= LINE_DEPTH) out.push("\n");
+      depth -= 1;
+      out.push(char);
+      i += 1;
+    } else if (char === ",") {
+      out.push(depth <= LINE_DEPTH ? ",\n" : ",");
+      i += 1;
+    } else {
+      out.push(char);
+      i += 1;
+    }
+  }
+  out.push("\n");
+  return out.join("");
+};
+
 // serializeAsJSON strips scrollX, scrollY, and zoom (export: false in excalidraw config).
 // They are spliced into its output (no parse/re-stringify of large embedded images)
 // so the viewport is persisted across sessions.
@@ -110,7 +173,7 @@ const serializeScene = (sceneElementsRef, appStateRef, excalidrawAPI, imageFileC
   const currentFiles = excalidrawAPI.getFiles();
   const files = imageFileCache ? imageFileCache.withMissing(elements, currentFiles) : currentFiles;
   const serialized = serializeAsJSON(elements, appState, files, "local");
-  return injectViewport(serialized, getViewport(appState));
+  return compactScene(injectViewport(serialized, getViewport(appState)));
 };
 
 export {
@@ -119,4 +182,5 @@ export {
   getSceneSnapshot,
   serializeScene,
   injectViewport,
+  compactScene,
 };
