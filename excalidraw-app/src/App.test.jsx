@@ -41,6 +41,7 @@ let themeChangedHandler;
 let chromeHandler;
 let beforeCloseHandler;
 let saveAsRequestHandler;
+let menuSaveHandler;
 let selectTabHandler;
 let menuOpenHandler;
 let openFileHandler;
@@ -72,7 +73,10 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
       menuOpenHandler = callback;
       return () => {};
     }),
-    onMenuSave: noopSubscribe,
+    onMenuSave: vi.fn((callback) => {
+      menuSaveHandler = callback;
+      return () => {};
+    }),
     onMenuSaveAs: noopSubscribe,
     onMenuSelectTab: vi.fn((callback) => {
       selectTabHandler = callback;
@@ -364,6 +368,51 @@ describe("App: answering main's close and Save As requests", () => {
 
     expect(api.sendSaveAsResult).toHaveBeenCalledTimes(1);
     expect(api.sendSaveAsResult).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("App: ⌘S", () => {
+  const scene = JSON.stringify({ type: "excalidraw", elements: [], appState: {} });
+
+  const renderWithActions = async (options) => {
+    const api = await renderReady(options);
+    await waitFor(() => expect(menuSaveHandler).toBeTypeOf("function"));
+    await waitFor(() =>
+      expect(api.readFile).toHaveBeenCalledTimes(options?.openTabs?.tabs.length ?? 0),
+    );
+    await act(async () => {});
+    return api;
+  };
+
+  beforeEach(() => {
+    menuSaveHandler = undefined;
+  });
+
+  it("opens the Save As dialog when the tab is untitled", async () => {
+    const api = await renderWithActions();
+    api.saveFileDialog.mockResolvedValue("/new.excalidraw");
+
+    await act(async () => menuSaveHandler());
+
+    expect(api.saveFileDialog).toHaveBeenCalledTimes(1);
+    expect(api.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("writes the tab's own file without a dialog when it has one", async () => {
+    const api = await renderWithActions({
+      openTabs: {
+        blank: false,
+        openDialog: false,
+        tabs: [{ filePath: "/a.excalidraw" }],
+        activeIndex: 0,
+      },
+      files: { "/a.excalidraw": scene },
+    });
+
+    await act(async () => menuSaveHandler());
+
+    expect(api.saveFileDialog).not.toHaveBeenCalled();
+    expect(api.writeFile).toHaveBeenCalledWith("/a.excalidraw", expect.any(String));
   });
 });
 

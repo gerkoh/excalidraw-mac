@@ -170,7 +170,12 @@ export default function App() {
         if (current?.activeId) closeTabById(current.activeId);
       }),
       api.onMenuOpen(() => openFromDialog()),
-      api.onMenuSave(() => actionsRef.current.get(sessionRef.current?.activeId)?.save()),
+      // ⌘S on an untitled tab has no file to write, so it asks where to save, like ⌘⇧S
+      api.onMenuSave(() => {
+        const actions = actionsRef.current.get(sessionRef.current?.activeId);
+        if (!actions) return undefined;
+        return actions.getState().hasFilePath ? actions.save() : actions.saveAs();
+      }),
       api.onMenuSaveAs(() => actionsRef.current.get(sessionRef.current?.activeId)?.saveAs()),
       api.onMenuSelectTab((_event, { offset, number } = {}) => {
         const current = sessionRef.current;
