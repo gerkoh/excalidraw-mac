@@ -47,6 +47,7 @@ const useFileOperations = ({ excalidrawAPI, saver, startupPath, onReady }) => {
     if (!excalidrawAPI) return undefined;
     onReady?.({
       save: () => saver.save(),
+      saveIfChanged: () => saver.saveIfChanged(),
       saveAs: () => saver.saveAs(),
       getState: () => saver.getState(),
     });

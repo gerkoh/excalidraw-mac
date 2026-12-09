@@ -455,6 +455,89 @@ describe("explicit save()", () => {
   });
 });
 
+describe("saveIfChanged(): closing a tab or quitting", () => {
+  const view = (key, viewKey, hasContent = true) => ({ key, viewKey, hasContent });
+
+  it("writes nothing for a drawing that was opened and left alone", async () => {
+    saver.startDocument(PATH);
+    saver.observe(view("loaded", "0|0|1"));
+    await expect(saver.saveIfChanged()).resolves.toBe(true);
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("writes when only the view moved, so scroll and zoom are kept", async () => {
+    saver.startDocument(PATH);
+    saver.observe(view("loaded", "0|0|1"));
+    saver.observe(view("loaded", "50|0|1"));
+    await expect(saver.saveIfChanged()).resolves.toBe(true);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes nothing more once the moved view has been saved", async () => {
+    saver.startDocument(PATH);
+    saver.observe(view("loaded", "0|0|1"));
+    saver.observe(view("loaded", "50|0|1"));
+    await saver.saveIfChanged();
+    await saver.saveIfChanged();
+    expect(writeFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes an edit that is still waiting for the auto-save, once", async () => {
+    saver.startDocument(PATH);
+    saver.observe(view("loaded", "0|0|1"));
+    saver.observe(view("edited", "0|0|1"));
+    await expect(saver.saveIfChanged()).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a save already in flight", async () => {
+    saver.startDocument(PATH);
+    saver.observe(view("loaded", "0|0|1"));
+    saver.observe(view("edited", "0|0|1"));
+    const write = deferred();
+    writeFile.mockReturnValueOnce(write.promise);
+    const running = saver.save();
+    let settled = false;
+    const closing = saver.saveIfChanged().then(() => {
+      settled = true;
+    });
+    await flush();
+    expect(settled).toBe(false);
+    write.resolve(true);
+    await Promise.all([running, closing]);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes again when a failed save left the edit unsaved", async () => {
+    saver.startDocument(PATH);
+    saver.observe(view("loaded", "0|0|1"));
+    saver.observe(view("edited", "0|0|1"));
+    writeFile.mockResolvedValueOnce(false);
+    await saver.save();
+    await expect(saver.saveIfChanged()).resolves.toBe(true);
+    expect(writeFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("writes nothing after a Save As that already wrote the current view", async () => {
+    saver.startDocument(null);
+    saver.observe(view("loaded", "0|0|1"));
+    saver.observe(view("loaded", "50|0|1"));
+    saveFileDialog.mockResolvedValueOnce(PATH);
+    await saver.saveAs();
+    await expect(saver.saveIfChanged()).resolves.toBe(true);
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("resolves false for an untitled drawing, without writing", async () => {
+    saver.startDocument(null);
+    saver.observe(view("loaded", "0|0|1"));
+    saver.observe(view("edited", "0|0|1"));
+    await expect(saver.saveIfChanged()).resolves.toBe(false);
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+});
+
 describe("dirty state", () => {
   const dirtyReports = () => onStateChange.mock.calls.map(([state]) => state.dirty);
 

@@ -70,11 +70,11 @@ export default function App() {
     loadConfig();
   }, []);
 
-  // writes a tab's pending edits (the auto-save debounce) before its canvas is unmounted;
-  // untitled drawings have nowhere to go, and main has already asked about those
+  // writes a tab's pending edits (the auto-save debounce) or moved view before its canvas is
+  // unmounted; untitled drawings have nowhere to go, and main has already asked about those
   const flushTab = useCallback(async (tabId) => {
     const actions = actionsRef.current.get(tabId);
-    if (actions?.getState().hasFilePath) await actions.save();
+    if (actions?.getState().hasFilePath) await actions.saveIfChanged();
   }, []);
 
   // Shows the file in its tab, or a new one. Returns "focus", "add", or "full" when the window
@@ -197,7 +197,9 @@ export default function App() {
       }),
       api.onBeforeClose(async () => {
         try {
-          await Promise.all([...actionsRef.current.values()].map((actions) => actions.save()));
+          await Promise.all(
+            [...actionsRef.current.values()].map((actions) => actions.saveIfChanged()),
+          );
         } finally {
           api.acknowledgeClose();
         }

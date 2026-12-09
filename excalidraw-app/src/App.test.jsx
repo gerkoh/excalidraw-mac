@@ -323,27 +323,44 @@ describe("App: answering main's close and Save As requests", () => {
     saveAsRequestHandler = undefined;
   });
 
-  it("saves every tab with a file before acknowledging a close", async () => {
+  // the fake editor reports a first view (the baseline), then a scrolled one: a change to save
+  const scrollFirstTab = async () => {
+    const [props] = [...canvases.values()];
+    const view = (scrollX) => ({ scrollX, scrollY: 0, zoom: { value: 1 } });
+    await act(async () => props.onChange([], view(0), {}));
+    await act(async () => props.onChange([], view(50), {}));
+  };
+
+  it("writes nothing for tabs that were only looked at, and still acknowledges the close", async () => {
     const api = await renderTabs(twoFiles);
 
     await act(async () => beforeCloseHandler());
 
-    expect(api.writeFile.mock.calls.map(([filePath]) => filePath).sort()).toEqual([
-      "/a.excalidraw",
-      "/b.excalidraw",
-    ]);
+    expect(api.writeFile).not.toHaveBeenCalled();
     expect(api.acknowledgeClose).toHaveBeenCalledTimes(1);
-    expect(api.writeFile.mock.invocationCallOrder.at(-1)).toBeLessThan(
+  });
+
+  it("writes only the tab that changed, before acknowledging a close", async () => {
+    const api = await renderTabs(twoFiles);
+    await scrollFirstTab();
+
+    await act(async () => beforeCloseHandler());
+
+    expect(api.writeFile).toHaveBeenCalledTimes(1);
+    expect(api.acknowledgeClose).toHaveBeenCalledTimes(1);
+    expect(api.writeFile.mock.invocationCallOrder[0]).toBeLessThan(
       api.acknowledgeClose.mock.invocationCallOrder[0],
     );
   });
 
   it("still acknowledges the close when a write throws", async () => {
     const api = await renderTabs(twoFiles);
+    await scrollFirstTab();
     api.writeFile.mockRejectedValue(new Error("disk full"));
 
     await act(async () => beforeCloseHandler());
 
+    expect(api.writeFile).toHaveBeenCalledTimes(1);
     expect(api.acknowledgeClose).toHaveBeenCalledTimes(1);
   });
 

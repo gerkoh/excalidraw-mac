@@ -24,6 +24,9 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
   let dirty = false;
   let hasContent = false;
   let lastSnapshotKey = null;
+  // the view (scroll, zoom) isn't an edit, but saves carry it; the file has savedViewKey's view
+  let viewKey;
+  let savedViewKey;
   // the next observed snapshot is the freshly loaded scene, not an edit
   let awaitingBaseline = true;
   // bumped on every edit and document switch; a save only clears dirty if nothing happened meanwhile
@@ -66,6 +69,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     const targetPath = filePath;
     if (targetPath === null) return false;
     const changeCountAtStart = changeCount;
+    const viewKeyAtStart = viewKey;
     let saved = false;
     try {
       saved = (await writeFile(targetPath, serialize())) === true;
@@ -73,6 +77,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     } catch (err) {
       console.error("[saveController] ❌ Save failed:", targetPath, err);
     }
+    if (saved && filePath === targetPath) savedViewKey = viewKeyAtStart;
     if (saved && changeCount === changeCountAtStart && filePath === targetPath) {
       dirty = false;
       notify();
@@ -103,6 +108,16 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     } finally {
       inFlight = null;
     }
+  };
+
+  // For closing a tab or quitting: writes only if the file would change (an unsaved edit, or a
+  // moved view), so leaving drawings you only looked at costs no disk writes.
+  // A save already running is waited for first: it may be writing exactly what is needed.
+  const saveIfChanged = async () => {
+    if (inFlight) await inFlight;
+    const unchanged = !dirty && debounceTimer === null && viewKey === savedViewKey;
+    if (unchanged && filePath !== null) return true;
+    return save();
   };
 
   const scheduleSave = () => {
@@ -136,8 +151,10 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
   // call from Excalidraw's onChange with getSceneSnapshot(elements, appState)
   const observe = (snapshot) => {
     hasContent = snapshot.hasContent;
+    viewKey = snapshot.viewKey;
     if (awaitingBaseline) {
       awaitingBaseline = false;
+      savedViewKey = snapshot.viewKey;
       lastSnapshotKey = snapshot.key;
       notify();
       return;
@@ -156,6 +173,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
   // Save As dialog; on success the drawing now belongs to the new file. Resolves the path or null.
   const saveAs = async () => {
     const changeCountAtStart = changeCount;
+    const viewKeyAtStart = viewKey;
     let newPath;
     try {
       newPath = await saveFileDialog(serialize());
@@ -166,6 +184,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     if (!newPath) return null;
 
     filePath = newPath;
+    savedViewKey = viewKeyAtStart;
     if (changeCount === changeCountAtStart) {
       cancelDebounce();
       dirty = false;
@@ -186,6 +205,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     startDocument,
     observe,
     save,
+    saveIfChanged,
     saveAs,
     dispose,
   };

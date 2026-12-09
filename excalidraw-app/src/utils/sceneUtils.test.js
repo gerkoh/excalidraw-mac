@@ -159,6 +159,15 @@ describe("getSceneSnapshot", () => {
     ...changes,
   });
 
+  it("gives the view (scroll and zoom) its own key, apart from the content key", () => {
+    const at = (scrollX, zoom) =>
+      getSceneSnapshot([rectangle], { scrollX, scrollY: 0, zoom: { value: zoom } });
+    expect(at(0, 1).key).toBe(at(50, 2).key);
+    expect(at(0, 1).viewKey).not.toBe(at(50, 1).viewKey);
+    expect(at(0, 1).viewKey).not.toBe(at(0, 2).viewKey);
+    expect(at(0, 1).viewKey).toBe(at(0, 1).viewKey);
+  });
+
   it("is stable for the same elements and appState", () => {
     const appState = { viewBackgroundColor: "#fff" };
     expect(getSceneSnapshot([rectangle], appState)).toEqual(
@@ -240,6 +249,7 @@ describe("getSceneSnapshot", () => {
   it("handles null elements and appState", () => {
     expect(getSceneSnapshot(null, null)).toEqual({
       key: getSceneSnapshot([], {}).key,
+      viewKey: getSceneSnapshot([], {}).viewKey,
       hasContent: false,
     });
   });

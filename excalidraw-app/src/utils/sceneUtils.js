@@ -48,6 +48,8 @@ const getSceneSnapshot = (elements, appState) => {
   const persistedAppState = PERSISTED_APP_STATE_KEYS.map((key) => String(appState?.[key]));
   return {
     key: [hashElementsVersion(sceneElements), ...persistedAppState].join("|"),
+    // the viewport a save also writes (see injectViewport), kept apart: moving it isn't an edit
+    viewKey: `${appState?.scrollX}|${appState?.scrollY}|${appState?.zoom?.value}`,
     hasContent: sceneElements.some((element) => !element.isDeleted),
   };
 };

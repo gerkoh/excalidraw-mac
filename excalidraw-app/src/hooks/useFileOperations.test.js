@@ -167,6 +167,7 @@ describe("useFileOperations actions for the shell", () => {
     expect(onReady).toHaveBeenCalledTimes(1);
     expect(onReady).toHaveBeenCalledWith({
       save: expect.any(Function),
+      saveIfChanged: expect.any(Function),
       saveAs: expect.any(Function),
       getState: expect.any(Function),
     });
