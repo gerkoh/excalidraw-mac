@@ -251,10 +251,10 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-graph");
   });
 
-  it("Edit → Insert Code Block… asks the focused window to open the code dialog", () => {
+  it("Edit → Insert Code Block… (⌘⇧C) asks the focused window to open the code dialog", () => {
     const { findMenu, focusedWindow } = setup();
     const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert Code Block…");
-    expect(item.accelerator).toBeUndefined();
+    expect(item.accelerator).toBe("Cmd+Shift+C");
     item.click();
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-code");
   });
