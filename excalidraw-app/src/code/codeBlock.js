@@ -18,9 +18,9 @@ import plaintext from "highlight.js/lib/languages/plaintext";
 // The languages offered, in menu order. ids are highlight.js names.
 export const CODE_LANGUAGES = [
   { id: "cpp", label: "C++", grammar: cpp },
+  { id: "python", label: "Python", grammar: python },
   { id: "markdown", label: "Markdown", grammar: markdown },
   { id: "c", label: "C", grammar: c },
-  { id: "python", label: "Python", grammar: python },
   { id: "javascript", label: "JavaScript", grammar: javascript },
   { id: "typescript", label: "TypeScript", grammar: typescript },
   { id: "bash", label: "Shell", grammar: bash },

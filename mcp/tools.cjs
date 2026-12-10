@@ -327,7 +327,7 @@ const TOOLS = [
       "Put a block of source code into a drawing, syntax-highlighted on a light panel in a " +
       "monospace font, e.g. the function a diagram explains or a Markdown snippet. The block " +
       "is a picture that keeps its code: read_drawing lists it as an image with `code`, and " +
-      "the user can double-click it to edit. Languages: cpp, markdown, c, python, javascript, " +
+      "the user can double-click it to edit. Languages: cpp, python, markdown, c, javascript, " +
       "typescript, bash, json, yaml, sql, plaintext (aliases such as c++ or md work). Without " +
       "x/y it goes in the middle of the user's view. To change a block, pass its id as " +
       "`replace` with the full new code; it is redrawn in place, at the size the user gave it. " +
