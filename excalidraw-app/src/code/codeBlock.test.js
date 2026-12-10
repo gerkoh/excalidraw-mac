@@ -25,6 +25,18 @@ describe("renderCode", () => {
     expect(svg).toMatch(/<tspan fill="#57606a">`code`<\/tspan>/);
   });
 
+  it("colours Python keywords, strings, comments and decorators, keeping indentation", () => {
+    const code =
+      '@cache\ndef area(r: float) -> float:\n    # circle\n    return 3.14 * r ** 2  # "pi"';
+    const { svg } = renderCode(code, { language: "py" });
+    expect(svg.match(/<text /g)).toHaveLength(4);
+    expect(svg).toMatch(/<tspan fill="#cf222e">def<\/tspan>/);
+    expect(svg).toMatch(/<tspan fill="#8250df">area<\/tspan>/);
+    expect(svg).toMatch(/<tspan fill="#0550ae">@cache<\/tspan>/);
+    expect(svg).toMatch(/>\u00a0{4}<tspan fill="#cf222e">return<\/tspan>/);
+    expect(svg).toMatch(/font-style="italic">#\u00a0circle<\/tspan>/);
+  });
+
   it("sizes to the longest line and the line count, keeping indentation", () => {
     const short = renderCode("x", { language: "plaintext" });
     const wide = renderCode("x".repeat(60), { language: "plaintext" });
