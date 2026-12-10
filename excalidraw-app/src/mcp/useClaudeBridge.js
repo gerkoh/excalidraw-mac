@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { addBlankTab } from "../tabs/tabModel";
 import { handleMcpRequest, TAB_LIMIT_ERROR } from "./handleMcpRequest";
 
-// How long a tab shows the "Claude" marker after Claude changes it.
+// How long a tab shows the "Claude" marker after Claude changes it, and how long it then
+// takes to fade out (matches the exit animation in TabBar.css).
 const MARKER_MS = 4000;
+const MARKER_EXIT_MS = 100;
 const API_WAIT_MS = 8000;
 const API_POLL_MS = 50;
 
@@ -17,7 +19,8 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded 
   const timersRef = useRef(new Map());
   const openPathRef = useRef(openPath);
   const loadTabRef = useRef(loadTab);
-  const [editingTabIds, setEditingTabIds] = useState(() => new Set());
+  // tabId -> "editing" while the marker shows, "leaving" while it fades out.
+  const [claudeTabs, setClaudeTabs] = useState(() => new Map());
 
   useEffect(() => {
     openPathRef.current = openPath;
@@ -41,19 +44,29 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded 
   }, []);
 
   const markClaudeEdit = useCallback((tabId) => {
+    const setStatus = (status) =>
+      setClaudeTabs((current) => {
+        const next = new Map(current);
+        if (status) next.set(tabId, status);
+        else next.delete(tabId);
+        return next;
+      });
+    const later = (ms, run) =>
+      timersRef.current.set(
+        tabId,
+        setTimeout(() => {
+          timersRef.current.delete(tabId);
+          run();
+        }, ms),
+      );
+
+    // Another edit while the marker fades brings it straight back.
     clearTimeout(timersRef.current.get(tabId));
-    setEditingTabIds((current) => new Set(current).add(tabId));
-    timersRef.current.set(
-      tabId,
-      setTimeout(() => {
-        timersRef.current.delete(tabId);
-        setEditingTabIds((current) => {
-          const next = new Set(current);
-          next.delete(tabId);
-          return next;
-        });
-      }, MARKER_MS),
-    );
+    setStatus("editing");
+    later(MARKER_MS, () => {
+      setStatus("leaving");
+      later(MARKER_EXIT_MS, () => setStatus(null));
+    });
   }, []);
 
   useEffect(() => {
@@ -121,7 +134,7 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded 
     if (sessionLoaded) window.electronAPI.mcpReady?.();
   }, [sessionLoaded]);
 
-  return { apiReporter, editingTabIds };
+  return { apiReporter, claudeTabs };
 };
 
 export default useClaudeBridge;

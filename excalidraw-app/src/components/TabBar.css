@@ -194,6 +194,18 @@
   }
 }
 
+/* Leaves shorter and quieter than it came: a plain fade. useClaudeBridge removes it after
+   MARKER_EXIT_MS, so keep the two durations in step. */
+.drawing-tab-claude[data-leaving="true"] {
+  animation: drawing-tab-claude-out 100ms ease-in forwards;
+}
+
+@keyframes drawing-tab-claude-out {
+  to {
+    opacity: 0;
+  }
+}
+
 /* Spoken by screen readers, not drawn. */
 .drawing-tab-sr {
   position: absolute;
@@ -364,6 +376,11 @@
 @media (prefers-reduced-motion: reduce) {
   .drawing-tab-claude {
     animation: none;
+  }
+  /* No fade: gone as soon as it starts leaving. */
+  .drawing-tab-claude[data-leaving="true"] {
+    animation: none;
+    visibility: hidden;
   }
   .drawing-tab,
   .drawing-tab::before,

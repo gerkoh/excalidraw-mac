@@ -8,13 +8,13 @@ const tabs = [
   { id: "tab-3", filePath: null, initialFilePath: null, dirty: false },
 ];
 
-const renderBar = (claudeTabIds) =>
+const renderBar = (claudeTabs) =>
   render(
     <TabBar
       theme="dark"
       tabs={tabs}
       activeId="tab-1"
-      claudeTabIds={claudeTabIds}
+      claudeTabs={claudeTabs}
       trafficLights
       onSelect={vi.fn()}
       onClose={vi.fn()}
@@ -132,12 +132,19 @@ describe("TabBar", () => {
   });
 
   it("marks the tabs Claude just edited, for sight and for screen readers", () => {
-    renderBar(new Set(["tab-2"]));
+    renderBar(new Map([["tab-2", "editing"]]));
     expect(
       screen.getByRole("tab", { name: /^notes\s*\(edited\)\s*\(Claude edited\)$/ }),
     ).toBeTruthy();
     expect(screen.getByRole("tab", { name: "plan" })).toBeTruthy();
     expect(document.querySelectorAll(".drawing-tab-claude")).toHaveLength(1);
+    expect(document.querySelector(".drawing-tab-claude").dataset.leaving).toBeUndefined();
+  });
+
+  it("keeps a leaving Claude marker on screen to fade, without the spoken note", () => {
+    renderBar(new Map([["tab-2", "leaving"]]));
+    expect(screen.getByRole("tab", { name: /^notes\s*\(edited\)$/ })).toBeTruthy();
+    expect(document.querySelector(".drawing-tab-claude").dataset.leaving).toBe("true");
   });
 
   it("marks unsaved drawings for sight and for screen readers", () => {
