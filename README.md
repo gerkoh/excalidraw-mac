@@ -91,7 +91,7 @@ the app isn't running when Claude calls a tool, it is started.
 | `delete_elements` | Deletes elements by id (a shape's label goes with it)                                        |
 | `insert_math`     | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit               |
 | `plot_graph`      | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit       |
-| `export_image`    | Saves the drawing as PNG or SVG next to its `.excalidraw` file, e.g. for a README            |
+| `export_image`    | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README  |
 | `new_tab`         | Opens a new Untitled tab                                                                     |
 | `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open             |
 
@@ -219,7 +219,7 @@ sequenceDiagram
 | `mcp/socketClient.cjs`                           | MCP      | Connects to the app's Unix socket, and starts the app if it isn't running                                |
 | `electron/mcpBridge.js`                          | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                    |
 | `electron/mcpConnect.js`                         | main     | The command and config shown by Help → Connect to Claude…                                                |
-| `electron/mcpExport.js`                          | main     | Writes `export_image` files next to the drawing                                                          |
+| `electron/mcpExport.js`                          | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |
 | `excalidraw-app/src/mcp/`                        | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
 
 ## Design Considerations
@@ -264,15 +264,16 @@ The app window only ever shows its own `index.html`. Links in drawings, Excalidr
 
 ### Configuration (`config.json`)
 
-| Option                       | Type    | Default | Description                                                                                           |
-| ---------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------- |
-| `windowWidth`                | number  | 1512    | Window width in pixels on first launch (later launches reuse the last size, see below)                |
-| `windowHeight`               | number  | 982     | Window height in pixels on first launch (later launches reuse the last size, see below)               |
-| `autoSaveDebounceMs`         | number  | 2000    | Debounce delay in milliseconds before auto-saving                                                     |
-| `autoSaveIntervalMs`         | number  | 30000   | Least time between auto-saves, and the longest an edit waits to be saved (0 = save after every pause) |
-| `defaultOpenDir`             | string  | (none)  | Default directory for file open/save dialogs                                                          |
-| `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back         |
-| `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)              |
+| Option                       | Type    | Default | Description                                                                                                           |
+| ---------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------- |
+| `windowWidth`                | number  | 1512    | Window width in pixels on first launch (later launches reuse the last size, see below)                                |
+| `windowHeight`               | number  | 982     | Window height in pixels on first launch (later launches reuse the last size, see below)                               |
+| `autoSaveDebounceMs`         | number  | 2000    | Debounce delay in milliseconds before auto-saving                                                                     |
+| `autoSaveIntervalMs`         | number  | 30000   | Least time between auto-saves, and the longest an edit waits to be saved (0 = save after every pause)                 |
+| `defaultOpenDir`             | string  | (none)  | Default directory for file open/save dialogs (`~/` allowed); also where `export_image` writes if `exportDir` is unset |
+| `exportDir`                  | string  | (none)  | Folder for images from Claude's `export_image` (`~/` allowed), see [Exported images](#exported-images)                |
+| `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back                         |
+| `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)                              |
 
 Window size and `newDrawingDefaults` are read when the app starts; the other options are read when they're used.
 
@@ -281,6 +282,12 @@ Window size and `newDrawingDefaults` are read when the app starts; the other opt
 The app remembers where its window was: size, position and whether it was maximized (zoomed) are saved in electron-store as `windowBounds`, next to `openTabs` and `lastOpenedPath` — not in `config.json`. They are saved when the window closes (and the app quits), and about half a second after you stop resizing or moving it. A maximized or full-screen window stores its normal size, so un-maximizing after a relaunch goes back to it. Full screen itself is not restored; the window reopens at its normal size.
 
 On launch the saved bounds are used if the window's title bar would land on a connected display. If it wouldn't (for example, the external monitor it was on is unplugged), the saved position is dropped and the window is centered on the main display at the saved size. The size is always kept between the minimum (900 × 400) and the size of the display. `windowWidth` / `windowHeight` only apply when nothing has been saved yet (first launch), centered and fitted to the main display.
+
+#### Exported images
+
+Claude's `export_image` writes into `exportDir` if it is set, otherwise into `defaultOpenDir`, and only if neither is set next to the drawing (the old behaviour). The folder is created if it's missing. If it can't be created or written to, the image goes next to the drawing instead and a warning is logged, so an export never fails because of this setting. The tool's result always holds the path actually written, so Claude reports the right location.
+
+The image is named after the drawing (`plan.excalidraw` → `plan.png`) or the `fileName` Claude passes. Since drawings from different folders share one export folder, a name is never taken over from another drawing: the app remembers (in electron-store as `exportSources`) which drawing wrote each image there. Re-exporting the same drawing replaces its image; if the name is held by another drawing's image, or by a file the app didn't write, the next free `plan-1.png`, `plan-2.png`, … is used. When the export folder is the drawing's own folder, the image is replaced as before.
 
 #### New drawing defaults
 

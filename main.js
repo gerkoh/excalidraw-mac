@@ -60,7 +60,7 @@ const {
   createRendererRouter,
 } = require("./electron/mcpBridge");
 const { buildConnectionInfo } = require("./electron/mcpConnect");
-const { writeExport } = require("./electron/mcpExport");
+const { expandHome, resolveExportFolder, writeExport } = require("./electron/mcpExport");
 const { writeFileAtomic } = require("./electron/atomicWrite");
 const {
   registerLibraryProtocolClient,
@@ -138,7 +138,7 @@ const registerIpcHandlers = () => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const config = await readConfig(configPath);
     const result = await dialog.showOpenDialog(win, {
-      defaultPath: config?.defaultOpenDir || undefined,
+      defaultPath: expandHome(config?.defaultOpenDir, app.getPath("home")) ?? undefined,
       // PNG and SVG images open as an untitled copy of the drawing inside them
       filters: [
         { name: "Excalidraw drawings and images", extensions: ["excalidraw", "png", "svg"] },
@@ -164,7 +164,7 @@ const registerIpcHandlers = () => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const config = await readConfig(configPath);
     const result = await dialog.showSaveDialog(win, {
-      defaultPath: config?.defaultOpenDir || undefined,
+      defaultPath: expandHome(config?.defaultOpenDir, app.getPath("home")) ?? undefined,
       filters: [{ name: "Excalidraw", extensions: ["excalidraw"] }],
     });
     if (result.canceled || !result.filePath) return null;
@@ -453,6 +453,25 @@ const showConnectToClaude = async () => {
   if (response === 1) clipboard.writeText(info.desktopConfig);
 };
 
+// export_image: into config exportDir / defaultOpenDir (read per export, like the dialogs),
+// else next to the drawing. exportSources remembers which drawing wrote each image there,
+// so re-exporting replaces it and another drawing's same-named image is never overwritten.
+const exportImage = async (request) => {
+  const config = await readConfig(configPath);
+  return writeExport(request, {
+    writeFileAtomic,
+    exportFolder: resolveExportFolder(config, app.getPath("home")),
+    mkdir: (folder) => fs.promises.mkdir(folder, { recursive: true }),
+    exists: (target) =>
+      fs.promises.lstat(target).then(
+        () => true,
+        (err) => (err.code === "ENOENT" ? false : Promise.reject(err)),
+      ),
+    getSources: () => store.get("exportSources"),
+    setSources: (sources) => store.set("exportSources", sources),
+  });
+};
+
 // --- App Lifecycle ---
 
 // Track file path requested via OS open-file (e.g. double-click / Open With)
@@ -545,7 +564,7 @@ app.whenReady().then(async () => {
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     isAllowedPath,
     isReadableFile,
-    writeExport: (request) => writeExport(request, { writeFileAtomic }),
+    writeExport: (request) => exportImage(request),
   });
   mcpServer = createMcpSocketServer({
     net,
