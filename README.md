@@ -262,13 +262,14 @@ The app window only ever shows its own `index.html`. Links in drawings, Excalidr
 
 ### Configuration (`config.json`)
 
-| Option               | Type   | Default | Description                                                                                           |
-| -------------------- | ------ | ------- | ----------------------------------------------------------------------------------------------------- |
-| `windowWidth`        | number | 1512    | Window width in pixels                                                                                |
-| `windowHeight`       | number | 982     | Window height in pixels                                                                               |
-| `autoSaveDebounceMs` | number | 2000    | Debounce delay in milliseconds before auto-saving                                                     |
-| `autoSaveIntervalMs` | number | 30000   | Least time between auto-saves, and the longest an edit waits to be saved (0 = save after every pause) |
-| `defaultOpenDir`     | string | (none)  | Default directory for file open/save dialogs                                                          |
+| Option                       | Type    | Default | Description                                                                                           |
+| ---------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| `windowWidth`                | number  | 1512    | Window width in pixels                                                                                |
+| `windowHeight`               | number  | 982     | Window height in pixels                                                                               |
+| `autoSaveDebounceMs`         | number  | 2000    | Debounce delay in milliseconds before auto-saving                                                     |
+| `autoSaveIntervalMs`         | number  | 30000   | Least time between auto-saves, and the longest an edit waits to be saved (0 = save after every pause) |
+| `defaultOpenDir`             | string  | (none)  | Default directory for file open/save dialogs                                                          |
+| `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back         |
 
 Window size is read when the app starts; the other options are read when they're used.
 

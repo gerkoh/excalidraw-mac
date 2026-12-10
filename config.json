@@ -2,5 +2,6 @@
   "windowWidth": 1512,
   "windowHeight": 982,
   "autoSaveDebounceMs": 2000,
+  "keepTextEditingOnAppSwitch": true,
   "defaultOpenDir": "/Users/geraldkoh/Desktop/excalidraw-assets"
 }

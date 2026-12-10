@@ -4,6 +4,7 @@ import TabCanvas from "./components/TabCanvas";
 import useTheme from "./hooks/useTheme";
 import { useLibraryInstalls } from "./hooks/useLibrary";
 import useClaudeBridge from "./mcp/useClaudeBridge";
+import { keepTextEditingOnAppSwitch } from "./utils/keepTextEditing";
 import { canAddTab } from "../../electron/tabSession.js";
 import {
   addBlankTab,
@@ -73,6 +74,10 @@ export default function App() {
     };
     loadConfig();
   }, []);
+
+  // config.json `keepTextEditingOnAppSwitch`: on unless set to false
+  const keepTextEditing = config ? config.keepTextEditingOnAppSwitch !== false : false;
+  useEffect(() => (keepTextEditing ? keepTextEditingOnAppSwitch() : undefined), [keepTextEditing]);
 
   // writes a tab's pending edits (the auto-save debounce) or moved view before its canvas is
   // unmounted; untitled drawings have nowhere to go, and main has already asked about those
