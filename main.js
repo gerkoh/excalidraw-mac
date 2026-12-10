@@ -6,6 +6,7 @@ const {
   dialog,
   Menu,
   nativeTheme,
+  screen,
   shell,
   systemPreferences,
 } = require("electron");
@@ -46,6 +47,11 @@ const {
   normalizeStoredSession,
 } = require("./electron/tabSession");
 const { windowChromeOptions } = require("./electron/windowChrome");
+const {
+  MIN_WIDTH,
+  createBoundsPersister,
+  resolveWindowBounds,
+} = require("./electron/windowBounds");
 const { getLibraryPath } = require("./electron/libraryStore");
 const { registerLibraryIpcHandlers } = require("./electron/libraryIpc");
 const {
@@ -265,6 +271,16 @@ const persistOpenTabs = (snapshot) => {
   for (const tab of checked.tabs) app.addRecentDocument(tab.filePath);
 };
 
+// size and position from the last run; config windowWidth/windowHeight only size the first launch
+const launchBounds = () =>
+  resolveWindowBounds({
+    saved: store.get("windowBounds"),
+    workAreas: screen.getAllDisplays().map((display) => display.workArea),
+    primaryWorkArea: screen.getPrimaryDisplay().workArea,
+    fallbackWidth: windowConfig?.windowWidth,
+    fallbackHeight: windowConfig?.windowHeight,
+  });
+
 const currentTabCount = () => {
   const win = theWindow();
   if (!win) return null;
@@ -280,11 +296,12 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
     existing.focus();
     return existing;
   }
+  const { maximized, ...bounds } = launchBounds();
   const win = new BrowserWindow({
-    width: windowConfig?.windowWidth ?? 1512,
-    height: windowConfig?.windowHeight ?? 982,
+    // no x/y means centered
+    ...bounds,
     // 8 tabs at their 96pt minimum, plus the traffic lights and the + button, fit from here
-    minWidth: 900,
+    minWidth: MIN_WIDTH,
     icon: path.join(__dirname, "excalidraw-app/icon.png"),
     // replaced by the file name once the renderer reports its current file
     title: app.name,
@@ -297,6 +314,16 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
       preload: path.join(__dirname, "preload.js"),
     },
   });
+
+  if (maximized) win.maximize();
+
+  // remembered for the next launch: after a resize/move settles, and on close
+  const boundsPersister = createBoundsPersister({
+    win,
+    save: (snapshot) => store.set("windowBounds", snapshot),
+  });
+  win.on("resize", boundsPersister.schedule);
+  win.on("move", boundsPersister.schedule);
 
   // the title tracks the current file, so ignore index.html's <title>
   win.on("page-title-updated", (e) => e.preventDefault());
@@ -323,11 +350,14 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
   sessions.set(webContentsId, session);
 
   win.on("close", (event) => {
+    // synchronous and independent of the close handshake, which may still cancel the close
+    boundsPersister.saveNow();
     session.handleClose(event);
   });
   windowStartup.set(win, { blank, openDialog });
 
   win.on("closed", () => {
+    boundsPersister.cancel();
     sessions.delete(webContentsId);
     mcpRouter?.forgetWindow(webContentsId);
   });
