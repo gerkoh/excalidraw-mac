@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TabBar from "./components/TabBar";
 import TabCanvas from "./components/TabCanvas";
 import useTheme from "./hooks/useTheme";
 import { useLibraryInstalls } from "./hooks/useLibrary";
 import useClaudeBridge from "./mcp/useClaudeBridge";
 import { keepTextEditingOnAppSwitch } from "./utils/keepTextEditing";
+import { newDrawingAppState } from "../../shared/newDrawingDefaults.mjs";
 import { canAddTab } from "../../electron/tabSession.js";
 import {
   addBlankTab,
@@ -46,6 +47,8 @@ const CanvasLayer = ({ active, children }) => {
 
 export default function App() {
   const [config, setConfig] = useState(null);
+  // canvases wait for config, so a blank tab at launch gets newDrawingDefaults too
+  const [configLoaded, setConfigLoaded] = useState(false);
   const [session, setSession] = useState(null);
   const [fullScreen, setFullScreen] = useState(false);
   const sessionRef = useRef(null);
@@ -70,6 +73,8 @@ export default function App() {
         setConfig(cfg);
       } catch (err) {
         console.error("[App] Failed to load config:", err);
+      } finally {
+        setConfigLoaded(true);
       }
     };
     loadConfig();
@@ -78,6 +83,9 @@ export default function App() {
   // config.json `keepTextEditingOnAppSwitch`: on unless set to false
   const keepTextEditing = config ? config.keepTextEditingOnAppSwitch !== false : false;
   useEffect(() => (keepTextEditing ? keepTextEditingOnAppSwitch() : undefined), [keepTextEditing]);
+
+  // config.json `newDrawingDefaults`: only the keys the user set, applied to blank tabs
+  const newDrawing = useMemo(() => newDrawingAppState(config?.newDrawingDefaults), [config]);
 
   // writes a tab's pending edits (the auto-save debounce) or moved view before its canvas is
   // unmounted; untitled drawings have nowhere to go, and main has already asked about those
@@ -274,7 +282,7 @@ export default function App() {
     sessionLoaded: session !== null,
   });
 
-  if (!session || theme === undefined) return null;
+  if (!session || theme === undefined || !configLoaded) return null;
 
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
@@ -297,6 +305,7 @@ export default function App() {
                 tabId={tab.id}
                 startupPath={tab.initialFilePath}
                 config={config}
+                newDrawingAppState={newDrawing}
                 theme={theme}
                 active={tab.id === session.activeId}
                 onState={onTabState}

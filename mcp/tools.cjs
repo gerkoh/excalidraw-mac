@@ -157,8 +157,10 @@ const TOOLS = [
   {
     name: "export_image",
     description:
-      "Save the drawing as a PNG or SVG file next to its .excalidraw file (plan.excalidraw -> " +
-      "plan.png) and return the path, e.g. for a README or slides. Use this instead of taking " +
+      "Save the drawing as a PNG or SVG file named after it (plan.excalidraw -> plan.png) and " +
+      "return the path it was written to, e.g. for a README or slides. The folder is the user's " +
+      "export folder if they set one (a name taken by another drawing's image gets -1, -2, ...), " +
+      "otherwise the drawing's own folder: tell the user the returned path. Use this instead of taking " +
       "screenshots. The drawing must have been saved once. The file also carries the drawing " +
       "itself, so it can be opened again in excalidraw-mac (or excalidraw.com) and edited. Set " +
       "includeImage to also get the PNG back to look at.",

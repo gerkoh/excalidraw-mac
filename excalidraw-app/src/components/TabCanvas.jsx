@@ -20,6 +20,7 @@ const TabCanvas = memo(function TabCanvas({
   tabId,
   startupPath,
   config,
+  newDrawingAppState,
   theme,
   active,
   onState,
@@ -53,6 +54,7 @@ const TabCanvas = memo(function TabCanvas({
     saver,
     startupPath,
     onReady: handleReady,
+    newDrawingAppState,
   });
 
   useLibraryBinding({ excalidrawAPI });

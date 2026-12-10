@@ -1,13 +1,18 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { parseInitialData } from "../utils/sceneUtils";
+import { blankInitialData } from "../../../shared/newDrawingDefaults.mjs";
 
 // Loads one tab's drawing and hands the shell that tab's save actions.
 // saver is the save controller from useAutoSave; it owns the current file path and dirty state.
 // startupPath is the file this tab opens, or null for a blank tab. The shell owns the menu,
 // so a tab never subscribes to menu events itself; it answers through the actions in onReady.
-const useFileOperations = ({ excalidrawAPI, saver, startupPath, onReady }) => {
+// newDrawingAppState (config.json newDrawingDefaults) styles a blank tab only: never a file
+// that is opened or restored, nor one that failed to load.
+const useFileOperations = ({ excalidrawAPI, saver, startupPath, onReady, newDrawingAppState }) => {
   // undefined until we know what to show, so Excalidraw doesn't mount with the wrong scene
   const [initialData, setInitialData] = useState(undefined);
+  // read once, when the tab first loads: a later config change must not reload the drawing
+  const newDrawingRef = useRef(newDrawingAppState);
 
   useEffect(() => {
     // startDocument before Excalidraw renders the data, so the initial load isn't an edit
@@ -18,7 +23,7 @@ const useFileOperations = ({ excalidrawAPI, saver, startupPath, onReady }) => {
 
     const loadInitialData = async () => {
       if (!startupPath) {
-        showInitialData(null, null);
+        showInitialData(null, blankInitialData(newDrawingRef.current));
         return;
       }
       try {

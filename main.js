@@ -6,6 +6,7 @@ const {
   dialog,
   Menu,
   nativeTheme,
+  screen,
   shell,
   systemPreferences,
 } = require("electron");
@@ -19,7 +20,6 @@ const { default: Store } = require("electron-store");
 const {
   isAllowedPath,
   isOpenablePath,
-  readConfig,
   readDrawing,
   writeDrawing,
 } = require("./electron/fileService");
@@ -46,6 +46,11 @@ const {
   normalizeStoredSession,
 } = require("./electron/tabSession");
 const { windowChromeOptions } = require("./electron/windowChrome");
+const {
+  MIN_WIDTH,
+  createBoundsPersister,
+  resolveWindowBounds,
+} = require("./electron/windowBounds");
 const { getLibraryPath } = require("./electron/libraryStore");
 const { registerLibraryIpcHandlers } = require("./electron/libraryIpc");
 const {
@@ -54,7 +59,13 @@ const {
   createRendererRouter,
 } = require("./electron/mcpBridge");
 const { buildConnectionInfo } = require("./electron/mcpConnect");
-const { writeExport } = require("./electron/mcpExport");
+const { resolveExportFolder, writeExport } = require("./electron/mcpExport");
+const {
+  CONFIG_FILE_NAME,
+  configProblemsDialog,
+  expandHome,
+  loadConfig,
+} = require("./electron/config");
 const { writeFileAtomic } = require("./electron/atomicWrite");
 const {
   registerLibraryProtocolClient,
@@ -75,8 +86,10 @@ let mcpServer;
 // config file path — in dev, config.json is in project root (__dirname);
 // in production, electron-builder copies it to Contents/Resources/
 const configPath = app.isPackaged
-  ? path.join(process.resourcesPath, "config.json")
-  : path.join(__dirname, "config.json");
+  ? path.join(process.resourcesPath, CONFIG_FILE_NAME)
+  : path.join(__dirname, CONFIG_FILE_NAME);
+// only the valid options (see electron/config.js), read fresh each time
+const readConfig = async () => (await loadConfig(configPath, fs)).config;
 
 const indexPath = path.join(__dirname, "excalidraw-app/dist/index.html");
 const appUrl = pathToFileURL(indexPath).href;
@@ -111,7 +124,7 @@ const showTabLimit = async (win) => {
 // --- IPC Handlers (registered inside app.whenReady) ---
 
 const registerIpcHandlers = () => {
-  ipcMain.handle("get-config", () => readConfig(configPath));
+  ipcMain.handle("get-config", () => readConfig());
 
   ipcMain.handle("read-file", (_event, filePath) => readDrawing(filePath));
 
@@ -130,9 +143,9 @@ const registerIpcHandlers = () => {
 
   ipcMain.handle("open-file-dialog", async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const config = await readConfig(configPath);
+    const config = await readConfig();
     const result = await dialog.showOpenDialog(win, {
-      defaultPath: config?.defaultOpenDir || undefined,
+      defaultPath: expandHome(config?.defaultOpenDir, app.getPath("home")) ?? undefined,
       // PNG and SVG images open as an untitled copy of the drawing inside them
       filters: [
         { name: "Excalidraw drawings and images", extensions: ["excalidraw", "png", "svg"] },
@@ -156,9 +169,9 @@ const registerIpcHandlers = () => {
 
   ipcMain.handle("save-file-dialog", async (event, content) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const config = await readConfig(configPath);
+    const config = await readConfig();
     const result = await dialog.showSaveDialog(win, {
-      defaultPath: config?.defaultOpenDir || undefined,
+      defaultPath: expandHome(config?.defaultOpenDir, app.getPath("home")) ?? undefined,
       filters: [{ name: "Excalidraw", extensions: ["excalidraw"] }],
     });
     if (result.canceled || !result.filePath) return null;
@@ -265,6 +278,16 @@ const persistOpenTabs = (snapshot) => {
   for (const tab of checked.tabs) app.addRecentDocument(tab.filePath);
 };
 
+// size and position from the last run; config windowWidth/windowHeight only size the first launch
+const launchBounds = () =>
+  resolveWindowBounds({
+    saved: store.get("windowBounds"),
+    workAreas: screen.getAllDisplays().map((display) => display.workArea),
+    primaryWorkArea: screen.getPrimaryDisplay().workArea,
+    fallbackWidth: windowConfig?.windowWidth,
+    fallbackHeight: windowConfig?.windowHeight,
+  });
+
 const currentTabCount = () => {
   const win = theWindow();
   if (!win) return null;
@@ -280,11 +303,12 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
     existing.focus();
     return existing;
   }
+  const { maximized, ...bounds } = launchBounds();
   const win = new BrowserWindow({
-    width: windowConfig?.windowWidth ?? 1512,
-    height: windowConfig?.windowHeight ?? 982,
+    // no x/y means centered
+    ...bounds,
     // 8 tabs at their 96pt minimum, plus the traffic lights and the + button, fit from here
-    minWidth: 900,
+    minWidth: MIN_WIDTH,
     icon: path.join(__dirname, "excalidraw-app/icon.png"),
     // replaced by the file name once the renderer reports its current file
     title: app.name,
@@ -297,6 +321,16 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
       preload: path.join(__dirname, "preload.js"),
     },
   });
+
+  if (maximized) win.maximize();
+
+  // remembered for the next launch: after a resize/move settles, and on close
+  const boundsPersister = createBoundsPersister({
+    win,
+    save: (snapshot) => store.set("windowBounds", snapshot),
+  });
+  win.on("resize", boundsPersister.schedule);
+  win.on("move", boundsPersister.schedule);
 
   // the title tracks the current file, so ignore index.html's <title>
   win.on("page-title-updated", (e) => e.preventDefault());
@@ -323,11 +357,14 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
   sessions.set(webContentsId, session);
 
   win.on("close", (event) => {
+    // synchronous and independent of the close handshake, which may still cancel the close
+    boundsPersister.saveNow();
     session.handleClose(event);
   });
   windowStartup.set(win, { blank, openDialog });
 
   win.on("closed", () => {
+    boundsPersister.cancel();
     sessions.delete(webContentsId);
     mcpRouter?.forgetWindow(webContentsId);
   });
@@ -423,6 +460,35 @@ const showConnectToClaude = async () => {
   if (response === 1) clipboard.writeText(info.desktopConfig);
 };
 
+// export_image: into config exportDir / defaultOpenDir (read per export, like the dialogs),
+// else next to the drawing. exportSources remembers which drawing wrote each image there,
+// so re-exporting replaces it and another drawing's same-named image is never overwritten.
+const exportImage = async (request) => {
+  const config = await readConfig();
+  return writeExport(request, {
+    writeFileAtomic,
+    exportFolder: resolveExportFolder(config, app.getPath("home")),
+    mkdir: (folder) => fs.promises.mkdir(folder, { recursive: true }),
+    exists: (target) =>
+      fs.promises.lstat(target).then(
+        () => true,
+        (err) => (err.code === "ENOENT" ? false : Promise.reject(err)),
+      ),
+    getSources: () => store.get("exportSources"),
+    setSources: (sources) => store.set("exportSources", sources),
+  });
+};
+
+// The launch check: one sheet listing what's wrong with config.json, if anything.
+const reportConfigProblems = async (loaded) => {
+  const options = configProblemsDialog({ ...loaded, configPath });
+  if (!options) return;
+  for (const problem of loaded.problems) console.warn("[config]", problem);
+  if (loaded.parseError) console.warn("[config]", loaded.parseError.message);
+  const win = theWindow();
+  await (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
+};
+
 // --- App Lifecycle ---
 
 // Track file path requested via OS open-file (e.g. double-click / Open With)
@@ -492,7 +558,8 @@ app.on("before-quit", () => {
 
 app.whenReady().then(async () => {
   // loaded before the store so that, once `store` is set, createWindow has its config
-  windowConfig = await readConfig(configPath);
+  const launchConfig = await loadConfig(configPath, fs);
+  windowConfig = launchConfig.config;
   // saves to ~/Library/Application Support/excalidraw-mac/excalidraw-mac.json
   store = new Store({ name: "excalidraw-mac" });
   recordCurrentFile = createCurrentFileRecorder({
@@ -515,7 +582,7 @@ app.whenReady().then(async () => {
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     isAllowedPath,
     isReadableFile,
-    writeExport: (request) => writeExport(request, { writeFileAtomic }),
+    writeExport: (request) => exportImage(request),
   });
   mcpServer = createMcpSocketServer({
     net,
@@ -528,6 +595,8 @@ app.whenReady().then(async () => {
   registerIpcHandlers();
   buildMenu();
   createWindow();
+  // after the window, as a sheet on it, so a bad config.json never holds up launch
+  reportConfigProblems(launchConfig);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

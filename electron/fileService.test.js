@@ -6,13 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const require = createRequire(import.meta.url);
-const {
-  isAllowedPath,
-  isOpenablePath,
-  readConfig,
-  readDrawing,
-  writeDrawing,
-} = require("./fileService");
+const { isAllowedPath, isOpenablePath, readDrawing, writeDrawing } = require("./fileService");
 
 let tmpDir;
 
@@ -60,60 +54,6 @@ describe("isAllowedPath", () => {
     "/etc/passwd",
   ])("rejects %j", (filePath) => {
     expect(isAllowedPath(filePath)).toBe(false);
-  });
-});
-
-describe("readConfig", () => {
-  it("parses a valid config file", async () => {
-    const configPath = path.join(tmpDir, "config.json");
-    fs.writeFileSync(configPath, JSON.stringify({ windowWidth: 800, autoSaveDebounceMs: 10 }));
-    await expect(readConfig(configPath)).resolves.toEqual({
-      windowWidth: 800,
-      autoSaveDebounceMs: 10,
-    });
-  });
-
-  it("reads the repo's own config.json, which no longer has autoSaveCheckIntervalMs", async () => {
-    const config = await readConfig(
-      path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "config.json"),
-    );
-    expect(config).toEqual(
-      expect.objectContaining({
-        windowWidth: expect.any(Number),
-        windowHeight: expect.any(Number),
-        autoSaveDebounceMs: expect.any(Number),
-      }),
-    );
-    expect(config).not.toHaveProperty("autoSaveCheckIntervalMs");
-  });
-
-  it("still reads an old config that has autoSaveCheckIntervalMs", async () => {
-    const configPath = path.join(tmpDir, "config.json");
-    const old = { autoSaveDebounceMs: 2000, autoSaveCheckIntervalMs: 500 };
-    fs.writeFileSync(configPath, JSON.stringify(old));
-    await expect(readConfig(configPath)).resolves.toEqual(old);
-  });
-
-  it("returns null and logs for malformed JSON", async () => {
-    const configPath = path.join(tmpDir, "config.json");
-    fs.writeFileSync(configPath, "{ not json");
-    await expect(readConfig(configPath)).resolves.toBeNull();
-    expect(console.error).toHaveBeenCalledWith("[main] Failed to read config:", expect.any(Error));
-  });
-
-  it("returns null for an empty file", async () => {
-    const configPath = path.join(tmpDir, "config.json");
-    fs.writeFileSync(configPath, "");
-    await expect(readConfig(configPath)).resolves.toBeNull();
-  });
-
-  it("returns null and logs for a missing file", async () => {
-    await expect(readConfig(path.join(tmpDir, "missing.json"))).resolves.toBeNull();
-    expect(console.error).toHaveBeenCalledTimes(1);
-  });
-
-  it("returns null when the path is a directory", async () => {
-    await expect(readConfig(tmpDir)).resolves.toBeNull();
   });
 });
 

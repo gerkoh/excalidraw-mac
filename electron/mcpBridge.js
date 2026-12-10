@@ -172,7 +172,7 @@ const createRendererRouter = ({
     }
     const result = await ask(win, method, forwarded);
 
-    // The window renders the image; only main writes files, next to the drawing.
+    // The window renders the image; only main writes files (see electron/mcpExport.js).
     if (method === "export_image") {
       const { data, drawingPath, format, ...rest } = result;
       const saved = await writeExport({ drawingPath, format, data, fileName: params.fileName });
