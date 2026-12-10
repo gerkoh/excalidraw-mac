@@ -10,9 +10,12 @@ export const isFormula = (element) =>
   liveImage(element) && typeof element.customData?.latex === "string";
 export const isGraph = (element) =>
   liveImage(element) && Array.isArray(element.customData?.plot?.functions);
-const isMathImage = (element) => isFormula(element) || isGraph(element);
+// a block of highlighted code: customData.code = { source, language }
+export const isCodeBlock = (element) =>
+  liveImage(element) && typeof element.customData?.code?.source === "string";
+const isMathImage = (element) => isFormula(element) || isGraph(element) || isCodeBlock(element);
 
-// The formula or graph at a point in drawing coordinates; the top one when they overlap.
+// The formula, graph or code block at a point in drawing coordinates; the top one when they overlap.
 export const mathImageAt = (elements, x, y) => {
   for (let i = elements.length - 1; i >= 0; i -= 1) {
     const element = elements[i];
@@ -89,4 +92,15 @@ export const replaceGraph = (elements, id, plot, { next, previous }) => {
   const current = elements.find((element) => element.id === id);
   if (!isGraph(current)) throw new Error(`"${id}" is not a graph in this drawing.`);
   return replaceMathImage(elements, id, { ...current.customData, plot }, { next, previous });
+};
+
+// code: { source, language }
+export const insertCode = (elements, appState, code, rendered, at) =>
+  insertMathImage(elements, appState, { code }, rendered, at);
+
+// Redraws a code block from edited code, keeping any scaling the user gave it.
+export const replaceCode = (elements, id, code, { next, previous }) => {
+  const current = elements.find((element) => element.id === id);
+  if (!isCodeBlock(current)) throw new Error(`"${id}" is not a code block in this drawing.`);
+  return replaceMathImage(elements, id, { ...current.customData, code }, { next, previous });
 };
