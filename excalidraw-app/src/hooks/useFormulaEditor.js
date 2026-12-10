@@ -2,20 +2,26 @@ import { useCallback, useEffect, useState } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { renderLatex } from "../math/latex.js";
 import { renderPlot } from "../math/plot.js";
+import { renderCode } from "../code/codeBlock.js";
 import {
+  insertCode,
   insertFormula,
   insertGraph,
+  isCodeBlock,
   isGraph,
   mathImageAt,
+  replaceCode,
   replaceFormula,
   replaceGraph,
 } from "../math/formulaScene.js";
 
-// The formula and graph dialogs for one tab. Edit → Insert Formula… (⌘⇧M) and Insert Graph…
-// open them empty; double-clicking a formula or graph opens its dialog with what it was drawn
-// from. Each insert or edit is one undo step. `dialog` is null when closed, else
-//   { kind: "formula", initialLatex, color, id? } or { kind: "graph", plot, id? }
-// (id: the picture being edited; plot null for a new graph).
+// The formula, graph and code block dialogs for one tab. Edit → Insert Formula… (⌘⇧M),
+// Insert Graph… and Insert Code Block… open them empty; double-clicking a formula, graph or code
+// block opens its dialog with what it was drawn from. Each insert or edit is one undo step.
+// `dialog` is null when closed, else
+//   { kind: "formula", initialLatex, color, id? }, { kind: "graph", plot, id? }
+//   or { kind: "code", code, id? }
+// (id: the picture being edited; plot or code null for a new one).
 export default function useFormulaEditor({ api, active }) {
   const [dialog, setDialog] = useState(null);
 
@@ -27,6 +33,7 @@ export default function useFormulaEditor({ api, active }) {
         setDialog({ kind: "formula", initialLatex: "", color });
       }),
       window.electronAPI.onMenuInsertGraph(() => setDialog({ kind: "graph", plot: null })),
+      window.electronAPI.onMenuInsertCode(() => setDialog({ kind: "code", code: null })),
     ];
     return () => unsubscribes.forEach((unsubscribe) => unsubscribe?.());
   }, [active, api]);
@@ -45,6 +52,8 @@ export default function useFormulaEditor({ api, active }) {
       event.stopPropagation();
       if (isGraph(picture)) {
         setDialog({ kind: "graph", plot: picture.customData.plot, id: picture.id });
+      } else if (isCodeBlock(picture)) {
+        setDialog({ kind: "code", code: picture.customData.code, id: picture.id });
       } else {
         const { latex, color = "#1e1e1e" } = picture.customData;
         setDialog({ kind: "formula", initialLatex: latex, color, id: picture.id });
@@ -53,14 +62,21 @@ export default function useFormulaEditor({ api, active }) {
     [api],
   );
 
-  // value: the LaTeX for a formula, the plot for a graph; rendered: what the dialog previewed
+  // value: the LaTeX for a formula, the plot for a graph, { source, language } for code;
+  // rendered: what the dialog previewed
   const submit = useCallback(
     async (value, rendered) => {
       if (!api || !dialog) return;
       const elements = api.getSceneElementsIncludingDeleted();
       const appState = api.getAppState();
       let result;
-      if (dialog.kind === "graph" && dialog.id) {
+      if (dialog.kind === "code" && dialog.id) {
+        // the block as first drawn, to keep any scaling the user gave it
+        const previous = renderCode(dialog.code.source, { language: dialog.code.language });
+        result = replaceCode(elements, dialog.id, value, { next: rendered, previous });
+      } else if (dialog.kind === "code") {
+        result = insertCode(elements, appState, value, rendered);
+      } else if (dialog.kind === "graph" && dialog.id) {
         // redrawn at its current size, so labels stay sharp and the shape doesn't change
         const { width, height } = elements.find((element) => element.id === dialog.id);
         const next = renderPlot({ ...value, width, height });

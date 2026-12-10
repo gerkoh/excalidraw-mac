@@ -9,6 +9,7 @@ import { createImageFileCache } from "../utils/imageFileCache";
 import useFormulaEditor from "../hooks/useFormulaEditor";
 import FormulaDialog from "./FormulaDialog";
 import GraphDialog from "./GraphDialog";
+import CodeDialog from "./CodeDialog";
 import { LIBRARY_RETURN_URL } from "../../../shared/libraryUrl.mjs";
 
 // Excalidraw sizes itself to its parent; the formula dialog lays over it
@@ -110,6 +111,15 @@ const TabCanvas = memo(function TabCanvas({
           key={formulas.dialog.id ?? "new-graph"}
           theme={theme}
           initialPlot={formulas.dialog.plot}
+          onSubmit={formulas.submit}
+          onCancel={formulas.cancel}
+        />
+      )}
+      {formulas.dialog?.kind === "code" && (
+        <CodeDialog
+          key={formulas.dialog.id ?? "new-code"}
+          theme={theme}
+          initialCode={formulas.dialog.code}
           onSubmit={formulas.submit}
           onCancel={formulas.cancel}
         />
