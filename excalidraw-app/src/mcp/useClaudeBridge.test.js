@@ -61,3 +61,76 @@ describe("useClaudeBridge", () => {
     expect(result.current.claudeTabs.get("tab-1")).toBe("editing");
   });
 });
+
+// What Claude changed is outlined only once the user can see it: its tab must be the one
+// showing and the window must have focus.
+describe("useClaudeBridge flash", () => {
+  let focused;
+  const api = { getAppState: () => ({ isLoading: false }) };
+
+  beforeEach(() => {
+    focused = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+    window.electronAPI = { onMcpRequest: () => () => {}, sendMcpResponse: vi.fn() };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete window.electronAPI;
+  });
+
+  const setup = (activeId) => {
+    const sessionRef = { current: { activeId, tabs: [{ id: "tab-1" }, { id: "tab-2" }] } };
+    const hook = renderHook((props) => useClaudeBridge({ sessionRef, ...props }), {
+      initialProps: { activeId, sessionLoaded: false },
+    });
+    act(() => {
+      hook.result.current.apiReporter("tab-1")(api);
+      hook.result.current.apiReporter("tab-2")(api);
+    });
+    const switchTo = (tabId) => {
+      sessionRef.current = { ...sessionRef.current, activeId: tabId };
+      hook.rerender({ activeId: tabId, sessionLoaded: false });
+    };
+    const edit = (tabId, ids) => act(() => hook.result.current.markClaudeEdit(tabId, ids));
+    return { hook, switchTo, edit };
+  };
+
+  it("flashes right away in the tab the user is looking at", () => {
+    const { hook, edit } = setup("tab-1");
+    edit("tab-1", ["a"]);
+    expect(hook.result.current.flash).toMatchObject({ tabId: "tab-1", ids: ["a"], api });
+  });
+
+  it("waits for the user to switch to a background tab, gathering every edit", () => {
+    const { hook, switchTo, edit } = setup("tab-1");
+    edit("tab-2", ["a"]);
+    edit("tab-2", ["b", "a"]);
+    expect(hook.result.current.flash).toBeNull();
+    act(() => switchTo("tab-2"));
+    expect(hook.result.current.flash).toMatchObject({ tabId: "tab-2", ids: ["a", "b"] });
+
+    // shown once: coming back later doesn't replay it
+    act(() => hook.result.current.endFlash());
+    act(() => switchTo("tab-1"));
+    act(() => switchTo("tab-2"));
+    expect(hook.result.current.flash).toBeNull();
+  });
+
+  it("waits for the window to get focus when the user is in another app", () => {
+    const { hook, edit } = setup("tab-1");
+    focused = false;
+    edit("tab-1", ["a"]);
+    expect(hook.result.current.flash).toBeNull();
+    focused = true;
+    act(() => window.dispatchEvent(new window.Event("focus")));
+    expect(hook.result.current.flash).toMatchObject({ tabId: "tab-1", ids: ["a"] });
+  });
+
+  it("marks the tab but outlines nothing when nothing is left to show", () => {
+    const { hook, edit } = setup("tab-1");
+    edit("tab-1", []);
+    expect(hook.result.current.flash).toBeNull();
+    expect(hook.result.current.claudeTabs.get("tab-1")).toBe("editing");
+  });
+});

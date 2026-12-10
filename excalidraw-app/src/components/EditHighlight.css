@@ -1,0 +1,39 @@
+/* Outlines around what Claude just changed: Excalidraw's brand violet, fading in quickly,
+   holding, then fading out, like the classic "yellow fade" for changed content. */
+.edit-highlight {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+  --edit-highlight: #6965db;
+  animation: edit-highlight-fade 1400ms ease-out forwards;
+}
+
+.edit-highlight[data-theme="dark"] {
+  --edit-highlight: #a8a5ff;
+}
+
+.edit-highlight-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 2px solid var(--edit-highlight);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--edit-highlight) 8%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--edit-highlight) 18%, transparent);
+}
+
+@keyframes edit-highlight-fade {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

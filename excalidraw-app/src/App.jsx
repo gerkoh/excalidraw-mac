@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TabBar from "./components/TabBar";
+import EditHighlight from "./components/EditHighlight";
 import TabCanvas from "./components/TabCanvas";
 import useTheme from "./hooks/useTheme";
 import { useLibraryInstalls } from "./hooks/useLibrary";
@@ -280,6 +281,7 @@ export default function App() {
     openPath,
     loadTab,
     sessionLoaded: session !== null,
+    activeId: session?.activeId,
   });
 
   if (!session || theme === undefined || !configLoaded) return null;
@@ -316,6 +318,14 @@ export default function App() {
               />
             </CanvasLayer>
           ))}
+        {claude.flash?.tabId === session.activeId && (
+          <EditHighlight
+            key={claude.flash.key}
+            flash={claude.flash}
+            theme={theme}
+            onDone={claude.endFlash}
+          />
+        )}
       </div>
     </div>
   );
