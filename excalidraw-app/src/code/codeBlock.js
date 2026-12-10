@@ -94,6 +94,9 @@ const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'
 const decode = (text) => text.replace(/&(amp|lt|gt|quot|#x27|#39);/g, (_, name) => ENTITIES[name]);
 const escapeXml = (text) =>
   text.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+// Spaces as no-break spaces: Chromium drops leading spaces in an SVG picture even with
+// xml:space="preserve", which would lose indentation. In a monospace font they are as wide.
+const keepSpaces = (text) => text.replaceAll(" ", "\u00a0");
 
 // highlight.js's HTML (only <span class="hljs-…"> and escaped text) as lines of styled runs:
 // [[{ text, fill?, bold?, italic? }]]. Nested spans inherit what they don't set.
@@ -159,7 +162,7 @@ export const renderCode = (code, { language = "plaintext", fontSize = DEFAULT_FO
           bold && 'font-weight="bold"',
           italic && 'font-style="italic"',
         ].filter(Boolean);
-        const body = escapeXml(text);
+        const body = keepSpaces(escapeXml(text));
         return attrs.length ? `<tspan ${attrs.join(" ")}>${body}</tspan>` : body;
       })
       .join("");
@@ -170,7 +173,7 @@ export const renderCode = (code, { language = "plaintext", fontSize = DEFAULT_FO
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     `<rect x="0.5" y="0.5" width="${round(width - 1)}" height="${round(height - 1)}" rx="${radius}" fill="${THEME.background}" stroke="${THEME.border}"/>` +
-    `<g font-family="${FONT_FAMILY}" font-size="${fontSize}" fill="${THEME.text}" xml:space="preserve" style="white-space:pre">` +
+    `<g font-family="${FONT_FAMILY}" font-size="${fontSize}" fill="${THEME.text}">` +
     rows.join("") +
     `</g></svg>`;
   return { svg, width, height };

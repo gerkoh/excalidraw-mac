@@ -12,7 +12,7 @@ describe("renderCode", () => {
     expect(svg.match(/<text /g)).toHaveLength(4);
     expect(svg).toMatch(/<tspan fill="#cf222e">return<\/tspan>/); // keyword
     expect(svg).toMatch(/<tspan fill="#0a3069">&quot;a&lt;b&quot;<\/tspan>/); // string, escaped
-    expect(svg).toMatch(/<tspan fill="#6e7781" font-style="italic">\/\/ start<\/tspan>/);
+    expect(svg).toMatch(/<tspan fill="#6e7781" font-style="italic">\/\/\u00a0start<\/tspan>/);
     // the parser accepts it as XML, so it shows as an image
     const doc = new window.DOMParser().parseFromString(svg, "image/svg+xml");
     expect(doc.querySelector("parsererror")).toBeNull();
@@ -20,7 +20,7 @@ describe("renderCode", () => {
 
   it("colours Markdown headings, emphasis and inline code", () => {
     const { svg } = renderCode("# Title\nSome **bold** and `code`.", { language: "md" });
-    expect(svg).toMatch(/<tspan fill="#0550ae" font-weight="bold"># Title<\/tspan>/);
+    expect(svg).toMatch(/<tspan fill="#0550ae" font-weight="bold">#\u00a0Title<\/tspan>/);
     expect(svg).toMatch(/font-weight="bold">\*\*bold\*\*<\/tspan>/);
     expect(svg).toMatch(/<tspan fill="#57606a">`code`<\/tspan>/);
   });
@@ -32,8 +32,8 @@ describe("renderCode", () => {
     expect(wide.width).toBeGreaterThan(short.width);
     expect(tall.height).toBeGreaterThan(short.height);
     const { svg } = renderCode("if (x)\n\treturn;", { language: "cpp" });
-    expect(svg).toContain(">    <tspan");
-    expect(svg).toContain("white-space:pre");
+    // indentation survives as no-break spaces, which an SVG picture never collapses
+    expect(svg).toContain(">\u00a0\u00a0\u00a0\u00a0<tspan");
   });
 
   it("draws bigger with a bigger font size", () => {
