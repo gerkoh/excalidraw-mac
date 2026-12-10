@@ -157,9 +157,10 @@ const buildMenuTemplate = ({
         },
         // no shortcut: ⌘⇧G is Excalidraw's Ungroup
         { label: "Insert Graph…", click: () => sendToFocusedWindow("menu-insert-graph") },
-        // no shortcut: Excalidraw already uses the obvious ones (⌘⌥C copies styles)
+        // ⌘⇧C is free: Excalidraw's C shortcuts are ⌘⌥C (copy styles) and ⇧⌥C (copy as PNG)
         {
           label: "Insert Code Block…",
+          accelerator: "Cmd+Shift+C",
           click: () => sendToFocusedWindow("menu-insert-code"),
         },
       ],
