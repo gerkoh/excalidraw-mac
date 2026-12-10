@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import {
+  insertCode,
   insertFormula,
   insertGraph,
+  isCodeBlock,
   isFormula,
   isGraph,
   mathImageAt,
+  replaceCode,
   replaceFormula,
   replaceGraph,
 } from "./formulaScene.js";
@@ -118,5 +121,37 @@ describe("graphs", () => {
     const pair = { next: rendered(1, 1), previous: rendered(1, 1) };
     expect(() => replaceGraph([formula], formula.id, plot, pair)).toThrow(/not a graph/);
     expect(() => replaceFormula([graph], graph.id, "x", pair)).toThrow(/not a formula/);
+  });
+});
+
+describe("code blocks", () => {
+  const code = { source: "int main() {}", language: "cpp" };
+
+  it("insert like formulas, keeping their source and language, and are found by mathImageAt", () => {
+    const { element } = insertCode([], view, code, rendered(200, 40), { x: 10, y: 20 });
+    expect(element.customData).toEqual({ code });
+    expect([element.x, element.y]).toEqual([10, 20]);
+    expect(isCodeBlock(element)).toBe(true);
+    expect(isFormula(element) || isGraph(element)).toBe(false);
+    expect(mathImageAt([element], 50, 30)?.id).toBe(element.id);
+  });
+
+  it("replace in place at the user's scale", () => {
+    const { element } = insertCode([], view, code, rendered(200, 40));
+    const doubled = { ...element, width: 400, height: 80 };
+    const next = { source: "# Notes", language: "markdown" };
+    const result = replaceCode([doubled], element.id, next, {
+      next: rendered(100, 60),
+      previous: rendered(200, 40),
+    });
+    expect(result.element.customData).toEqual({ code: next });
+    expect([result.element.width, result.element.height]).toEqual([200, 120]);
+    expect([result.element.x, result.element.y]).toEqual([element.x, element.y]);
+  });
+
+  it("won't replace a formula with code", () => {
+    const { element: formula } = insertFormula([], view, "x", rendered(10, 10), "#1e1e1e");
+    const pair = { next: rendered(1, 1), previous: rendered(1, 1) };
+    expect(() => replaceCode([formula], formula.id, code, pair)).toThrow(/not a code block/);
   });
 });
