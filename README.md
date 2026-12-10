@@ -79,21 +79,22 @@ the app isn't running when Claude calls a tool, it is started.
 
 ### Tools
 
-| Tool              | What it does                                                                                 |
-| ----------------- | -------------------------------------------------------------------------------------------- |
-| `list_tabs`       | The open drawings: tab id, name, file path, unsaved changes, which tab is active             |
-| `read_drawing`    | A drawing's elements, what the user has selected, and what part of the canvas is in view     |
-| `view_drawing`    | Renders the drawing to a PNG so Claude can check its own work                                |
-| `fit_view`        | Zooms to everything or to given elements; `highlight` selects them to point at them          |
-| `draw_diagram`    | Draws boxes-and-arrows diagrams from nodes, edges and groups, laid out automatically (dagre) |
-| `add_elements`    | Adds shapes, text, arrows and lines; arrows attach to shapes so they follow them when moved  |
-| `update_elements` | Moves, resizes, restyles or retexts elements by id                                           |
-| `delete_elements` | Deletes elements by id (a shape's label goes with it)                                        |
-| `insert_math`     | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit               |
-| `plot_graph`      | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit       |
-| `export_image`    | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README  |
-| `new_tab`         | Opens a new Untitled tab                                                                     |
-| `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open             |
+| Tool              | What it does                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `list_tabs`       | The open drawings: tab id, name, file path, unsaved changes, which tab is active               |
+| `read_drawing`    | A drawing's elements, what the user has selected, and what part of the canvas is in view       |
+| `view_drawing`    | Renders the drawing to a PNG so Claude can check its own work                                  |
+| `fit_view`        | Zooms to everything or to given elements; `highlight` selects them to point at them            |
+| `draw_diagram`    | Draws boxes-and-arrows diagrams from nodes, edges and groups, laid out automatically (dagre)   |
+| `add_elements`    | Adds shapes, text, arrows and lines; arrows attach to shapes so they follow them when moved    |
+| `update_elements` | Moves, resizes, restyles or retexts elements by id                                             |
+| `delete_elements` | Deletes elements by id (a shape's label goes with it)                                          |
+| `insert_math`     | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit                 |
+| `plot_graph`      | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit         |
+| `insert_code`     | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit |
+| `export_image`    | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README    |
+| `new_tab`         | Opens a new Untitled tab                                                                       |
+| `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open               |
 
 ### Turning it off
 

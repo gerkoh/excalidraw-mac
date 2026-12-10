@@ -366,6 +366,65 @@ describe("handleMcpRequest", () => {
     });
   });
 
+  describe("insert_code", () => {
+    it("puts highlighted code at the given spot as one undo step, and read_drawing shows it", async () => {
+      const source = "int main() {\n  return 0;\n}";
+      const result = await handleMcpRequest(ctx, "insert_code", {
+        code: source,
+        language: "c++",
+        x: 30,
+        y: 40,
+      });
+      const api = apis["tab-1"];
+      expect(api.updates).toHaveLength(1);
+      expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
+      const [block] = api.updates[0].elements;
+      expect(block).toMatchObject({ id: result.id, type: "image", x: 30, y: 40 });
+      expect(block.customData).toEqual({ code: { source, language: "c++" } });
+      const [[files]] = api.addFiles.mock.calls;
+      expect(files[0].id).toBe(block.fileId);
+      expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1");
+
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.elements[0]).toMatchObject({
+        id: result.id,
+        type: "image",
+        code: { language: "c++", source },
+      });
+    });
+
+    it("replaces a block in place, keeping its language unless given a new one", async () => {
+      const first = await handleMcpRequest(ctx, "insert_code", {
+        code: "# Notes",
+        language: "markdown",
+        x: 0,
+        y: 0,
+      });
+      await handleMcpRequest(ctx, "insert_code", {
+        code: "# Notes\n\n- a much longer first bullet point",
+        replace: first.id,
+      });
+      const scene = apis["tab-1"].getSceneElements();
+      expect(scene).toHaveLength(1);
+      expect(scene[0].customData.code).toEqual({
+        source: "# Notes\n\n- a much longer first bullet point",
+        language: "markdown",
+      });
+      expect(scene[0].width).toBeGreaterThan(first.width);
+    });
+
+    it("explains languages it doesn't know, and ids that aren't code blocks, changing nothing", async () => {
+      await expect(
+        handleMcpRequest(ctx, "insert_code", { code: "x", language: "cobol" }),
+      ).rejects.toThrow(/cobol/);
+      const formula = await handleMcpRequest(ctx, "insert_math", { latex: "x", x: 0, y: 0 });
+      await expect(
+        handleMcpRequest(ctx, "insert_code", { code: "x", replace: formula.id }),
+      ).rejects.toThrow(/not a code block/);
+      expect(apis["tab-1"].addFiles).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("plot_graph", () => {
     it("plots functions as one undo step, and read_drawing shows the graph's source", async () => {
       const result = await handleMcpRequest(ctx, "plot_graph", {

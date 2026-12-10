@@ -322,6 +322,35 @@ const TOOLS = [
     }),
   },
   {
+    name: "insert_code",
+    description:
+      "Put a block of source code into a drawing, syntax-highlighted on a light panel in a " +
+      "monospace font, e.g. the function a diagram explains or a Markdown snippet. The block " +
+      "is a picture that keeps its code: read_drawing lists it as an image with `code`, and " +
+      "the user can double-click it to edit. Languages: cpp, markdown, c, python, javascript, " +
+      "typescript, bash, json, yaml, sql, plaintext (aliases such as c++ or md work). Without " +
+      "x/y it goes in the middle of the user's view. To change a block, pass its id as " +
+      "`replace` with the full new code; it is redrawn in place, at the size the user gave it. " +
+      "Each call is one undo step.",
+    inputSchema: z.object({
+      tabId,
+      code: z.string().min(1).max(20000).describe("The code, without Markdown fences."),
+      language: z
+        .string()
+        .optional()
+        .describe('e.g. "cpp" or "markdown"; default "plaintext" (or the replaced block\'s).'),
+      x: z.number().optional().describe("Left edge."),
+      y: z.number().optional().describe("Top edge."),
+      fontSize: z
+        .number()
+        .min(8)
+        .max(48)
+        .optional()
+        .describe("Text size in px, default 16. New blocks only."),
+      replace: z.string().optional().describe("Id of a code block to redraw with this code."),
+    }),
+  },
+  {
     name: "new_tab",
     description:
       "Open a new, empty Untitled tab and make it active. It is not saved to disk until the user " +

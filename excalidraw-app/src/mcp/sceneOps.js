@@ -52,6 +52,11 @@ export const summarizeElements = (elements) => {
             ...(plot.yRange && { yRange: plot.yRange }),
           };
         }
+        // a block of highlighted code, from insert_code or the code dialog
+        const code = element.type === "image" ? element.customData?.code : undefined;
+        if (typeof code?.source === "string") {
+          summary.code = { language: code.language, source: code.source };
+        }
         const label = labelOf(element);
         if (label !== undefined) summary.label = label;
         // a frame's title, which add_elements also takes as its label

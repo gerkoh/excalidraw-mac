@@ -177,6 +177,15 @@ describe("tools", () => {
     ).toEqual({ functions: [{ expression: "x", color: "#e03131" }], xRange: [0, 1] });
   });
 
+  it("insert_code needs code and takes a language, spot, size or a block to replace", () => {
+    const code = TOOLS.find((tool) => tool.name === "insert_code").inputSchema;
+    expect(code.safeParse({ language: "cpp" }).success).toBe(false);
+    expect(code.safeParse({ code: "" }).success).toBe(false);
+    expect(code.safeParse({ code: "x", fontSize: 100 }).success).toBe(false);
+    const full = { code: "int a;", language: "cpp", x: 1, y: 2, fontSize: 20, replace: "c1" };
+    expect(code.parse(full)).toEqual(full);
+  });
+
   it("turns replies into text or image results, and failures into tool errors", () => {
     const view = TOOLS.find((tool) => tool.name === "view_drawing");
     expect(
