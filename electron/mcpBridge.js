@@ -18,6 +18,7 @@ const MCP_METHODS = [
   "delete_elements",
   "insert_math",
   "plot_graph",
+  "insert_code",
   "new_tab",
   "open_file",
 ];

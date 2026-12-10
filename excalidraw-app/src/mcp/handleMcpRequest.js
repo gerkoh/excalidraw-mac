@@ -8,11 +8,15 @@ import { embedSceneInPng } from "../utils/pngScene.js";
 import { MAX_TABS } from "../../../electron/tabSession.js";
 import { renderLatex } from "../math/latex.js";
 import { renderPlot } from "../math/plot.js";
+import { renderCode } from "../code/codeBlock.js";
 import {
+  insertCode,
   insertFormula,
   insertGraph,
+  isCodeBlock,
   isFormula,
   isGraph,
+  replaceCode,
   replaceFormula,
   replaceGraph,
 } from "../math/formulaScene.js";
@@ -60,7 +64,7 @@ const describeTab = (tab, activeId) => ({
 const round = (value) => Math.round(value * 100) / 100;
 const drawingPath = (filePath) => (/\.(png|svg)$/i.test(filePath ?? "") ? null : filePath);
 
-// Puts a new or redrawn formula or graph into the scene as one undo step and shows it.
+// Puts a new or redrawn formula, graph or code block into the scene as one undo step and shows it.
 const placeMathImage = (ctx, api, tab, result) => {
   api.addFiles([result.file]);
   applyScene(api, result.elements);
@@ -352,6 +356,32 @@ const handlers = {
     } else {
       const rendered = renderPlot({ ...plot, width, height });
       result = insertGraph(scene, api.getAppState(), plot, rendered, { x, y });
+    }
+    return placeMathImage(ctx, api, tab, result);
+  },
+
+  // Highlights first, so a language it doesn't know fails before anything changes.
+  insert_code: async (ctx, { tabId, code, language, x, y, fontSize, replace } = {}) => {
+    const { tab } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const scene = api.getSceneElementsIncludingDeleted();
+    let result;
+    if (replace !== undefined) {
+      const current = scene.find((element) => element.id === replace);
+      if (!isCodeBlock(current)) {
+        throw new Error(
+          `"${replace}" is not a code block in this drawing; read_drawing lists code blocks with their code.`,
+        );
+      }
+      const previousCode = current.customData.code;
+      const previous = renderCode(previousCode.source, { language: previousCode.language });
+      const next = renderCode(code, { language: language ?? previousCode.language });
+      const block = { source: code, language: language ?? previousCode.language };
+      result = replaceCode(scene, replace, block, { next, previous });
+    } else {
+      const rendered = renderCode(code, { language: language ?? "plaintext", fontSize });
+      const block = { source: code, language: language ?? "plaintext" };
+      result = insertCode(scene, api.getAppState(), block, rendered, { x, y });
     }
     return placeMathImage(ctx, api, tab, result);
   },
