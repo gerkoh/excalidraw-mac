@@ -34,4 +34,22 @@ describe("highlightRects", () => {
     const rects = highlightRects(elements, ["label", "shape", "gone", "nope"], view);
     expect(rects.map((rect) => rect.id)).toEqual(["shape"]);
   });
+
+  it("leaves arrows attached to shapes to the shapes, but outlines a loose arrow", () => {
+    const elements = [
+      box("a"),
+      box("link", { type: "arrow", startBinding: { elementId: "a" }, endBinding: null }),
+      box("loose", {
+        type: "arrow",
+        points: [
+          [0, 0],
+          [200, 80],
+        ],
+        startBinding: null,
+        endBinding: null,
+      }),
+    ];
+    const rects = highlightRects(elements, ["a", "link", "loose"], view);
+    expect(rects.map((rect) => rect.id)).toEqual(["a", "loose"]);
+  });
 });

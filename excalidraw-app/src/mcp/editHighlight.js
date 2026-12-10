@@ -5,15 +5,17 @@ import { getCommonBounds } from "@excalidraw/excalidraw";
 const PAD = 6;
 
 // Where to outline the elements Claude changed, in pixels from the canvas's top-left corner
-// at the current scroll and zoom. A label counts as its shape, and elements deleted since
-// are skipped.
+// at the current scroll and zoom. A label counts as its shape. An arrow or line attached to a
+// shape is left to the shapes, whose outlines already show it: outlining it too fills the gap
+// between them. Elements deleted since are skipped.
 export const highlightRects = (elements, ids, { scrollX, scrollY, zoom }) => {
   const byId = new Map(elements.map((element) => [element.id, element]));
   const shown = new Set();
   for (const id of ids) {
     const element = byId.get(id);
     const target = element?.containerId ? byId.get(element.containerId) : element;
-    if (target && !target.isDeleted) shown.add(target);
+    const connects = target?.startBinding || target?.endBinding;
+    if (target && !target.isDeleted && !connects) shown.add(target);
   }
   return [...shown].map((element) => {
     const [x1, y1, x2, y2] = getCommonBounds([element]);
