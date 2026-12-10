@@ -174,3 +174,35 @@
 .formula-dialog-range input:focus {
   border-color: var(--fd-accent);
 }
+
+/* Code blocks: a wider sheet, a taller field, and the language beside the title. */
+.code-dialog {
+  width: min(720px, calc(100% - 48px));
+}
+
+.code-dialog textarea {
+  min-height: 180px;
+  tab-size: 4;
+  white-space: pre;
+}
+
+.code-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.code-dialog-header h2 {
+  margin: 0;
+}
+
+.code-dialog-header select {
+  padding: 6px 8px;
+  border: 1px solid var(--fd-border);
+  border-radius: 8px;
+  background: var(--fd-field);
+  color: var(--fd-text);
+  font: inherit;
+}

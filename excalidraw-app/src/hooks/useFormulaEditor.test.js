@@ -5,12 +5,16 @@ import useFormulaEditor from "./useFormulaEditor";
 import { renderLatex } from "../math/latex.js";
 import { insertFormula, insertGraph } from "../math/formulaScene.js";
 import { renderPlot } from "../math/plot.js";
+import { renderCode } from "../code/codeBlock.js";
+import { insertCode } from "../math/formulaScene.js";
 
 let menuHandler;
 let graphMenuHandler;
+let codeMenuHandler;
 beforeEach(() => {
   menuHandler = undefined;
   graphMenuHandler = undefined;
+  codeMenuHandler = undefined;
   window.electronAPI = {
     onMenuInsertFormula: vi.fn((callback) => {
       menuHandler = callback;
@@ -22,6 +26,12 @@ beforeEach(() => {
       graphMenuHandler = callback;
       return () => {
         graphMenuHandler = undefined;
+      };
+    }),
+    onMenuInsertCode: vi.fn((callback) => {
+      codeMenuHandler = callback;
+      return () => {
+        codeMenuHandler = undefined;
       };
     }),
   };
@@ -167,5 +177,40 @@ describe("useFormulaEditor", () => {
     const [updated] = api.updateScene.mock.calls[0][0].elements;
     expect(updated.id).toBe(placed.element.id);
     expect(updated.customData.plot).toEqual(next);
+  });
+
+  it("Insert Code Block… opens the code dialog, and inserting adds the block", async () => {
+    const api = fakeApi();
+    const { result } = renderHook(() => useFormulaEditor({ api, active: true }));
+    act(() => codeMenuHandler());
+    expect(result.current.dialog).toEqual({ kind: "code", code: null });
+
+    const code = { source: "int x = 1;", language: "cpp" };
+    await act(() => result.current.submit(code, renderCode(code.source, code)));
+    const update = api.updateScene.mock.calls[0][0];
+    const [block] = update.elements;
+    expect(block.customData).toEqual({ code });
+    expect(update.appState.selectedElementIds).toEqual({ [block.id]: true });
+    expect(update.captureUpdate).toBe(CaptureUpdateAction.IMMEDIATELY);
+    expect(result.current.dialog).toBe(null);
+  });
+
+  it("double-clicking a code block edits it, keeping the size the user gave it", async () => {
+    const code = { source: "int x = 1;", language: "cpp" };
+    const first = renderCode(code.source, code);
+    const placed = insertCode([], fakeApi().appState, code, first);
+    const doubled = { ...placed.element, width: first.width * 2, height: first.height * 2 };
+    const api = fakeApi([doubled]);
+    const { result } = renderHook(() => useFormulaEditor({ api, active: true }));
+    act(() => result.current.onDoubleClickCapture(doubleClick(500, 440)));
+    expect(result.current.dialog).toEqual({ kind: "code", code, id: placed.element.id });
+
+    const next = { source: "# Notes\n- one", language: "markdown" };
+    const rendered = renderCode(next.source, next);
+    await act(() => result.current.submit(next, rendered));
+    const [updated] = api.updateScene.mock.calls[0][0].elements;
+    expect(updated.id).toBe(placed.element.id);
+    expect(updated.customData.code).toEqual(next);
+    expect(updated.width).toBeCloseTo(rendered.width * 2);
   });
 });

@@ -251,6 +251,14 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-graph");
   });
 
+  it("Edit → Insert Code Block… asks the focused window to open the code dialog", () => {
+    const { findMenu, focusedWindow } = setup();
+    const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert Code Block…");
+    expect(item.accelerator).toBeUndefined();
+    item.click();
+    expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-code");
+  });
+
   it("keeps the standard roles in the app, Edit, View and Window menus", () => {
     const { findMenu, template } = setup();
     const roles = (menu) => menu.submenu.filter((item) => item.role).map((item) => item.role);
