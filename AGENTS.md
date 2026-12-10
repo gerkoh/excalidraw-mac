@@ -1,0 +1,89 @@
+# Agent instructions
+
+## Git conventions
+
+### Branches
+
+Format: `<type>/<description>`. Trunk branches (`main`, `master`, `develop`) take no prefix.
+
+**Types** (use the short form, matching the commit type):
+
+| Type | For |
+|---|---|
+| `feat/` | a new feature |
+| `fix/` | a bug fix |
+| `hotfix/` | an urgent fix to production |
+| `release/` | preparing a release, e.g. `release/v1.2.0` |
+| `chore/` | non-code work: dependencies, tooling, config |
+| `docs/`, `refactor/`, `test/`, `perf/`, `build/`, `ci/` | my extension: same meaning as the commit types below |
+
+Don't use the agent-source prefixes (`ai/`, `claude/`, `codex/`, `copilot/`, `cursor/`): name the
+branch for what it does, not who wrote it.
+
+**Description rules:**
+- Only lowercase `a-z`, digits `0-9`, hyphens between words, and dots (for versions).
+- No uppercase, spaces, underscores or other characters.
+- No consecutive, leading or trailing hyphens or dots, and no hyphen next to a dot.
+- Short but descriptive. Include a ticket number when there is one, lowercased:
+  `feat/proj-123-new-login`.
+
+Valid: `feat/add-login-page`, `fix/header-overflow`, `chore/upgrade-node-v20.11`, `release/v1.2.0`.
+Invalid: `Feat/Add-Login`, `feat/new--login`, `feat/-new-login`, `fix/header_bug`, `fix/header bug`,
+`release/v1.2.0.`, `wip/stuff`.
+
+### Commits
+
+```
+<type>[(scope)][!]: <description>
+
+[body]
+
+[footer(s)]
+```
+
+**Header:**
+- `type` is required, `scope` optional: a noun naming the part of the codebase, in parentheses,
+  e.g. `feat(parser): …`.
+- A colon and one space, then the description: a short, imperative, lowercase summary with no
+  trailing period (`add retry to upload`, not `Added retry to upload.`). Aim for ≤ 72 characters.
+
+**Types:**
+
+| Type | For | SemVer |
+|---|---|---|
+| `feat` | a new feature (required for features) | minor |
+| `fix` | a bug fix (required for fixes) | patch |
+| `docs` | documentation only | — |
+| `style` | formatting, whitespace; no behaviour change | — |
+| `refactor` | restructuring with no behaviour change | — |
+| `perf` | a performance improvement | — |
+| `test` | adding or fixing tests | — |
+| `build` | build system or dependencies | — |
+| `ci` | CI configuration and scripts | — |
+| `chore` | other maintenance that doesn't touch src or tests | — |
+| `revert` | reverting earlier commits; list them in a `Refs:` footer | — |
+
+**Body:** separated from the header by one blank line. Explain *what* changed and *why*, not how;
+free-form, any number of paragraphs. Always include one unless the header says it all
+(e.g. `docs: fix typo in README`).
+
+**Footers:** one blank line after the body, git-trailer style: `Token: value` or `Token #value`.
+Tokens use `-` for spaces (`Reviewed-by`, `Refs`, `Closes`, `Co-Authored-By`), e.g. `Refs: #123`.
+
+**Breaking changes** (any type; means a major version bump), marked either way or both:
+- `!` before the colon: `feat(api)!: drop the v1 endpoints`.
+- A footer, uppercase exactly: `BREAKING CHANGE: <what breaks and how to migrate>`
+  (`BREAKING-CHANGE` is equivalent).
+
+**One commit per logical change.** If a commit fits more than one type, split it.
+
+Example:
+
+```
+fix(upload): retry on 503 before failing
+
+The storage API returns 503 during its nightly rollover. Uploads now retry
+three times with exponential backoff instead of failing on the first error.
+
+Refs: #241
+```
