@@ -194,15 +194,20 @@
   }
 }
 
-/* Leaves shorter and quieter than it came: a plain fade. useClaudeBridge removes it after
-   MARKER_EXIT_MS, so keep the two durations in step. */
+/* Leaves shorter and quieter than it came: it fades while its slot closes, so the title
+   slides left into place instead of jumping once the badge is removed. Closing the slot takes
+   the width and the main button's 8px gap (a -8px margin cancels it). useClaudeBridge removes
+   the badge after MARKER_EXIT_MS, so keep the two durations in step. */
 .drawing-tab-claude[data-leaving="true"] {
+  overflow: hidden;
   animation: drawing-tab-claude-out 100ms ease-in forwards;
 }
 
 @keyframes drawing-tab-claude-out {
   to {
     opacity: 0;
+    width: 0;
+    margin-right: -8px;
   }
 }
 
