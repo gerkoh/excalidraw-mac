@@ -100,7 +100,8 @@ describe("handleMcpRequest", () => {
     expect(api.updates).toHaveLength(1);
     expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
     expect(api.scrollToContent).toHaveBeenCalled();
-    expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1");
+    // the new shapes and arrow are outlined for the user
+    expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1", ["a", "b", "a-to-b-0"]);
     // the drawing font loads, with the request's text, before anything is measured
     expect(ctx.loadFonts).toHaveBeenCalledWith(expect.stringContaining("Browser"));
     expect(apis["tab-2"].updates).toHaveLength(0);
@@ -122,7 +123,10 @@ describe("handleMcpRequest", () => {
     });
     await handleMcpRequest(ctx, "update_elements", { updates: [{ id: "box", x: 40 }] });
     expect((await handleMcpRequest(ctx, "read_drawing")).elements[0].x).toBe(40);
+    expect(ctx.markClaudeEdit).toHaveBeenLastCalledWith("tab-1", ["box"]);
     await handleMcpRequest(ctx, "delete_elements", { ids: ["box"] });
+    // the tab is marked, but there is nothing left to outline
+    expect(ctx.markClaudeEdit).toHaveBeenLastCalledWith("tab-1", []);
     expect((await handleMcpRequest(ctx, "read_drawing")).elements).toEqual([]);
   });
 
@@ -306,7 +310,7 @@ describe("handleMcpRequest", () => {
       expect(formula.customData).toEqual({ latex: "e^{i\\pi} + 1 = 0", color: "#1971c2" });
       const [[files]] = api.addFiles.mock.calls;
       expect(files[0].id).toBe(formula.fileId);
-      expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1");
+      expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1", [result.id]);
       expect(api.scrollToContent).toHaveBeenCalled();
       expect(result).toMatchObject({
         tabId: "tab-1",
@@ -383,7 +387,7 @@ describe("handleMcpRequest", () => {
       expect(block.customData).toEqual({ code: { source, language: "c++" } });
       const [[files]] = api.addFiles.mock.calls;
       expect(files[0].id).toBe(block.fileId);
-      expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1");
+      expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1", [result.id]);
 
       const read = await handleMcpRequest(ctx, "read_drawing");
       expect(read.elements[0]).toMatchObject({

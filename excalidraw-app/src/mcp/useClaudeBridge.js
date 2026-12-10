@@ -13,14 +13,19 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Answers Claude's tool calls for this window: keeps every tab's Excalidraw editor,
 // runs each request through handleMcpRequest, and tracks which tabs Claude just edited.
-const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded }) => {
+// The elements Claude changed are outlined (flash) once the user sees them: right away in
+// the tab they're looking at, otherwise when they switch to that tab or back to the window.
+const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded, activeId }) => {
   const apisRef = useRef(new Map());
   const reportersRef = useRef(new Map());
   const timersRef = useRef(new Map());
+  const unseenRef = useRef(new Map());
+  const flashCountRef = useRef(0);
   const openPathRef = useRef(openPath);
   const loadTabRef = useRef(loadTab);
   // tabId -> "editing" while the marker shows, "leaving" while it fades out.
   const [claudeTabs, setClaudeTabs] = useState(() => new Map());
+  const [flash, setFlash] = useState(null);
 
   useEffect(() => {
     openPathRef.current = openPath;
@@ -36,6 +41,7 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded 
         else {
           apisRef.current.delete(tabId);
           reportersRef.current.delete(tabId);
+          unseenRef.current.delete(tabId);
         }
       };
       reportersRef.current.set(tabId, reporter);
@@ -43,31 +49,66 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded 
     return reporter;
   }, []);
 
-  const markClaudeEdit = useCallback((tabId) => {
-    const setStatus = (status) =>
-      setClaudeTabs((current) => {
-        const next = new Map(current);
-        if (status) next.set(tabId, status);
-        else next.delete(tabId);
-        return next;
-      });
-    const later = (ms, run) =>
-      timersRef.current.set(
-        tabId,
-        setTimeout(() => {
-          timersRef.current.delete(tabId);
-          run();
-        }, ms),
-      );
+  // Outlines what Claude changed in a tab, if the user is looking at it now.
+  const showUnseen = useCallback(
+    (tabId) => {
+      const ids = unseenRef.current.get(tabId);
+      const api = apisRef.current.get(tabId);
+      if (!ids || !api || sessionRef.current?.activeId !== tabId || !document.hasFocus()) return;
+      unseenRef.current.delete(tabId);
+      flashCountRef.current += 1;
+      setFlash({ key: flashCountRef.current, tabId, api, ids: [...ids] });
+    },
+    [sessionRef],
+  );
 
-    // Another edit while the marker fades brings it straight back.
-    clearTimeout(timersRef.current.get(tabId));
-    setStatus("editing");
-    later(MARKER_MS, () => {
-      setStatus("leaving");
-      later(MARKER_EXIT_MS, () => setStatus(null));
-    });
-  }, []);
+  const markClaudeEdit = useCallback(
+    (tabId, ids = []) => {
+      if (ids.length > 0) {
+        const unseen = unseenRef.current.get(tabId) ?? new Set();
+        ids.forEach((id) => unseen.add(id));
+        unseenRef.current.set(tabId, unseen);
+        showUnseen(tabId);
+      }
+
+      const setStatus = (status) =>
+        setClaudeTabs((current) => {
+          const next = new Map(current);
+          if (status) next.set(tabId, status);
+          else next.delete(tabId);
+          return next;
+        });
+      const later = (ms, run) =>
+        timersRef.current.set(
+          tabId,
+          setTimeout(() => {
+            timersRef.current.delete(tabId);
+            run();
+          }, ms),
+        );
+
+      // Another edit while the marker fades brings it straight back.
+      clearTimeout(timersRef.current.get(tabId));
+      setStatus("editing");
+      later(MARKER_MS, () => {
+        setStatus("leaving");
+        later(MARKER_EXIT_MS, () => setStatus(null));
+      });
+    },
+    [showUnseen],
+  );
+
+  useEffect(() => {
+    if (activeId) showUnseen(activeId);
+    const onFocus = () => {
+      const current = sessionRef.current?.activeId;
+      if (current) showUnseen(current);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [activeId, showUnseen, sessionRef]);
+
+  const endFlash = useCallback(() => setFlash(null), []);
 
   useEffect(() => {
     const timers = timersRef.current;
@@ -134,7 +175,7 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded 
     if (sessionLoaded) window.electronAPI.mcpReady?.();
   }, [sessionLoaded]);
 
-  return { apiReporter, claudeTabs };
+  return { apiReporter, claudeTabs, flash, endFlash, markClaudeEdit };
 };
 
 export default useClaudeBridge;

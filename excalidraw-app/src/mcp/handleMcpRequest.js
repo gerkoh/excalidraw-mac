@@ -45,7 +45,8 @@ import {
 //   addTab(): string | null                               new tab id, or null at the tab cap
 //   openPath(filePath): Promise<string | null>            id of the tab showing that file;
 //                                                         throws TAB_LIMIT_ERROR when the window is full
-//   markClaudeEdit(tabId): void                           flashes the "Claude" marker on the tab
+//   markClaudeEdit(tabId, ids): void                      flashes the "Claude" marker on the tab
+//                                                         and outlines ids once the user sees it
 //   exportPng?(api): Promise<string>                      base64 PNG (injectable for tests)
 // }
 
@@ -68,7 +69,7 @@ const drawingPath = (filePath) => (/\.(png|svg)$/i.test(filePath ?? "") ? null :
 const placeMathImage = (ctx, api, tab, result) => {
   api.addFiles([result.file]);
   applyScene(api, result.elements);
-  ctx.markClaudeEdit(tab.id);
+  ctx.markClaudeEdit(tab.id, [result.element.id]);
   fitCamera(api, [result.element]);
   const { id, width, height } = result.element;
   return { tabId: tab.id, id, width: round(width), height: round(height) };
@@ -169,13 +170,15 @@ const applyScene = (api, elements) => {
   api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
 };
 
-const editTab = async (ctx, tabId, edit, params) => {
+// changed(result) names the elements to outline for the user: what Claude added or edited,
+// not the shapes an arrow merely got bound to.
+const editTab = async (ctx, tabId, edit, params, changed = () => []) => {
   const { tab } = resolveTab(ctx, tabId);
   const api = await ctx.waitForApi(tab.id);
   await (ctx.loadFonts ?? loadDrawingFonts)(JSON.stringify(params ?? {}));
   const result = edit(api.getSceneElementsIncludingDeleted());
   applyScene(api, result.elements);
-  ctx.markClaudeEdit(tab.id);
+  ctx.markClaudeEdit(tab.id, changed(result));
   return { api, tab, result };
 };
 
@@ -279,6 +282,7 @@ const handlers = {
       tabId,
       (scene) => addElements(scene, elements, { placement }),
       elements,
+      (done) => idsOf(done.added),
     );
     showAdded(api, result.added);
     return { tabId: tab.id, addedIds: idsOf(result.added) };
@@ -286,11 +290,13 @@ const handlers = {
 
   draw_diagram: async (ctx, { tabId, nodes, edges, direction, groups } = {}) => {
     const specs = layoutDiagram({ nodes, edges, direction, groups });
-    const { api, tab, result } = await editTab(ctx, tabId, (scene) => addElements(scene, specs), {
-      nodes,
-      edges,
-      groups,
-    });
+    const { api, tab, result } = await editTab(
+      ctx,
+      tabId,
+      (scene) => addElements(scene, specs),
+      { nodes, edges, groups },
+      (done) => idsOf(done.added),
+    );
     showAdded(api, result.added);
     return { tabId: tab.id, addedIds: idsOf(result.added) };
   },
@@ -302,6 +308,7 @@ const handlers = {
       tabId,
       (scene) => ({ elements: updateElements(scene, updates) }),
       updates,
+      () => updates.map((update) => update.id),
     );
     return { tabId: tab.id, updatedIds: updates.map((update) => update.id) };
   },

@@ -1,0 +1,28 @@
+import { getCommonBounds } from "@excalidraw/excalidraw";
+
+// Room between an element and its outline, in screen pixels, so the outline never covers
+// the stroke it marks.
+const PAD = 6;
+
+// Where to outline the elements Claude changed, in pixels from the canvas's top-left corner
+// at the current scroll and zoom. A label counts as its shape, and elements deleted since
+// are skipped.
+export const highlightRects = (elements, ids, { scrollX, scrollY, zoom }) => {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const shown = new Set();
+  for (const id of ids) {
+    const element = byId.get(id);
+    const target = element?.containerId ? byId.get(element.containerId) : element;
+    if (target && !target.isDeleted) shown.add(target);
+  }
+  return [...shown].map((element) => {
+    const [x1, y1, x2, y2] = getCommonBounds([element]);
+    return {
+      id: element.id,
+      left: (x1 + scrollX) * zoom.value - PAD,
+      top: (y1 + scrollY) * zoom.value - PAD,
+      width: (x2 - x1) * zoom.value + PAD * 2,
+      height: (y2 - y1) * zoom.value + PAD * 2,
+    };
+  });
+};
