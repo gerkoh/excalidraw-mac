@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { parseInitialData } from "../utils/sceneUtils";
-import { blankInitialData } from "../utils/newDrawingDefaults";
+import { blankInitialData } from "../../../shared/newDrawingDefaults.mjs";
 
 // Loads one tab's drawing and hands the shell that tab's save actions.
 // saver is the save controller from useAutoSave; it owns the current file path and dirty state.

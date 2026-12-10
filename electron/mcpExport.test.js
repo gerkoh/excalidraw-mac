@@ -8,13 +8,13 @@ import { describe, expect, it, vi } from "vitest";
 const require = createRequire(import.meta.url);
 const {
   exportPathFor,
-  expandHome,
   resolveExportFolder,
   pickExportTarget,
   rememberExportSource,
   writeExport,
 } = require("./mcpExport");
 const { writeFileAtomic } = require("./atomicWrite");
+const { expandHome } = require("./config");
 
 describe("exportPathFor", () => {
   it("puts the image next to its drawing, named after it unless told otherwise", () => {

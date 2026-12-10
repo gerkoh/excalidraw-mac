@@ -5,7 +5,7 @@ import useTheme from "./hooks/useTheme";
 import { useLibraryInstalls } from "./hooks/useLibrary";
 import useClaudeBridge from "./mcp/useClaudeBridge";
 import { keepTextEditingOnAppSwitch } from "./utils/keepTextEditing";
-import { newDrawingAppState } from "./utils/newDrawingDefaults";
+import { newDrawingAppState } from "../../shared/newDrawingDefaults.mjs";
 import { canAddTab } from "../../electron/tabSession.js";
 import {
   addBlankTab,

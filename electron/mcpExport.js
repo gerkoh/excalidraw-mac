@@ -1,6 +1,7 @@
 const { Buffer } = require("buffer");
 const path = require("path");
 const { isAllowedPath } = require("./fileService");
+const { expandHome } = require("./config");
 
 // Where export_image writes, and the writing itself. An image is named after its drawing
 // (plan.excalidraw -> plan.png), or a plain file name Claude gives; Claude never picks a folder.
@@ -39,15 +40,6 @@ const exportPathFor = (drawingPath, format, fileName) => {
   checkFormat(format);
   const base = exportBaseName(drawingPath, fileName);
   return path.join(path.dirname(drawingPath), `${base}.${format}`);
-};
-
-// "~" and "~/x" -> the home folder, like a shell. Null for anything that isn't a usable folder.
-const expandHome = (dir, homeDir) => {
-  if (typeof dir !== "string" || dir.trim() === "") return null;
-  const trimmed = dir.trim();
-  if (trimmed === "~") return homeDir;
-  if (trimmed.startsWith("~/")) return path.join(homeDir, trimmed.slice(2));
-  return trimmed;
 };
 
 // The folder export_image writes to, from config.json: `exportDir`, else `defaultOpenDir`.
@@ -124,7 +116,6 @@ const writeExport = async ({ drawingPath, format, data, fileName }, deps) => {
 module.exports = {
   EXPORT_FORMATS,
   exportPathFor,
-  expandHome,
   resolveExportFolder,
   pickExportTarget,
   rememberExportSource,

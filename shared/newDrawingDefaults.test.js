@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { blankInitialData, newDrawingAppState } from "./newDrawingDefaults";
+import { blankInitialData, newDrawingAppState } from "./newDrawingDefaults.mjs";
 
 describe("newDrawingAppState", () => {
   it("changes nothing when the block is missing or empty", () => {

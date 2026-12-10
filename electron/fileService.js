@@ -12,19 +12,6 @@ const isAllowedPath = (filePath) => {
 // untitled copy: only .excalidraw files are ever written.
 const isOpenablePath = (filePath) => isAllowedPath(filePath) || isImagePath(filePath);
 
-// --- Config ---
-
-// read config from file
-const readConfig = async (configPath) => {
-  try {
-    const content = await fs.promises.readFile(configPath, "utf-8");
-    return JSON.parse(content);
-  } catch (err) {
-    console.error("[main] Failed to read config:", err);
-    return null;
-  }
-};
-
 // --- Drawings ---
 
 // returns file content (for an image, the drawing inside it), or null if the path is
@@ -64,4 +51,4 @@ const writeDrawing = async (filePath, content) => {
   }
 };
 
-module.exports = { isAllowedPath, isOpenablePath, readConfig, readDrawing, writeDrawing };
+module.exports = { isAllowedPath, isOpenablePath, readDrawing, writeDrawing };

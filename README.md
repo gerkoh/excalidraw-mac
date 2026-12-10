@@ -192,35 +192,36 @@ sequenceDiagram
 
 ### Module Layout
 
-| Path                                             | Process  | Role                                                                                                     |
-| ------------------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------- |
-| `main.js`                                        | main     | Wiring only: IPC handlers, windows, menu, OS `open-file`                                                 |
-| `electron/fileService.js`                        | main     | Path validation, config reading, reading and writing `.excalidraw` files                                 |
-| `electron/atomicWrite.js`                        | main     | Atomic file write (temp file, fsync, rename) used for every drawing write                                |
-| `electron/menu.js`                               | main     | Builds the application menu template (Electron calls are passed in)                                      |
-| `electron/document.js`                           | main     | Window title + proxy icon, "file became current" (lastOpenedPath + Open Recent), OS `open-file` handling |
-| `electron/theme.js`                              | main     | Appearance preference, effective theme, `nativeTheme.themeSource`, Appearance menu                       |
-| `electron/unsavedChanges.js`                     | main     | "Save changes?" prompt: when to ask, and what each answer means (pure, see #4)                           |
-| `electron/windowSession.js`                      | main     | Per-window document state, unsaved-changes guard and close handshake                                     |
-| `electron/windowBounds.js`                       | main     | Remembered window size/position: validation against connected displays, debounced saving                 |
-| `electron/navigationGuard.js`                    | main     | Opens links in the system browser and keeps the window on the app (see #5)                               |
-| `electron/libraryStore.js`                       | main     | Reads and writes the shape library at a fixed path in the app's data folder                              |
-| `electron/libraryIpc.js`                         | main     | IPC for loading and saving the shape library                                                             |
-| `electron/libraryInstall.js`                     | main     | `excalidraw-mac://` install links: registration, queueing, delivery to the renderer                      |
-| `shared/libraryUrl.mjs`                          | both     | Library URL allowlist and install-link parsing, shared by main and the renderer                          |
-| `preload.js`                                     | preload  | Exposes `window.electronAPI`; self-contained since sandboxed preload can't `require` local files         |
-| `excalidraw-app/src/App.jsx`                     | renderer | Mounts Excalidraw and wires the hooks                                                                    |
-| `excalidraw-app/src/hooks/`                      | renderer | `useFileOperations`, `useAutoSave`, `useTheme` and `useLibrary`                                          |
-| `excalidraw-app/src/utils/saveController.js`     | renderer | Current file, dirty state, debounced + coalesced saves; every renderer write goes through it             |
-| `excalidraw-app/src/utils/themeUtils.js`         | renderer | Tells Excalidraw's in-app theme toggle apart from prop-driven theme changes                              |
-| `excalidraw-app/src/utils/sceneUtils.js`         | renderer | Parse and serialize scenes (including the viewport, see #3 below)                                        |
-| `excalidraw-app/src/utils/newDrawingDefaults.js` | renderer | Validates `config.json` `newDrawingDefaults` into the appState a blank tab starts with                   |
-| `mcp/server.cjs`, `mcp/tools.cjs`                | MCP      | MCP server Claude starts over stdio; tool definitions and schemas                                        |
-| `mcp/socketClient.cjs`                           | MCP      | Connects to the app's Unix socket, and starts the app if it isn't running                                |
-| `electron/mcpBridge.js`                          | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                    |
-| `electron/mcpConnect.js`                         | main     | The command and config shown by Help → Connect to Claude…                                                |
-| `electron/mcpExport.js`                          | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |
-| `excalidraw-app/src/mcp/`                        | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
+| Path                                         | Process  | Role                                                                                                     |
+| -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `main.js`                                    | main     | Wiring only: IPC handlers, windows, menu, OS `open-file`                                                 |
+| `electron/fileService.js`                    | main     | Path validation, reading and writing `.excalidraw` files                                                 |
+| `electron/atomicWrite.js`                    | main     | Atomic file write (temp file, fsync, rename) used for every drawing write                                |
+| `electron/menu.js`                           | main     | Builds the application menu template (Electron calls are passed in)                                      |
+| `electron/document.js`                       | main     | Window title + proxy icon, "file became current" (lastOpenedPath + Open Recent), OS `open-file` handling |
+| `electron/theme.js`                          | main     | Appearance preference, effective theme, `nativeTheme.themeSource`, Appearance menu                       |
+| `electron/unsavedChanges.js`                 | main     | "Save changes?" prompt: when to ask, and what each answer means (pure, see #4)                           |
+| `electron/windowSession.js`                  | main     | Per-window document state, unsaved-changes guard and close handshake                                     |
+| `electron/windowBounds.js`                   | main     | Remembered window size/position: validation against connected displays, debounced saving                 |
+| `electron/navigationGuard.js`                | main     | Opens links in the system browser and keeps the window on the app (see #5)                               |
+| `electron/libraryStore.js`                   | main     | Reads and writes the shape library at a fixed path in the app's data folder                              |
+| `electron/libraryIpc.js`                     | main     | IPC for loading and saving the shape library                                                             |
+| `electron/libraryInstall.js`                 | main     | `excalidraw-mac://` install links: registration, queueing, delivery to the renderer                      |
+| `shared/libraryUrl.mjs`                      | both     | Library URL allowlist and install-link parsing, shared by main and the renderer                          |
+| `preload.js`                                 | preload  | Exposes `window.electronAPI`; self-contained since sandboxed preload can't `require` local files         |
+| `excalidraw-app/src/App.jsx`                 | renderer | Mounts Excalidraw and wires the hooks                                                                    |
+| `excalidraw-app/src/hooks/`                  | renderer | `useFileOperations`, `useAutoSave`, `useTheme` and `useLibrary`                                          |
+| `excalidraw-app/src/utils/saveController.js` | renderer | Current file, dirty state, debounced + coalesced saves; every renderer write goes through it             |
+| `excalidraw-app/src/utils/themeUtils.js`     | renderer | Tells Excalidraw's in-app theme toggle apart from prop-driven theme changes                              |
+| `excalidraw-app/src/utils/sceneUtils.js`     | renderer | Parse and serialize scenes (including the viewport, see #3 below)                                        |
+| `shared/newDrawingDefaults.mjs`              | both     | `newDrawingDefaults` rules: the launch check in main, the appState a blank tab starts with               |
+| `electron/config.js`                         | main     | Reads `config.json`: the schema, `~` expansion, and the launch check                                     |
+| `mcp/server.cjs`, `mcp/tools.cjs`            | MCP      | MCP server Claude starts over stdio; tool definitions and schemas                                        |
+| `mcp/socketClient.cjs`                       | MCP      | Connects to the app's Unix socket, and starts the app if it isn't running                                |
+| `electron/mcpBridge.js`                      | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                    |
+| `electron/mcpConnect.js`                     | main     | The command and config shown by Help → Connect to Claude…                                                |
+| `electron/mcpExport.js`                      | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |
+| `excalidraw-app/src/mcp/`                    | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
 
 ## Design Considerations
 
@@ -275,7 +276,20 @@ The app window only ever shows its own `index.html`. Links in drawings, Excalidr
 | `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back                         |
 | `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)                              |
 
-Window size and `newDrawingDefaults` are read when the app starts; the other options are read when they're used.
+`config.json` lives in the project folder. Set your options there before you build: `npm run compile` copies it into the app (`Contents/Resources/config.json`), so after changing it, rebuild and reinstall the DMG. With `npm start` the app reads the project file directly. The shipped file has no folder set (`"defaultOpenDir": ""`); put your own folder there.
+
+Window size, the auto-save options, `keepTextEditingOnAppSwitch` and `newDrawingDefaults` are read when the app starts; `defaultOpenDir` and `exportDir` are read each time they're used.
+
+#### Launch check
+
+Each launch `config.json` is checked, and anything wrong is reported in **one** sheet over the window, which doesn't hold up startup. The file is never changed.
+
+- **Not valid JSON:** the sheet shows the parser's error with its line and column, and the app runs with the built-in defaults.
+- **Unknown option** (such as `exportdir`): ignored, with the closest known option suggested ("Did you mean `exportDir`?").
+- **Wrong type or out of range** (such as `"windowWidth": "big"` or `"autoSaveIntervalMs": -5`): that option is ignored and its default used. Ranges: `windowWidth` 900–10000, `windowHeight` 400–10000, `autoSaveDebounceMs` 0–600000, `autoSaveIntervalMs` 0–3600000; folders must be a full path or start with `~/` (`""` means unset).
+- **`newDrawingDefaults`** is checked key by key with the same rules a new tab uses (see below).
+
+Keys starting with `_` or `//` are treated as comments and ignored, as are `$schema` and the retired `autoSaveCheckIntervalMs`. The schema (known options, types, ranges) is `CONFIG_SCHEMA` in `electron/config.js`, and a test checks that the repo's own `config.json` passes it.
 
 #### Window size and position
 
@@ -317,7 +331,7 @@ The image is named after the drawing (`plan.excalidraw` → `plan.png`) or the `
 | `canvasBackground` | `"#ffffff"`        | Canvas color, same formats as `strokeColor`. Dark mode inverts it on screen like any other canvas color                                                                                                                   |
 | `grid`             | `false`            | `true` or `false`                                                                                                                                                                                                         |
 
-A value that isn't allowed (a typo, a wrong type, an unknown key) is skipped with a `[config]` warning in the DevTools console, and that setting keeps Excalidraw's default; the valid keys still apply. A new tab always opens.
+A value that isn't allowed (a typo, a wrong type, an unknown key) is skipped and listed in the launch check, and that setting keeps Excalidraw's default; the valid keys still apply. A new tab always opens.
 
 For the auto-save feature: The app automatically saves your drawing to the last opened file. Each edit restarts a debounce timer (`autoSaveDebounceMs`, default 2 seconds), and the drawing is saved once you pause, to avoid excessive disk writes. If a save is still being written when the next one is due, one more save of the latest drawing runs right after it, so no edit is skipped. A missing or invalid `autoSaveDebounceMs` falls back to 2000ms. The old `autoSaveCheckIntervalMs` option is no longer used and is ignored if present.
 

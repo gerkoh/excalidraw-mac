@@ -249,14 +249,14 @@ const handlers = {
     return { tabId: tab.id, image: data, mimeType: "image/png" };
   },
 
-  // Renders the image; main writes it next to the drawing (the window has no file access).
+  // Renders the image; main writes it (electron/mcpExport.js; the window has no file access).
   export_image: async (ctx, { tabId, format = "png", scale = 2, background, darkMode } = {}) => {
     const { tab: requested } = resolveTab(ctx, tabId);
     // a background tab learns its saved path when it loads, so load it before asking
     const api = await ctx.waitForApi(requested.id);
     const tab = ctx.getSession().tabs.find((item) => item.id === requested.id) ?? requested;
     if (!tab.filePath) {
-      throw new Error("Save this drawing first (⌘S): images are written next to its file.");
+      throw new Error("Save this drawing first (⌘S): images are named after its file.");
     }
     const rendered = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
       format,

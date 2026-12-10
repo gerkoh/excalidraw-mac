@@ -80,6 +80,7 @@ export default [
         URL: "readonly",
         URLSearchParams: "readonly",
         decodeURIComponent: "readonly",
+        console: "readonly",
       },
     },
   },

@@ -20,7 +20,6 @@ const { default: Store } = require("electron-store");
 const {
   isAllowedPath,
   isOpenablePath,
-  readConfig,
   readDrawing,
   writeDrawing,
 } = require("./electron/fileService");
@@ -60,7 +59,13 @@ const {
   createRendererRouter,
 } = require("./electron/mcpBridge");
 const { buildConnectionInfo } = require("./electron/mcpConnect");
-const { expandHome, resolveExportFolder, writeExport } = require("./electron/mcpExport");
+const { resolveExportFolder, writeExport } = require("./electron/mcpExport");
+const {
+  CONFIG_FILE_NAME,
+  configProblemsDialog,
+  expandHome,
+  loadConfig,
+} = require("./electron/config");
 const { writeFileAtomic } = require("./electron/atomicWrite");
 const {
   registerLibraryProtocolClient,
@@ -81,8 +86,10 @@ let mcpServer;
 // config file path — in dev, config.json is in project root (__dirname);
 // in production, electron-builder copies it to Contents/Resources/
 const configPath = app.isPackaged
-  ? path.join(process.resourcesPath, "config.json")
-  : path.join(__dirname, "config.json");
+  ? path.join(process.resourcesPath, CONFIG_FILE_NAME)
+  : path.join(__dirname, CONFIG_FILE_NAME);
+// only the valid options (see electron/config.js), read fresh each time
+const readConfig = async () => (await loadConfig(configPath, fs)).config;
 
 const indexPath = path.join(__dirname, "excalidraw-app/dist/index.html");
 const appUrl = pathToFileURL(indexPath).href;
@@ -117,7 +124,7 @@ const showTabLimit = async (win) => {
 // --- IPC Handlers (registered inside app.whenReady) ---
 
 const registerIpcHandlers = () => {
-  ipcMain.handle("get-config", () => readConfig(configPath));
+  ipcMain.handle("get-config", () => readConfig());
 
   ipcMain.handle("read-file", (_event, filePath) => readDrawing(filePath));
 
@@ -136,7 +143,7 @@ const registerIpcHandlers = () => {
 
   ipcMain.handle("open-file-dialog", async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const config = await readConfig(configPath);
+    const config = await readConfig();
     const result = await dialog.showOpenDialog(win, {
       defaultPath: expandHome(config?.defaultOpenDir, app.getPath("home")) ?? undefined,
       // PNG and SVG images open as an untitled copy of the drawing inside them
@@ -162,7 +169,7 @@ const registerIpcHandlers = () => {
 
   ipcMain.handle("save-file-dialog", async (event, content) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const config = await readConfig(configPath);
+    const config = await readConfig();
     const result = await dialog.showSaveDialog(win, {
       defaultPath: expandHome(config?.defaultOpenDir, app.getPath("home")) ?? undefined,
       filters: [{ name: "Excalidraw", extensions: ["excalidraw"] }],
@@ -457,7 +464,7 @@ const showConnectToClaude = async () => {
 // else next to the drawing. exportSources remembers which drawing wrote each image there,
 // so re-exporting replaces it and another drawing's same-named image is never overwritten.
 const exportImage = async (request) => {
-  const config = await readConfig(configPath);
+  const config = await readConfig();
   return writeExport(request, {
     writeFileAtomic,
     exportFolder: resolveExportFolder(config, app.getPath("home")),
@@ -470,6 +477,16 @@ const exportImage = async (request) => {
     getSources: () => store.get("exportSources"),
     setSources: (sources) => store.set("exportSources", sources),
   });
+};
+
+// The launch check: one sheet listing what's wrong with config.json, if anything.
+const reportConfigProblems = async (loaded) => {
+  const options = configProblemsDialog({ ...loaded, configPath });
+  if (!options) return;
+  for (const problem of loaded.problems) console.warn("[config]", problem);
+  if (loaded.parseError) console.warn("[config]", loaded.parseError.message);
+  const win = theWindow();
+  await (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
 };
 
 // --- App Lifecycle ---
@@ -541,7 +558,8 @@ app.on("before-quit", () => {
 
 app.whenReady().then(async () => {
   // loaded before the store so that, once `store` is set, createWindow has its config
-  windowConfig = await readConfig(configPath);
+  const launchConfig = await loadConfig(configPath, fs);
+  windowConfig = launchConfig.config;
   // saves to ~/Library/Application Support/excalidraw-mac/excalidraw-mac.json
   store = new Store({ name: "excalidraw-mac" });
   recordCurrentFile = createCurrentFileRecorder({
@@ -577,6 +595,8 @@ app.whenReady().then(async () => {
   registerIpcHandlers();
   buildMenu();
   createWindow();
+  // after the window, as a sheet on it, so a bad config.json never holds up launch
+  reportConfigProblems(launchConfig);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

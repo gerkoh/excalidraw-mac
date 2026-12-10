@@ -1,3 +1,6 @@
+// Shared by the main process (the launch check of config.json, loaded with require()) and the
+// renderer (bundled by Vite), so it must stay plain ESM with no imports.
+//
 // config.json `newDrawingDefaults`: the style a brand-new (blank) tab starts with.
 // Only keys the user set are applied; everything else stays Excalidraw's own default, so an
 // empty or missing block changes nothing. A bad value is skipped with a warning, never thrown.
@@ -66,12 +69,31 @@ const FIELDS = {
   strokeWidth: [
     "currentItemStrokeWidth",
     parseStrokeWidth,
-    `thin, bold, extraBold or a number from 0 to ${MAX_STROKE_WIDTH}`,
+    `thin, bold, extraBold or a number above 0, up to ${MAX_STROKE_WIDTH}`,
   ],
   roughness: ["currentItemRoughness", parseRoughness, "architect, artist, cartoonist, 0, 1 or 2"],
   canvasBackground: ["viewBackgroundColor", parseColor, 'a color like "#ffffff"'],
   grid: ["gridModeEnabled", parseBoolean, "true or false"],
 };
+
+export const NEW_DRAWING_KEYS = Object.keys(FIELDS);
+
+// [appStateKey, value] for one setting, or { problem } saying why it can't be used.
+const parseSetting = (key, value) => {
+  if (!Object.hasOwn(FIELDS, key))
+    return { problem: `newDrawingDefaults.${key} is not a known setting` };
+  const [appStateKey, parse, allowed] = FIELDS[key];
+  const parsed = parse(value);
+  if (parsed === undefined) {
+    return {
+      problem: `newDrawingDefaults.${key} = ${JSON.stringify(value)} is invalid (expected ${allowed})`,
+    };
+  }
+  return { entry: [appStateKey, parsed] };
+};
+
+// Why one setting can't be used, or null when it's fine (for the launch check in main).
+export const newDrawingProblem = (key, value) => parseSetting(key, value).problem ?? null;
 
 // The appState overrides for a new blank drawing, or null when there are none.
 export const newDrawingAppState = (raw, warn = console.warn) => {
@@ -82,21 +104,12 @@ export const newDrawingAppState = (raw, warn = console.warn) => {
   }
   const appState = {};
   for (const [key, value] of Object.entries(raw)) {
-    const field = Object.hasOwn(FIELDS, key) ? FIELDS[key] : undefined;
-    if (!field) {
-      warn(`[config] newDrawingDefaults.${key} is not a known setting; ignoring it`);
+    const { entry, problem } = parseSetting(key, value);
+    if (problem) {
+      warn(`[config] ${problem}; using Excalidraw's default`);
       continue;
     }
-    const [appStateKey, parse, allowed] = field;
-    const parsed = parse(value);
-    if (parsed === undefined) {
-      warn(
-        `[config] newDrawingDefaults.${key} = ${JSON.stringify(value)} is invalid ` +
-          `(expected ${allowed}); using Excalidraw's default`,
-      );
-      continue;
-    }
-    appState[appStateKey] = parsed;
+    appState[entry[0]] = entry[1];
   }
   return Object.keys(appState).length > 0 ? appState : null;
 };
