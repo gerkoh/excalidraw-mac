@@ -21,6 +21,8 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded, activeId }) => {
   const apisRef = useRef(new Map());
   const reportersRef = useRef(new Map());
+  // tabId -> wake(): gives a hidden tab back the canvases it released (see useCanvasRelease)
+  const wakersRef = useRef(new Map());
   const timersRef = useRef(new Map());
   const unseenRef = useRef(new Map());
   const flashCountRef = useRef(0);
@@ -39,10 +41,13 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded,
   const apiReporter = useCallback((tabId) => {
     let reporter = reportersRef.current.get(tabId);
     if (!reporter) {
-      reporter = (api) => {
-        if (api) apisRef.current.set(tabId, api);
-        else {
+      reporter = (api, wake) => {
+        if (api) {
+          apisRef.current.set(tabId, api);
+          if (wake) wakersRef.current.set(tabId, wake);
+        } else {
           apisRef.current.delete(tabId);
+          wakersRef.current.delete(tabId);
           reportersRef.current.delete(tabId);
           unseenRef.current.delete(tabId);
         }
@@ -122,12 +127,14 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded,
     // A new or just-opened tab mounts its editor a moment later, and a file loads after that.
     // Editing before the load finishes would be overwritten by it.
     // A background tab that was never shown has no editor yet: load it (it stays hidden).
+    // One that released its canvases gets them back, so Claude works with the real viewport.
     const waitForApi = async (tabId) => {
       loadTabRef.current?.(tabId);
       const deadline = Date.now() + API_WAIT_MS;
       while (Date.now() < deadline) {
         const api = apisRef.current.get(tabId);
-        if (api && !api.getAppState().isLoading) return api;
+        wakersRef.current.get(tabId)?.();
+        if (api && !api.getAppState().isLoading && api.getAppState().width !== 0) return api;
         await delay(API_POLL_MS);
       }
       throw new Error("That tab's drawing did not finish loading.");

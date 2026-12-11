@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import useAutoSave from "../hooks/useAutoSave";
+import useCanvasRelease from "../hooks/useCanvasRelease";
 import useFileOperations from "../hooks/useFileOperations";
 import { useLibraryBinding } from "../hooks/useLibrary";
 import { getSceneSnapshot, serializeScene } from "../utils/sceneUtils";
@@ -63,6 +64,8 @@ const TabCanvas = memo(function TabCanvas({
 
   useLibraryBinding({ excalidrawAPI });
   const formulas = useFormulaEditor({ api: excalidrawAPI, active });
+  const containerRef = useRef(null);
+  const canvases = useCanvasRelease({ api: excalidrawAPI, active, containerRef });
 
   useEffect(() => {
     if (active && excalidrawAPI) onActiveApi(excalidrawAPI);
@@ -71,9 +74,9 @@ const TabCanvas = memo(function TabCanvas({
   // Every tab's editor, active or hidden, so Claude can draw in any open drawing.
   useEffect(() => {
     if (!excalidrawAPI || !onApi) return undefined;
-    onApi(excalidrawAPI);
+    onApi(excalidrawAPI, canvases.wake);
     return () => onApi(null);
-  }, [excalidrawAPI, onApi]);
+  }, [excalidrawAPI, onApi, canvases.wake]);
 
   const handleChange = useCallback(
     (sceneElements, appState, files) => {
@@ -84,15 +87,16 @@ const TabCanvas = memo(function TabCanvas({
       const missing = imageFileCache.findMissing(sceneElements, files);
       if (missing.length > 0) excalidrawAPI?.addFiles(missing);
       saver.observe(getSceneSnapshot(sceneElements, appState));
+      canvases.observe(appState);
       if (active) onThemeChange(appState.theme);
     },
-    [saver, active, onThemeChange, imageFileCache, excalidrawAPI],
+    [saver, active, onThemeChange, imageFileCache, excalidrawAPI, canvases],
   );
 
   if (initialData === undefined || theme === undefined) return null;
 
   return (
-    <div style={fill} onDoubleClickCapture={formulas.onDoubleClickCapture}>
+    <div ref={containerRef} style={fill} onDoubleClickCapture={formulas.onDoubleClickCapture}>
       <Excalidraw
         tabKey={tabId}
         excalidrawAPI={setExcalidrawAPI}
