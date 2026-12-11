@@ -90,3 +90,10 @@ three times with exponential backoff instead of failing on the first error.
 
 Refs: #241
 ```
+
+## After merging
+
+Merging to `main` includes pushing it. If the app changed, then without asking: `npm run build && npm run dmg`,
+smoke-test `dist/mac-arm64/excalidraw-mac.app` with a throwaway `--user-data-dir` (it must create
+`mcp.sock`), quit the running app, move `/Applications/excalidraw-mac.app` to the Trash, install the new
+build, relaunch it, and delete `dist/`, `excalidraw-app/dist/` and `mcp/dist/`.
