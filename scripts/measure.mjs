@@ -1,6 +1,7 @@
 // Measures the app the way a person uses it, so performance changes are judged by numbers:
 //   startup     how long until the restored tabs answer, from launch
-//   memory      RAM of all the app's processes, once settled
+//   memory      RAM of all the app's processes, once settled: RSS, and the physical footprint
+//               Activity Monitor shows (it counts the GPU memory canvases hold; RSS doesn't)
 //   disk writes how many times, and how many bytes, drawings are written during an editing
 //               session, while idle, and on quit
 //
@@ -161,8 +162,8 @@ const askUntilAnswered = async (socketPath, method, params, deadlineMs) => {
 
 // --- Measuring ---
 
-// RSS of the process and all its descendants, in MB
-const treeMemoryMb = (rootPid) => {
+// The process and all its descendants
+const treePids = (rootPid) => {
   const rows = execFileSync("ps", ["-axo", "pid=,ppid=,rss="], { encoding: "utf8" })
     .trim()
     .split("\n")
@@ -178,8 +179,31 @@ const treeMemoryMb = (rootPid) => {
       }
     }
   }
+  return { inTree, rows };
+};
+
+// RSS of the process tree, in MB. It misses what the GPU process holds for canvases.
+const treeMemoryMb = (rootPid) => {
+  const { inTree, rows } = treePids(rootPid);
   const kb = rows.filter(([pid]) => inTree.has(pid)).reduce((sum, [, , rss]) => sum + rss, 0);
   return Math.round(kb / 1024);
+};
+
+// What Activity Monitor calls Memory: each process's physical footprint, which counts the
+// GPU process's canvas buffers that RSS leaves out. In MB, or null without macOS's footprint.
+const treeFootprintMb = (rootPid) => {
+  const { inTree } = treePids(rootPid);
+  try {
+    const out = execFileSync(
+      "footprint",
+      ["--format", "bytes", "--noCategories", ...[...inTree].flatMap((pid) => ["-p", String(pid)])],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const total = /Summary Footprint:\s*(\d+)/.exec(out);
+    return total ? Math.round(Number(total[1]) / 1048576) : null;
+  } catch {
+    return null;
+  }
 };
 
 // Polls the drawings' modification times; every change is one save by the app.
@@ -262,6 +286,7 @@ const main = async () => {
 
     await delay(5000);
     results.memoryMb = treeMemoryMb(app.pid);
+    results.footprintMb = treeFootprintMb(app.pid);
 
     // an editing session: small moves of one shape, like nudging things into place
     watcher.setPhase("editing");
@@ -282,6 +307,7 @@ const main = async () => {
     watcher.setPhase("idle");
     await delay(10000);
     results.memoryAfterEditingMb = treeMemoryMb(app.pid);
+    results.footprintAfterEditingMb = treeFootprintMb(app.pid);
 
     watcher.setPhase("quit");
     app.kill("SIGTERM");
@@ -306,8 +332,10 @@ const main = async () => {
   console.table({
     "window ready": `${results.windowReadyMs} ms`,
     "all 4 tabs ready": `${results.allTabsReadyMs} ms`,
-    "memory, settled": `${results.memoryMb} MB`,
-    "memory, after editing": `${results.memoryAfterEditingMb} MB`,
+    "memory (RSS), settled": `${results.memoryMb} MB`,
+    "memory (RSS), after editing": `${results.memoryAfterEditingMb} MB`,
+    "footprint, settled": `${results.footprintMb} MB`,
+    "footprint, after editing": `${results.footprintAfterEditingMb} MB`,
     "disk, opening": w(results.startupWrites),
     [`disk, ${EDITS} edits over ${results.editingSeconds}s`]: w(results.editingWrites),
     "disk, 10s idle after": w(results.idleWrites),
