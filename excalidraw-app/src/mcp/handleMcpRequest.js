@@ -45,6 +45,8 @@ import {
 //   addTab(): string | null                               new tab id, or null at the tab cap
 //   openPath(filePath): Promise<string | null>            id of the tab showing that file;
 //                                                         throws TAB_LIMIT_ERROR when the window is full
+//   saveTabTo(tabId, filePath): Promise<string | null>     Save As without a dialog: the path, or
+//                                                         null if it could not be written
 //   markClaudeEdit(tabId, ids): void                      flashes the "Claude" marker on the tab
 //                                                         and outlines ids once the user sees it
 //   exportPng?(api): Promise<string>                      base64 PNG (injectable for tests)
@@ -437,6 +439,22 @@ const handlers = {
     if (!tabId) throw new Error(TAB_LIMIT_ERROR);
     ctx.markClaudeEdit(tabId);
     return { tabId };
+  },
+
+  // Main has picked filePath (a free name in the save folder); the tab adopts it and autosaves
+  // there from now on. Only Untitled drawings: a saved one already autosaves to its file.
+  save_as: async (ctx, { tabId, filePath } = {}) => {
+    const { tab: requested } = resolveTab(ctx, tabId);
+    // a background tab learns its saved path when it loads, so load it before asking
+    await ctx.waitForApi(requested.id);
+    const tab = ctx.getSession().tabs.find((item) => item.id === requested.id) ?? requested;
+    if (tab.filePath) {
+      throw new Error(`This drawing is already saved at ${tab.filePath} and autosaves there.`);
+    }
+    const saved = await ctx.saveTabTo(tab.id, filePath);
+    if (!saved) throw new Error(`Could not write ${filePath}.`);
+    ctx.markClaudeEdit(tab.id);
+    return { tabId: tab.id, path: saved };
   },
 
   open_file: async (ctx, { filePath } = {}) => {

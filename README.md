@@ -94,6 +94,7 @@ the app isn't running when Claude calls a tool, it is started.
 | `insert_code`     | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit |
 | `export_image`    | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README    |
 | `new_tab`         | Opens a new Untitled tab                                                                       |
+| `save_as`         | Saves an Untitled drawing into `defaultOpenDir` under a name Claude picks; it then autosaves   |
 | `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open               |
 
 ### Turning it off
@@ -222,6 +223,7 @@ sequenceDiagram
 | `electron/mcpBridge.js`                      | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                    |
 | `electron/mcpConnect.js`                     | main     | The command and config shown by Help → Connect to Claude…                                                |
 | `electron/mcpExport.js`                      | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |
+| `electron/mcpSave.js`                        | main     | Where `save_as` puts an Untitled drawing (`defaultOpenDir`, a free name)                                 |
 | `excalidraw-app/src/mcp/`                    | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
 
 ## Design Considerations
@@ -266,16 +268,16 @@ The app window only ever shows its own `index.html`. Links in drawings, Excalidr
 
 ### Configuration (`config.json`)
 
-| Option                       | Type    | Default | Description                                                                                                           |
-| ---------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------- |
-| `windowWidth`                | number  | 1512    | Window width in pixels on first launch (later launches reuse the last size, see below)                                |
-| `windowHeight`               | number  | 982     | Window height in pixels on first launch (later launches reuse the last size, see below)                               |
-| `autoSaveDebounceMs`         | number  | 2000    | Debounce delay in milliseconds before auto-saving                                                                     |
-| `autoSaveIntervalMs`         | number  | 30000   | Least time between auto-saves, and the longest an edit waits to be saved (0 = save after every pause)                 |
-| `defaultOpenDir`             | string  | (none)  | Default directory for file open/save dialogs (`~/` allowed); also where `export_image` writes if `exportDir` is unset |
-| `exportDir`                  | string  | (none)  | Folder for images from Claude's `export_image` (`~/` allowed), see [Exported images](#exported-images)                |
-| `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back                         |
-| `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)                              |
+| Option                       | Type    | Default | Description                                                                                                                                                    |
+| ---------------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `windowWidth`                | number  | 1512    | Window width in pixels on first launch (later launches reuse the last size, see below)                                                                         |
+| `windowHeight`               | number  | 982     | Window height in pixels on first launch (later launches reuse the last size, see below)                                                                        |
+| `autoSaveDebounceMs`         | number  | 2000    | Debounce delay in milliseconds before auto-saving                                                                                                              |
+| `autoSaveIntervalMs`         | number  | 30000   | Least time between auto-saves, and the longest an edit waits to be saved (0 = save after every pause)                                                          |
+| `defaultOpenDir`             | string  | (none)  | Default directory for file open/save dialogs (`~/` allowed); where Claude's `save_as` saves drawings; also where `export_image` writes if `exportDir` is unset |
+| `exportDir`                  | string  | (none)  | Folder for images from Claude's `export_image` (`~/` allowed), see [Exported images](#exported-images)                                                         |
+| `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back                                                                  |
+| `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)                                                                       |
 
 `config.json` lives in the project folder. Set your options there before you build: `npm run compile` copies it into the app (`Contents/Resources/config.json`), so after changing it, rebuild and reinstall the DMG. With `npm start` the app reads the project file directly. The shipped file has no folder set (`"defaultOpenDir": ""`); put your own folder there.
 
@@ -303,6 +305,10 @@ On launch the saved bounds are used if the window's title bar would land on a co
 Claude's `export_image` writes into `exportDir` if it is set, otherwise into `defaultOpenDir`, and only if neither is set next to the drawing (the old behaviour). The folder is created if it's missing. If it can't be created or written to, the image goes next to the drawing instead and a warning is logged, so an export never fails because of this setting. The tool's result always holds the path actually written, so Claude reports the right location.
 
 The image is named after the drawing (`plan.excalidraw` → `plan.png`) or the `fileName` Claude passes. Since drawings from different folders share one export folder, a name is never taken over from another drawing: the app remembers (in electron-store as `exportSources`) which drawing wrote each image there. Re-exporting the same drawing replaces its image; if the name is held by another drawing's image, or by a file the app didn't write, the next free `plan-1.png`, `plan-2.png`, … is used. When the export folder is the drawing's own folder, the image is replaced as before.
+
+#### Drawings saved by Claude
+
+Claude's `save_as` saves an Untitled drawing into `defaultOpenDir` (created if missing), under a file name Claude chooses, such as `Login flow.excalidraw`. From then on the drawing autosaves there like any saved drawing, and it is added to Open Recent. An existing file is never overwritten: if the name is taken, the next free `Login flow-1.excalidraw`, `Login flow-2.excalidraw`, … is used. Claude only names the file, never the folder. Without `defaultOpenDir` set, `save_as` fails and Claude asks you to save with ⌘S instead. A drawing that already has a file can't be saved again this way, since it autosaves already.
 
 #### New drawing defaults
 

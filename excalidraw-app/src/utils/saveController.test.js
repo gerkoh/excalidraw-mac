@@ -797,3 +797,34 @@ describe("saveAs()", () => {
     expect(saver.getState().filePath).toBe(OTHER_PATH);
   });
 });
+
+describe("saveTo()", () => {
+  beforeEach(() => openDocument(null, "empty"));
+
+  it("writes the scene to the given path and adopts it, without a dialog", async () => {
+    saver.observe(snapshot("edit-1"));
+    await expect(saver.saveTo(OTHER_PATH)).resolves.toBe(OTHER_PATH);
+    expect(writeFile).toHaveBeenCalledWith(OTHER_PATH, "scene-0");
+    expect(saveFileDialog).not.toHaveBeenCalled();
+    expect(saver.getState()).toEqual({
+      filePath: OTHER_PATH,
+      hasFilePath: true,
+      dirty: false,
+      hasContent: true,
+    });
+  });
+
+  it("stays untitled and dirty when the write fails", async () => {
+    saver.observe(snapshot("edit-1"));
+    writeFile.mockResolvedValue(false);
+    await expect(saver.saveTo(OTHER_PATH)).resolves.toBeNull();
+    expect(saver.getState()).toMatchObject({ filePath: null, dirty: true });
+  });
+
+  it("later edits auto-save to the new path", async () => {
+    await saver.saveTo(OTHER_PATH);
+    saver.observe(snapshot("edit-after"));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(writeFile).toHaveBeenLastCalledWith(OTHER_PATH, "scene-0");
+  });
+});

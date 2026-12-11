@@ -178,6 +178,7 @@ describe("useFileOperations actions for the shell", () => {
       save: expect.any(Function),
       saveIfChanged: expect.any(Function),
       saveAs: expect.any(Function),
+      saveTo: expect.any(Function),
       getState: expect.any(Function),
     });
   });

@@ -21,6 +21,7 @@ const MCP_METHODS = [
   "insert_code",
   "new_tab",
   "open_file",
+  "save_as",
 ];
 
 const SOCKET_FILE_NAME = "mcp.sock";
@@ -43,6 +44,8 @@ const createRendererRouter = ({
   isAllowedPath,
   isReadableFile,
   writeExport,
+  pickSavePath,
+  onSaved = () => {},
   timeoutMs = RENDERER_TIMEOUT_MS,
 }) => {
   let nextRequestId = 1;
@@ -171,6 +174,11 @@ const createRendererRouter = ({
     } else {
       win = defaultWindow();
     }
+    // main picks the file (config folder, a free name); the window adopts it and writes it
+    if (method === "save_as") {
+      const { fileName, ...rest } = forwarded;
+      forwarded = { ...rest, filePath: await pickSavePath(fileName) };
+    }
     const result = await ask(win, method, forwarded);
 
     // The window renders the image; only main writes files (see electron/mcpExport.js).
@@ -183,6 +191,7 @@ const createRendererRouter = ({
         ...(params.includeImage && format === "png" && { image: data }),
       });
     }
+    if (method === "save_as") onSaved(result.path);
     return globalize(win, result);
   };
 

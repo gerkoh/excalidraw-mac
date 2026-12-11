@@ -60,6 +60,7 @@ const {
 } = require("./electron/mcpBridge");
 const { buildConnectionInfo } = require("./electron/mcpConnect");
 const { resolveExportFolder, writeExport } = require("./electron/mcpExport");
+const { pickSavePath, resolveSaveFolder } = require("./electron/mcpSave");
 const {
   CONFIG_FILE_NAME,
   configProblemsDialog,
@@ -479,6 +480,20 @@ const exportImage = async (request) => {
   });
 };
 
+// save_as: an Untitled drawing gets a free name in config defaultOpenDir (read per save).
+const pickMcpSavePath = async (fileName) => {
+  const config = await readConfig();
+  return pickSavePath(fileName, {
+    folder: resolveSaveFolder(config, app.getPath("home")),
+    mkdir: (folder) => fs.promises.mkdir(folder, { recursive: true }),
+    exists: (target) =>
+      fs.promises.lstat(target).then(
+        () => true,
+        (err) => (err.code === "ENOENT" ? false : Promise.reject(err)),
+      ),
+  });
+};
+
 // The launch check: one sheet listing what's wrong with config.json, if anything.
 const reportConfigProblems = async (loaded) => {
   const options = configProblemsDialog({ ...loaded, configPath });
@@ -583,6 +598,9 @@ app.whenReady().then(async () => {
     isAllowedPath,
     isReadableFile,
     writeExport: (request) => exportImage(request),
+    pickSavePath: pickMcpSavePath,
+    // like a Save As from the dialog: Open Recent and the last-opened file
+    onSaved: (filePath) => recordCurrentFile(filePath),
   });
   mcpServer = createMcpSocketServer({
     net,

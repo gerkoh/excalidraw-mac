@@ -167,6 +167,23 @@ describe("handleMcpRequest", () => {
     );
   });
 
+  it("saves an Untitled drawing to the path main picked, and refuses a saved one", async () => {
+    ctx.saveTabTo = vi.fn(async (_tabId, filePath) => filePath);
+    expect(
+      await handleMcpRequest(ctx, "save_as", { tabId: "tab-2", filePath: "/d/Flow.excalidraw" }),
+    ).toEqual({ tabId: "tab-2", path: "/d/Flow.excalidraw" });
+    expect(ctx.saveTabTo).toHaveBeenCalledWith("tab-2", "/d/Flow.excalidraw");
+    expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-2");
+
+    await expect(
+      handleMcpRequest(ctx, "save_as", { tabId: "tab-1", filePath: "/d/x.excalidraw" }),
+    ).rejects.toThrow(/already saved at \/d\/plan\.excalidraw/);
+    ctx.saveTabTo.mockResolvedValue(null);
+    await expect(
+      handleMcpRequest(ctx, "save_as", { tabId: "tab-2", filePath: "/ro/x.excalidraw" }),
+    ).rejects.toThrow(/Could not write/);
+  });
+
   it("exports a tab that was never opened, once it has loaded its file", async () => {
     session.tabs.push({ id: "tab-5", filePath: null, initialFilePath: "/d/later.excalidraw" });
     apis["tab-5"] = fakeApi();

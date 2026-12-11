@@ -198,13 +198,14 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     if (filePath !== null) scheduleSave();
   };
 
-  // Save As dialog; on success the drawing now belongs to the new file. Resolves the path or null.
-  const saveAs = async () => {
+  // Writes the scene with write(content), which resolves the path it went to (or null); on
+  // success the drawing now belongs to that file. Resolves the path or null.
+  const adoptFile = async (write) => {
     const changeCountAtStart = changeCount;
     const viewKeyAtStart = viewKey;
     let newPath;
     try {
-      newPath = await saveFileDialog(serialize());
+      newPath = await write(serialize());
     } catch (err) {
       console.error("[saveController] ❌ Save As failed:", err);
       return null;
@@ -223,6 +224,15 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     return newPath;
   };
 
+  // Save As dialog
+  const saveAs = () => adoptFile(saveFileDialog);
+
+  // Save As to a path chosen elsewhere (Claude's save_as, where main picked the file)
+  const saveTo = (targetPath) =>
+    adoptFile(async (content) =>
+      (await writeFile(targetPath, content)) === true ? targetPath : null,
+    );
+
   const dispose = () => cancelDebounce();
 
   return {
@@ -236,6 +246,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
     save,
     saveIfChanged,
     saveAs,
+    saveTo,
     dispose,
   };
 };

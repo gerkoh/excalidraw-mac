@@ -353,10 +353,25 @@ const TOOLS = [
   {
     name: "new_tab",
     description:
-      "Open a new, empty Untitled tab and make it active. It is not saved to disk until the user " +
-      "saves it with ⌘S, so tell them to do that if they want to keep it. A window holds at most 8 " +
-      "tabs; when it is full this fails and nothing is replaced.",
+      "Open a new, empty Untitled tab and make it active. It is not saved to disk until it is " +
+      "saved: call save_as to keep it. A window holds at most 8 tabs; when it is full this fails " +
+      "and nothing is replaced.",
     inputSchema: z.object({}),
+  },
+  {
+    name: "save_as",
+    description:
+      "Save an Untitled drawing as a .excalidraw file in the user's drawings folder, after which " +
+      "it autosaves there like any saved drawing. You name the file; the app picks the folder " +
+      "and never overwrites: a taken name gets -1, -2, ... Tell the user the returned path. Fails " +
+      "for a drawing that is already saved (it autosaves already) and when the user has no " +
+      "drawings folder set. Save a new drawing once it has content worth keeping.",
+    inputSchema: z.object({
+      tabId,
+      fileName: z
+        .string()
+        .describe('Plain file name without folders, e.g. "Login flow"; .excalidraw is added.'),
+    }),
   },
   {
     name: "open_file",

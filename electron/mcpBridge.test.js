@@ -236,6 +236,38 @@ describe("createRendererRouter", () => {
     });
   });
 
+  it("picks the save path in main, sends it to the window, and records the saved file", async () => {
+    const pickSavePath = vi.fn(async (fileName) => `/drawings/${fileName}.excalidraw`);
+    const onSaved = vi.fn();
+    windows = [fakeWindow(4, (_method, params) => ({ tabId: "tab-2", path: params.filePath }))];
+    router = createRendererRouter({
+      getWindows: () => windows,
+      getFocusedWindow: () => windows[0],
+      isAllowedPath: () => true,
+      isReadableFile: () => true,
+      pickSavePath,
+      onSaved,
+      timeoutMs: 50,
+    });
+    router.markReady(4);
+    expect(await router.route("save_as", { tabId: "w4:tab-2", fileName: "Flow" })).toEqual({
+      tabId: "w4:tab-2",
+      path: "/drawings/Flow.excalidraw",
+    });
+    expect(windows[0].webContents.send).toHaveBeenLastCalledWith("mcp-request", {
+      requestId: expect.any(Number),
+      method: "save_as",
+      params: { tabId: "tab-2", filePath: "/drawings/Flow.excalidraw" },
+    });
+    expect(onSaved).toHaveBeenCalledWith("/drawings/Flow.excalidraw");
+
+    // a name main refuses never reaches the window
+    pickSavePath.mockRejectedValueOnce(new Error("fileName must be a plain file name"));
+    windows[0].webContents.send.mockClear();
+    await expect(router.route("save_as", { fileName: "../x" })).rejects.toThrow(/plain/);
+    expect(windows[0].webContents.send).not.toHaveBeenCalled();
+  });
+
   it("refuses unknown methods, bad tab ids and files it may not open", async () => {
     await expect(router.route("rm_rf")).rejects.toThrow(/Unknown method/);
     await expect(router.route("read_drawing", { tabId: "tab-1" })).rejects.toThrow(/list_tabs/);

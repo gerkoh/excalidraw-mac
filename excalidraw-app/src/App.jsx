@@ -280,6 +280,7 @@ export default function App() {
     commit,
     openPath,
     loadTab,
+    saveTabTo: (tabId, filePath) => actionsRef.current.get(tabId)?.saveTo(filePath) ?? null,
     sessionLoaded: session !== null,
     activeId: session?.activeId,
   });

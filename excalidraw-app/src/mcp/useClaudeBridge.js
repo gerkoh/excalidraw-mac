@@ -18,7 +18,15 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // runs each request through handleMcpRequest, and tracks which tabs Claude just edited.
 // The elements Claude changed are outlined (flash) once the user sees them: right away in
 // the tab they're looking at, otherwise when they switch to that tab or back to the window.
-const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded, activeId }) => {
+const useClaudeBridge = ({
+  sessionRef,
+  commit,
+  openPath,
+  loadTab,
+  saveTabTo,
+  sessionLoaded,
+  activeId,
+}) => {
   const apisRef = useRef(new Map());
   const reportersRef = useRef(new Map());
   // tabId -> wake(): gives a hidden tab back the canvases it released (see useCanvasRelease)
@@ -28,6 +36,7 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded,
   const flashCountRef = useRef(0);
   const openPathRef = useRef(openPath);
   const loadTabRef = useRef(loadTab);
+  const saveTabToRef = useRef(saveTabTo);
   // tabId -> "editing" while the marker shows, "leaving" while it fades out.
   const [claudeTabs, setClaudeTabs] = useState(() => new Map());
   const [flash, setFlash] = useState(null);
@@ -35,6 +44,7 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded,
   useEffect(() => {
     openPathRef.current = openPath;
     loadTabRef.current = loadTab;
+    saveTabToRef.current = saveTabTo;
   });
 
   // One stable callback per tab, so TabCanvas's effect doesn't rerun on every render.
@@ -156,6 +166,7 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded,
         commit(next);
         return next.activeId;
       },
+      saveTabTo: (tabId, filePath) => saveTabToRef.current(tabId, filePath),
       openPath: async (filePath) => {
         // a full window is left alone: Claude gets the error, the user gets no popup
         if (openPathRef.current(filePath) === "full") {
