@@ -2,10 +2,12 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import useClaudeBridge from "./useClaudeBridge";
 
-// Every request stands in for a tool call that edits tab-1.
+// Every request stands in for a tool call that edits tab-1, unless a test sets its own.
+const request = vi.hoisted(() => ({ handle: null }));
 vi.mock("./handleMcpRequest", () => ({
   TAB_LIMIT_ERROR: "full",
-  handleMcpRequest: async (ctx) => ctx.markClaudeEdit("tab-1"),
+  handleMcpRequest: async (ctx) =>
+    request.handle ? request.handle(ctx) : ctx.markClaudeEdit("tab-1"),
 }));
 
 describe("useClaudeBridge", () => {
@@ -24,6 +26,7 @@ describe("useClaudeBridge", () => {
   afterEach(() => {
     vi.useRealTimers();
     delete window.electronAPI;
+    request.handle = null;
   });
 
   const setup = () =>
@@ -38,6 +41,20 @@ describe("useClaudeBridge", () => {
     );
 
   const edit = () => act(async () => onRequest(null, { requestId: 1, method: "x", params: {} }));
+
+  it("gives a hidden tab its canvases back before Claude works in it", async () => {
+    let size = { isLoading: false, width: 0, height: 0 };
+    const api = { getAppState: () => size };
+    const wake = vi.fn(() => {
+      size = { ...size, width: 1500, height: 900 };
+    });
+    request.handle = async (ctx) => (await ctx.waitForApi("tab-1")).getAppState().width;
+    const { result } = setup();
+    act(() => result.current.apiReporter("tab-1")(api, wake));
+    await edit();
+    expect(wake).toHaveBeenCalled();
+    expect(window.electronAPI.sendMcpResponse).toHaveBeenCalledWith({ requestId: 1, result: 1500 });
+  });
 
   it("shows the Claude marker, fades it, then removes it", async () => {
     const { result } = setup();

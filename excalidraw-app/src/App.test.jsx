@@ -590,7 +590,11 @@ describe("App: image data survives undo", () => {
   it("hands the image data back when undo restores an image Excalidraw dropped the file of", async () => {
     await renderReady();
     const canvas = excalidrawProps.current;
-    const excalidrawAPI = { addFiles: vi.fn(), getFiles: vi.fn(() => ({})) };
+    const excalidrawAPI = {
+      addFiles: vi.fn(),
+      getFiles: vi.fn(() => ({})),
+      getAppState: () => ({ isLoading: false }),
+    };
     act(() => canvas.excalidrawAPI(excalidrawAPI));
     const props = () => excalidrawProps.current;
 
