@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addBlankTab } from "../tabs/tabModel";
-import { handleMcpRequest, TAB_LIMIT_ERROR } from "./handleMcpRequest";
+
+// The request handler (scene editing, diagram layout, formulas, graphs, code blocks) loads on
+// Claude's first request, so a launch without Claude never pays for it.
+const loadHandler = () => import("./handleMcpRequest");
 
 // How long a tab shows the "Claude" marker after Claude changes it, and how long it then
 // takes to fade out (matches the exit animation in TabBar.css).
@@ -148,7 +151,9 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded,
       },
       openPath: async (filePath) => {
         // a full window is left alone: Claude gets the error, the user gets no popup
-        if (openPathRef.current(filePath) === "full") throw new Error(TAB_LIMIT_ERROR);
+        if (openPathRef.current(filePath) === "full") {
+          throw new Error((await loadHandler()).TAB_LIMIT_ERROR);
+        }
         const tab = sessionRef.current?.tabs.find(
           (candidate) => (candidate.filePath ?? candidate.initialFilePath) === filePath,
         );
@@ -159,6 +164,7 @@ const useClaudeBridge = ({ sessionRef, commit, openPath, loadTab, sessionLoaded,
     const unsubscribe = window.electronAPI.onMcpRequest(
       async (_event, { requestId, method, params }) => {
         try {
+          const { handleMcpRequest } = await loadHandler();
           const result = await handleMcpRequest(ctx, method, params);
           window.electronAPI.sendMcpResponse({ requestId, result });
         } catch (err) {

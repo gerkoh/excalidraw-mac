@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { renderLatex } from "../math/latex.js";
-import { renderPlot } from "../math/plot.js";
-import { renderCode } from "../code/codeBlock.js";
 import {
   insertCode,
   insertFormula,
@@ -72,6 +70,7 @@ export default function useFormulaEditor({ api, active }) {
       let result;
       if (dialog.kind === "code" && dialog.id) {
         // the block as first drawn, to keep any scaling the user gave it
+        const { renderCode } = await import("../code/codeBlock.js");
         const previous = renderCode(dialog.code.source, { language: dialog.code.language });
         result = replaceCode(elements, dialog.id, value, { next: rendered, previous });
       } else if (dialog.kind === "code") {
@@ -79,6 +78,7 @@ export default function useFormulaEditor({ api, active }) {
       } else if (dialog.kind === "graph" && dialog.id) {
         // redrawn at its current size, so labels stay sharp and the shape doesn't change
         const { width, height } = elements.find((element) => element.id === dialog.id);
+        const { renderPlot } = await import("../math/plot.js");
         const next = renderPlot({ ...value, width, height });
         result = replaceGraph(elements, dialog.id, value, { next, previous: next });
       } else if (dialog.kind === "graph") {

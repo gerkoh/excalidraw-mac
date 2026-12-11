@@ -1,49 +1,15 @@
 import { mathImageElement } from "./mathImage.js";
-import { mathjax } from "@mathjax/src/js/mathjax.js";
-import { TeX } from "@mathjax/src/js/input/tex.js";
-import { SVG } from "@mathjax/src/js/output/svg.js";
-import { liteAdaptor } from "@mathjax/src/js/adaptors/liteAdaptor.js";
-import { RegisterHTMLHandler } from "@mathjax/src/js/handlers/html.js";
-import "@mathjax/src/js/input/tex/base/BaseConfiguration.js";
-import "@mathjax/src/js/input/tex/ams/AmsConfiguration.js";
-import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/js/svg.js";
 
 // LaTeX formulas on the canvas: MathJax draws the formula as an SVG, which goes into the drawing
 // as an image element that keeps its LaTeX in customData, so it can be edited later.
 
-// Characters outside the font's core set (\mathbb, \mathcal, ...) live in files MathJax loads
-// when a formula first needs them. Vite bundles each as its own chunk, so they load from the app
-// itself, offline, and only when used.
-const fontFiles = import.meta.glob(
-  "../../../node_modules/@mathjax/mathjax-newcm-font/mjs/svg/dynamic/*.js",
-);
-const fontFileByName = new Map(
-  Object.entries(fontFiles).map(([path, load]) => [path.split("/").pop(), load]),
-);
-mathjax.asyncLoad = async (name) => {
-  const load = fontFileByName.get(name.split("/").pop());
-  if (!load) throw new Error(`MathJax asked for a file the app doesn't bundle: ${name}`);
-  const loaded = await load();
-  return loaded.default ?? loaded;
-};
-
-let mathState;
-const mathDocument = () => {
-  if (!mathState) {
-    const adaptor = liteAdaptor();
-    RegisterHTMLHandler(adaptor);
-    const tex = new TeX({
-      packages: ["base", "ams"],
-      // throw, so the caller can show the reason instead of a red error box in the drawing
-      formatError: (_jax, error) => {
-        throw error;
-      },
-    });
-    const svg = new SVG({ fontCache: "none", fontData: MathJaxNewcmFont });
-    mathState = { adaptor, doc: mathjax.document("", { InputJax: tex, OutputJax: svg }) };
-  }
-  return mathState;
-};
+// MathJax loads on the first formula (see mathjaxEngine.js). A failed load is retried next time.
+let engine;
+const loadEngine = () =>
+  (engine ??= import("./mathjaxEngine.js").catch((error) => {
+    engine = undefined;
+    throw error;
+  }));
 
 // Excalidraw's default text size, so a formula sits well next to normal labels.
 const DEFAULT_FONT_SIZE = 20;
@@ -55,7 +21,7 @@ export const renderLatex = async (
   { color = "#1e1e1e", fontSize = DEFAULT_FONT_SIZE } = {},
 ) => {
   if (typeof latex !== "string" || latex.trim() === "") throw new Error("The formula is empty.");
-  const { adaptor, doc } = mathDocument();
+  const { adaptor, doc } = (await loadEngine()).mathDocument();
   let node;
   try {
     node = await doc.convertPromise(latex, { display: true });

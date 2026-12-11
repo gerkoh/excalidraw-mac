@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import useAutoSave from "../hooks/useAutoSave";
@@ -7,9 +7,12 @@ import { useLibraryBinding } from "../hooks/useLibrary";
 import { getSceneSnapshot, serializeScene } from "../utils/sceneUtils";
 import { createImageFileCache } from "../utils/imageFileCache";
 import useFormulaEditor from "../hooks/useFormulaEditor";
-import FormulaDialog from "./FormulaDialog";
-import GraphDialog from "./GraphDialog";
-import CodeDialog from "./CodeDialog";
+
+// The dialogs, and the renderers they preview with (MathJax, highlight.js, the plotter), load
+// the first time one opens rather than at launch.
+const FormulaDialog = lazy(() => import("./FormulaDialog"));
+const GraphDialog = lazy(() => import("./GraphDialog"));
+const CodeDialog = lazy(() => import("./CodeDialog"));
 import { LIBRARY_RETURN_URL } from "../../../shared/libraryUrl.mjs";
 
 // Excalidraw sizes itself to its parent; the formula dialog lays over it
@@ -106,34 +109,36 @@ const TabCanvas = memo(function TabCanvas({
           },
         }}
       />
-      {formulas.dialog?.kind === "graph" && (
-        <GraphDialog
-          key={formulas.dialog.id ?? "new-graph"}
-          theme={theme}
-          initialPlot={formulas.dialog.plot}
-          onSubmit={formulas.submit}
-          onCancel={formulas.cancel}
-        />
-      )}
-      {formulas.dialog?.kind === "code" && (
-        <CodeDialog
-          key={formulas.dialog.id ?? "new-code"}
-          theme={theme}
-          initialCode={formulas.dialog.code}
-          onSubmit={formulas.submit}
-          onCancel={formulas.cancel}
-        />
-      )}
-      {formulas.dialog?.kind === "formula" && (
-        <FormulaDialog
-          key={formulas.dialog.id ?? "new"}
-          theme={theme}
-          color={formulas.dialog.color}
-          initialLatex={formulas.dialog.initialLatex}
-          onSubmit={formulas.submit}
-          onCancel={formulas.cancel}
-        />
-      )}
+      <Suspense fallback={null}>
+        {formulas.dialog?.kind === "graph" && (
+          <GraphDialog
+            key={formulas.dialog.id ?? "new-graph"}
+            theme={theme}
+            initialPlot={formulas.dialog.plot}
+            onSubmit={formulas.submit}
+            onCancel={formulas.cancel}
+          />
+        )}
+        {formulas.dialog?.kind === "code" && (
+          <CodeDialog
+            key={formulas.dialog.id ?? "new-code"}
+            theme={theme}
+            initialCode={formulas.dialog.code}
+            onSubmit={formulas.submit}
+            onCancel={formulas.cancel}
+          />
+        )}
+        {formulas.dialog?.kind === "formula" && (
+          <FormulaDialog
+            key={formulas.dialog.id ?? "new"}
+            theme={theme}
+            color={formulas.dialog.color}
+            initialLatex={formulas.dialog.initialLatex}
+            onSubmit={formulas.submit}
+            onCancel={formulas.cancel}
+          />
+        )}
+      </Suspense>
     </div>
   );
 });
