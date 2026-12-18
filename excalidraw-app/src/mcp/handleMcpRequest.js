@@ -42,7 +42,10 @@ import {
 // ctx: {
 //   getSession(): { tabs, activeId }
 //   waitForApi(tabId): Promise<ExcalidrawImperativeAPI>   resolves once the tab's canvas is ready
-//   addTab(): string | null                               new tab id, or null at the tab cap
+//   addTab(): string | null                               id of a blank tab, reused or new; null
+//                                                         at the tab cap
+//   isEmptyTab(tab): boolean                              Untitled, with nothing drawn in it
+//   closeTab(tabId): void                                 closes it without asking the user
 //   openPath(filePath): Promise<string | null>            id of the tab showing that file;
 //                                                         throws TAB_LIMIT_ERROR when the window is full
 //   saveTabTo(tabId, filePath): Promise<string | null>     Save As without a dialog: the path, or
@@ -215,7 +218,12 @@ const handlers = {
   list_tabs: async (ctx) => {
     const session = ctx.getSession();
     if (!session) return { tabs: [] };
-    return { tabs: session.tabs.map((tab) => describeTab(tab, session.activeId)) };
+    return {
+      tabs: session.tabs.map((tab) => ({
+        ...describeTab(tab, session.activeId),
+        ...(ctx.isEmptyTab(tab) && { empty: true }),
+      })),
+    };
   },
 
   // The elements, plus what the user has selected and what the window shows, so "explain
@@ -439,6 +447,23 @@ const handlers = {
     if (!tabId) throw new Error(TAB_LIMIT_ERROR);
     ctx.markClaudeEdit(tabId);
     return { tabId };
+  },
+
+  // Only blank tabs, so nothing the user or Claude drew can be lost. The last tab stays: closing
+  // it would close the window.
+  close_tab: async (ctx, { tabId } = {}) => {
+    if (!tabId) throw new Error("Give the id of the tab to close.");
+    const { tab, session } = resolveTab(ctx, tabId);
+    if (!ctx.isEmptyTab(tab)) {
+      throw new Error(
+        "Only empty Untitled tabs can be closed. This one has a file or content: leave it to the user.",
+      );
+    }
+    if (session.tabs.length === 1) {
+      throw new Error("This is the window's only tab, so it stays open. Draw in it instead.");
+    }
+    ctx.closeTab(tab.id);
+    return { tabId: tab.id, closed: true };
   },
 
   // Main has picked filePath (a free name in the save folder); the tab adopts it and autosaves

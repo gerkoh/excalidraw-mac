@@ -108,7 +108,7 @@ const TOOLS = [
     name: "list_tabs",
     description:
       "List the drawings open in excalidraw-mac: tab id, name, file path, whether it has unsaved " +
-      "changes, and which tab is active. Start here to find the drawing to work on.",
+      "changes, which tab is active, and `empty: true` for an Untitled tab with nothing in it. Start here to find the drawing to work on.",
     inputSchema: z.object({}),
   },
   {
@@ -353,10 +353,23 @@ const TOOLS = [
   {
     name: "new_tab",
     description:
-      "Open a new, empty Untitled tab and make it active. It is not saved to disk until it is " +
+      "Get an empty Untitled tab and make it active: one that is already open and blank if there " +
+      "is one, otherwise a new one. Call it only when you are about to draw something that " +
+      "belongs in its own drawing; add related work to the drawing you already have. If you end " +
+      "up not using the tab, close it with close_tab. It is not saved to disk until it is " +
       "saved: call save_as to keep it. A window holds at most 8 tabs; when it is full this fails " +
       "and nothing is replaced.",
     inputSchema: z.object({}),
+  },
+  {
+    name: "close_tab",
+    description:
+      "Close an empty Untitled tab, such as one you got from new_tab and then didn't draw in. " +
+      "Fails for a tab with a file or any content, and for the window's only tab. Another " +
+      "session may be about to draw in a blank tab you didn't open: close that only if the user asks.",
+    inputSchema: z.object({
+      tabId: z.string().describe("Tab id from new_tab or list_tabs."),
+    }),
   },
   {
     name: "save_as",

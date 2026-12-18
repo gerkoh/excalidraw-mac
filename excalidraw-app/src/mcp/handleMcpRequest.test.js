@@ -47,6 +47,8 @@ beforeEach(() => {
     getSession: () => session,
     waitForApi: async (tabId) => apis[tabId],
     addTab: vi.fn(() => "tab-3"),
+    isEmptyTab: (tab) => tab.id === "tab-blank",
+    closeTab: vi.fn(),
     openPath: vi.fn(async () => "tab-4"),
     markClaudeEdit: vi.fn(),
     renderDrawing: vi.fn(async (_api, { format }) => ({
@@ -141,6 +143,33 @@ describe("handleMcpRequest", () => {
       image: "iVBORw0KGgo=",
       mimeType: "image/png",
     });
+  });
+
+  it("marks empty tabs in the list and closes only those", async () => {
+    session.tabs.push({ id: "tab-blank", filePath: null, dirty: false });
+    const { tabs } = await handleMcpRequest(ctx, "list_tabs");
+    expect(tabs.map((tab) => tab.empty)).toEqual([undefined, undefined, true]);
+
+    for (const tabId of ["tab-1", "tab-2"]) {
+      await expect(handleMcpRequest(ctx, "close_tab", { tabId })).rejects.toThrow(/Only empty/);
+    }
+    // never falls back to the active tab
+    await expect(handleMcpRequest(ctx, "close_tab")).rejects.toThrow(/Give the id/);
+    expect(ctx.closeTab).not.toHaveBeenCalled();
+
+    expect(await handleMcpRequest(ctx, "close_tab", { tabId: "tab-blank" })).toEqual({
+      tabId: "tab-blank",
+      closed: true,
+    });
+    expect(ctx.closeTab).toHaveBeenCalledWith("tab-blank");
+  });
+
+  it("keeps the window's only tab open", async () => {
+    session = { activeId: "tab-blank", tabs: [{ id: "tab-blank", filePath: null }] };
+    await expect(handleMcpRequest(ctx, "close_tab", { tabId: "tab-blank" })).rejects.toThrow(
+      /only tab/,
+    );
+    expect(ctx.closeTab).not.toHaveBeenCalled();
   });
 
   it("renders an image of a saved drawing for main to write", async () => {

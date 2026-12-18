@@ -186,6 +186,12 @@ describe("tools", () => {
     expect(code.parse(full)).toEqual(full);
   });
 
+  it("close_tab needs to be told which tab", () => {
+    const close = TOOLS.find((tool) => tool.name === "close_tab").inputSchema;
+    expect(close.safeParse({}).success).toBe(false);
+    expect(close.parse({ tabId: "w1:tab-2" })).toEqual({ tabId: "w1:tab-2" });
+  });
+
   it("turns replies into text or image results, and failures into tool errors", () => {
     const view = TOOLS.find((tool) => tool.name === "view_drawing");
     expect(

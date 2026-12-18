@@ -62,6 +62,9 @@ export const addBlankTab = (session) => {
   return { tabs: [...session.tabs, tab], activeId: tab.id };
 };
 
+// An Untitled tab with nothing drawn in it: no file, and none on its way (initialFilePath).
+export const isBlankTab = (tab) => !tab.filePath && !tab.initialFilePath && !tab.hasContent;
+
 // "focus" when that file is already open, "add" when there is room, "full" at the cap.
 export const addPathTab = (session, filePath) => {
   const existing = session.tabs.find((tab) => shownPath(tab) === filePath);

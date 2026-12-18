@@ -79,6 +79,89 @@ describe("useClaudeBridge", () => {
   });
 });
 
+describe("useClaudeBridge blank tabs", () => {
+  let ctx;
+  let sessionRef;
+  let hook;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    let onRequest;
+    window.electronAPI = {
+      onMcpRequest: (handler) => {
+        onRequest = handler;
+        return () => {};
+      },
+      sendMcpResponse: vi.fn(),
+    };
+    sessionRef = {
+      current: {
+        activeId: "saved",
+        tabs: [
+          { id: "saved", filePath: "/d/a.excalidraw" },
+          { id: "loading", filePath: null, initialFilePath: "/d/b.excalidraw" },
+          { id: "drawn", filePath: null, hasContent: true },
+          { id: "blank", filePath: null, hasContent: false },
+        ],
+      },
+    };
+    const commit = (next) => {
+      sessionRef.current = next;
+    };
+    hook = renderHook(() => useClaudeBridge({ sessionRef, commit, sessionLoaded: false }));
+    request.handle = async (given) => {
+      ctx = given;
+    };
+    await act(async () => onRequest(null, { requestId: 1, method: "x", params: {} }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete window.electronAPI;
+    request.handle = null;
+  });
+
+  it("reuses a blank tab once, then adds one for the next caller", () => {
+    expect(ctx.addTab()).toBe("blank");
+    expect(sessionRef.current.activeId).toBe("blank");
+    expect(sessionRef.current.tabs).toHaveLength(4);
+    // still blank, but promised to the first caller
+    const second = ctx.addTab();
+    expect(second).not.toBe("blank");
+    expect(sessionRef.current.tabs).toHaveLength(5);
+    expect(sessionRef.current.activeId).toBe(second);
+  });
+
+  it("hands out an abandoned blank tab again after a while", () => {
+    ctx.addTab();
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    expect(ctx.addTab()).toBe("blank");
+    expect(sessionRef.current.tabs).toHaveLength(4);
+  });
+
+  it("reuses a blank tab in a full window, and fails only when there is none", () => {
+    const extra = [1, 2, 3, 4].map((n) => ({ id: `s${n}`, filePath: `/d/${n}.excalidraw` }));
+    sessionRef.current = {
+      ...sessionRef.current,
+      tabs: [...sessionRef.current.tabs, ...extra],
+    };
+    expect(ctx.addTab()).toBe("blank");
+    expect(ctx.addTab()).toBeNull();
+  });
+
+  it("leaves a tab alone whose canvas has a shape the session doesn't know of yet", () => {
+    act(() => hook.result.current.apiReporter("blank")({ getSceneElements: () => [{}] }));
+    expect(ctx.isEmptyTab(sessionRef.current.tabs[3])).toBe(false);
+    expect(ctx.addTab()).not.toBe("blank");
+  });
+
+  it("closes a tab and shows its neighbour", () => {
+    ctx.addTab();
+    ctx.closeTab("blank");
+    expect(sessionRef.current.tabs.map((tab) => tab.id)).toEqual(["saved", "loading", "drawn"]);
+    expect(sessionRef.current.activeId).toBe("drawn");
+  });
+});
+
 // What Claude changed is outlined only once the user can see it: its tab must be the one
 // showing and the window must have focus.
 describe("useClaudeBridge flash", () => {

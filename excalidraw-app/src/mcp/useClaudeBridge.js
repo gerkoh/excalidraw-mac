@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addBlankTab } from "../tabs/tabModel";
+import { addBlankTab, closeTab, isBlankTab } from "../tabs/tabModel";
 
 // The request handler (scene editing, diagram layout, formulas, graphs, code blocks) loads on
 // Claude's first request, so a launch without Claude never pays for it.
@@ -11,6 +11,9 @@ const MARKER_MS = 4000;
 const MARKER_EXIT_MS = 100;
 const API_WAIT_MS = 8000;
 const API_POLL_MS = 50;
+// How long a tab handed out by new_tab is kept for whoever asked. Two Claude sessions can share
+// the app, and planning a drawing takes a minute or so, during which the tab is still blank.
+const NEW_TAB_CLAIM_MS = 10 * 60 * 1000;
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -33,6 +36,8 @@ const useClaudeBridge = ({
   const wakersRef = useRef(new Map());
   const timersRef = useRef(new Map());
   const unseenRef = useRef(new Map());
+  // tabId -> when new_tab handed it out
+  const claimsRef = useRef(new Map());
   const flashCountRef = useRef(0);
   const openPathRef = useRef(openPath);
   const loadTabRef = useRef(loadTab);
@@ -150,6 +155,13 @@ const useClaudeBridge = ({
       throw new Error("That tab's drawing did not finish loading.");
     };
 
+    // the canvas is asked too: a shape drawn this instant may not be in the session yet
+    const isEmptyTab = (tab) =>
+      isBlankTab(tab) && !apisRef.current.get(tab.id)?.getSceneElements().length;
+
+    const isClaimed = (tabId) =>
+      Date.now() - (claimsRef.current.get(tabId) ?? -Infinity) < NEW_TAB_CLAIM_MS;
+
     const ctx = {
       getSession: () => sessionRef.current,
       waitForApi,
@@ -158,13 +170,21 @@ const useClaudeBridge = ({
         const current = sessionRef.current;
         if (current?.tabs.some((tab) => tab.id === tabId)) commit({ ...current, activeId: tabId });
       },
+      isEmptyTab,
+      // shows a blank tab that is already open, so abandoned ones don't pile up, or adds one
       addTab: () => {
         const current = sessionRef.current;
         if (!current) return null;
-        const next = addBlankTab(current);
+        const blank = current.tabs.find((tab) => isEmptyTab(tab) && !isClaimed(tab.id));
+        const next = blank ? { ...current, activeId: blank.id } : addBlankTab(current);
         if (next === current) return null;
         commit(next);
+        claimsRef.current.set(next.activeId, Date.now());
         return next.activeId;
+      },
+      closeTab: (tabId) => {
+        claimsRef.current.delete(tabId);
+        commit(closeTab(sessionRef.current, tabId));
       },
       saveTabTo: (tabId, filePath) => saveTabToRef.current(tabId, filePath),
       openPath: async (filePath) => {

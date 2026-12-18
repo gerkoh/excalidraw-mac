@@ -81,7 +81,7 @@ the app isn't running when Claude calls a tool, it is started.
 
 | Tool              | What it does                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------- |
-| `list_tabs`       | The open drawings: tab id, name, file path, unsaved changes, which tab is active               |
+| `list_tabs`       | The open drawings: tab id, name, file path, unsaved changes, which tab is active or empty      |
 | `read_drawing`    | A drawing's elements, what the user has selected, and what part of the canvas is in view       |
 | `view_drawing`    | Renders the drawing to a PNG so Claude can check its own work                                  |
 | `fit_view`        | Zooms to everything or to given elements; `highlight` selects them to point at them            |
@@ -93,7 +93,8 @@ the app isn't running when Claude calls a tool, it is started.
 | `plot_graph`      | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit         |
 | `insert_code`     | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit |
 | `export_image`    | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README    |
-| `new_tab`         | Opens a new Untitled tab                                                                       |
+| `new_tab`         | Shows a blank Untitled tab: one that is already open, or a new one                             |
+| `close_tab`       | Closes an empty Untitled tab; refuses one with a file or any content                           |
 | `save_as`         | Saves an Untitled drawing into `defaultOpenDir` under a name Claude picks; it then autosaves   |
 | `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open               |
 
