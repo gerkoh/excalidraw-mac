@@ -207,6 +207,9 @@ sequenceDiagram
 | `electron/windowSession.js`                  | main     | Per-window document state, unsaved-changes guard and close handshake                                     |
 | `electron/windowBounds.js`                   | main     | Remembered window size/position: validation against connected displays, debounced saving                 |
 | `electron/navigationGuard.js`                | main     | Opens links in the system browser and keeps the window on the app (see #5)                               |
+| `electron/appProtocol.js`                    | main     | Serves the page from its own scheme, with the Content Security Policy (see #6)                           |
+| `electron/fileAccess.js`                     | main     | Which drawings the page may read and write (see #6)                                                      |
+| `electron/permissions.js`                    | main     | Which browser permissions the page gets (see #6)                                                         |
 | `electron/libraryStore.js`                   | main     | Reads and writes the shape library at a fixed path in the app's data folder                              |
 | `electron/libraryIpc.js`                     | main     | IPC for loading and saving the shape library                                                             |
 | `electron/libraryInstall.js`                 | main     | `excalidraw-mac://` install links: registration, queueing, delivery to the renderer                      |
@@ -266,6 +269,18 @@ Opening a file also clears Excalidraw's undo history, so ⌘Z can't bring back t
 ### #5 Links open in the system browser
 
 The app window only ever shows its own `index.html`. Links in drawings, Excalidraw's "Browse libraries" button and any other `window.open` or navigation are handed to the default browser via `shell.openExternal` — but only for `http:`, `https:` and `mailto:` URLs. Everything else (`file:`, `javascript:`, `data:`, custom schemes) is blocked.
+
+### #6 Security
+
+A drawing can come from anyone, so the page that shows it gets as little power as possible. If a bug in Excalidraw or one of its dependencies ever let a drawing run code, it would still be held by these:
+
+- **Own scheme, with a Content Security Policy** (`electron/appProtocol.js`): the page is served from `excalidraw-app://bundle`, not `file://`. It runs only the app's own scripts (no inline scripts, no `eval`) and contacts only `libraries.excalidraw.com`. Embeds are limited to the sites Excalidraw supports. Tweets, Reddit posts and GitHub gists don't render, because they work by running those sites' scripts inside the page.
+- **Files** (`electron/fileAccess.js`): the page can read and write only drawings that were opened or saved through the app, Finder or Claude's tools, not any path it names.
+- **Permissions** (`electron/permissions.js`): the clipboard and full screen are allowed. Camera, microphone, location, notifications and devices are denied.
+- **Sandbox**: Electron's defaults (sandboxed, context-isolated, no Node in the page) are left on.
+- **Fuses** (`scripts/package.mjs`): the packaged app ignores `NODE_OPTIONS` and `--inspect`, and runs only its own, unmodified `app.asar`. `RunAsNode` stays on because the MCP bridge runs on the app's binary.
+
+Excalidraw's font code uses `new Function` in three places, which the policy blocks. `scripts/cspSafeExcalidraw.mjs` replaces them during the build, and fails the build if an Excalidraw upgrade changes that code.
 
 ### Configuration (`config.json`)
 
@@ -371,7 +386,7 @@ Unit tests use [Vitest](https://vitest.dev/) and sit next to the code they cover
 
 Unit tests never launch Electron or touch your real drawings or electron-store. File I/O tests write to a temp directory.
 
-`npm run smoke` covers what they can't: it runs the packaged app from `dist/` (after `npm run build && npm run dmg`) and checks drawing, autosave, formulas, exports, tab restore, the MCP bridge and the protections in [#5](#5-security). It uses a copy of the app with throwaway data and drawings, so it is safe to run while your own app is open.
+`npm run smoke` covers what they can't: it runs the packaged app from `dist/` (after `npm run build && npm run dmg`) and checks drawing, autosave, formulas, exports, tab restore, the MCP bridge and the protections in [#6](#6-security). It uses a copy of the app with throwaway data and drawings, so it is safe to run while your own app is open.
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, tests and the renderer build on every pull request and on pushes to `main`. Renovate only automerges once that check is green.
 

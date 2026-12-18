@@ -66,8 +66,16 @@ export default [
         clearTimeout: "readonly",
         URL: "readonly",
         Buffer: "readonly",
+        Headers: "readonly",
+        Response: "readonly",
       },
     },
+  },
+
+  // Loaded by index.html before the app's modules
+  {
+    files: ["excalidraw-app/public/**/*.js"],
+    languageOptions: { globals: { window: "readonly", URL: "readonly" } },
   },
 
   // Code shared by main and renderer (plain ESM, only globals both environments have)
@@ -134,6 +142,7 @@ export default [
         Blob: "readonly",
         fetch: "readonly",
         Buffer: "readonly",
+        Response: "readonly",
       },
     },
   },

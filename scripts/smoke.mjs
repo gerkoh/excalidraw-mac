@@ -329,7 +329,11 @@ const checkFeatures = async (tabId) => {
     await check(`exports ${format.toUpperCase()}`, async () => {
       const { path: file, bytes } = await ask("export_image", { tabId, format });
       assert(fs.statSync(file).size === bytes && bytes > 1000, `${file} has ${bytes} bytes`);
-      if (format === "svg") assert(textOf(file).includes("font/woff2"), "no font is embedded");
+      if (format === "svg") {
+        const [, font] = /url\(data:font\/woff2;base64,([^)]+)\)/.exec(textOf(file)) ?? [];
+        assert(font, "no font is embedded");
+        assert(font.length < 10000, "the whole font is embedded, not just the characters used");
+      }
       return `${bytes} bytes`;
     });
   }
@@ -390,7 +394,13 @@ const checkPage = async ({ evaluate, errors }) => {
   });
   // before the probes below, which cause errors on purpose
   await check("no errors on the page", () => {
-    assert(errors.length === 0, errors.join("\n      "));
+    // Excalidraw's font worker can't start in a Vite bundle; it then does the work on the page
+    const unexpected = errors.filter((error) => !error.includes("Failed to use workers"));
+    const shown = unexpected.slice(0, 3).map((error) => error.slice(0, 300));
+    assert(
+      unexpected.length === 0,
+      `${unexpected.length}, such as\n      ${shown.join("\n      ")}`,
+    );
   });
 
   await check("hardening: the page isn't served from file://", async () => {

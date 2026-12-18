@@ -6,14 +6,16 @@ const {
   dialog,
   Menu,
   nativeTheme,
+  net: electronNet,
+  protocol,
   screen,
+  session: electronSession,
   shell,
   systemPreferences,
 } = require("electron");
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
-const { pathToFileURL } = require("url");
 // electron-store v12 is ESM-only. Electron 45's Node can require() it;
 // the class is the default export.
 const { default: Store } = require("electron-store");
@@ -39,6 +41,13 @@ const {
   watchMacSystemAppearance,
 } = require("./electron/theme");
 const { attachNavigationGuard } = require("./electron/navigationGuard");
+const {
+  APP_SCHEME,
+  APP_URL,
+  createAppProtocolHandler,
+  registerAppScheme,
+} = require("./electron/appProtocol");
+const { restrictPermissions } = require("./electron/permissions");
 const { createWindowSession } = require("./electron/windowSession");
 const {
   TAB_LIMIT_NOTICE,
@@ -92,8 +101,8 @@ const configPath = app.isPackaged
 // only the valid options (see electron/config.js), read fresh each time
 const readConfig = async () => (await loadConfig(configPath, fs)).config;
 
-const indexPath = path.join(__dirname, "excalidraw-app/dist/index.html");
-const appUrl = pathToFileURL(indexPath).href;
+registerAppScheme(protocol);
+
 
 // --- Window sessions (document state + close handshake), keyed by webContents id ---
 
@@ -374,11 +383,11 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
   win.webContents.on("did-start-loading", () => mcpRouter?.markNotReady(webContentsId));
 
   attachNavigationGuard(win.webContents, {
-    appUrl,
+    appUrl: APP_URL,
     openExternal: (url) => shell.openExternal(url),
   });
 
-  win.loadFile(indexPath);
+  win.loadURL(APP_URL);
   return win;
 };
 
@@ -572,6 +581,15 @@ app.on("before-quit", () => {
 });
 
 app.whenReady().then(async () => {
+  protocol.handle(
+    APP_SCHEME,
+    createAppProtocolHandler({
+      rootDir: path.join(__dirname, "excalidraw-app/dist"),
+      fetchFile: (url) => electronNet.fetch(url),
+    }),
+  );
+  restrictPermissions(electronSession.defaultSession, APP_URL);
+
   // loaded before the store so that, once `store` is set, createWindow has its config
   const launchConfig = await loadConfig(configPath, fs);
   windowConfig = launchConfig.config;

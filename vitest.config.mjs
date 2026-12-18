@@ -14,6 +14,7 @@ export default defineConfig({
             "electron/**/*.test.js",
             "shared/**/*.test.js",
             "mcp/**/*.test.js",
+            "scripts/**/*.test.js",
           ],
         },
       },

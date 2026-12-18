@@ -26,15 +26,10 @@ describe("constants", () => {
     expect(LIBRARY_HOST).toBe("libraries.excalidraw.com");
   });
 
-  it("registers the same scheme with electron-builder (Info.plist CFBundleURLTypes)", () => {
-    const packageJsonPath = path.join(
-      path.dirname(fileURLToPath(import.meta.url)),
-      "..",
-      "package.json",
-    );
-    const { build } = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
-    const schemes = build.protocols.flatMap((protocol) => protocol.schemes);
-    expect(schemes).toEqual([LIBRARY_PROTOCOL]);
+  it("registers the same scheme in the packaged app (Info.plist CFBundleURLTypes)", () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const script = fs.readFileSync(path.join(here, "..", "scripts/package.mjs"), "utf-8");
+    expect(script).toContain(`schemes: ["${LIBRARY_PROTOCOL}"]`);
   });
 });
 
