@@ -85,7 +85,7 @@ let mcpRouter;
 let mcpServer;
 
 // config file path — in dev, config.json is in project root (__dirname);
-// in production, electron-builder copies it to Contents/Resources/
+// in production, scripts/package.mjs copies it to Contents/Resources/
 const configPath = app.isPackaged
   ? path.join(process.resourcesPath, CONFIG_FILE_NAME)
   : path.join(__dirname, CONFIG_FILE_NAME);

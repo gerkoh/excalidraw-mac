@@ -5,7 +5,7 @@ const { LIBRARY_CHANNELS } = require("./libraryIpc");
 // Registers this app as the handler for excalidraw-mac:// URLs.
 // In dev (`electron .`, process.defaultApp) the OS must launch the Electron
 // binary with this app's entry script, so pass both explicitly.
-// The packaged app also declares the scheme in Info.plist (build.protocols).
+// The packaged app also declares the scheme in Info.plist (scripts/package.mjs).
 const registerLibraryProtocolClient = ({ app, defaultApp, execPath, argv }) => {
   if (defaultApp) {
     if (argv.length < 2) {

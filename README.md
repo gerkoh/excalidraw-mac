@@ -353,7 +353,8 @@ If no file is open (an untitled drawing), nothing is auto-saved. Use ⌘S to pic
 | ---------------------- | ------------------------------------------------- |
 | `npm start`            | Launch the Electron app (requires a prior build)  |
 | `npm run build`        | Build the renderer app for production             |
-| `npm run dmg`          | Package the app into a DMG using electron-builder |
+| `npm run dmg`          | Package the app and a DMG (`scripts/package.mjs`) |
+| `npm run smoke`        | Test the packaged app (see [Testing](#testing))   |
 | `npm run compile`      | Lint → Test → Format → Build → Package DMG        |
 | `npm run lint`         | Run ESLint                                        |
 | `npm run format`       | Run Prettier                                      |
@@ -368,7 +369,9 @@ Unit tests use [Vitest](https://vitest.dev/) and sit next to the code they cover
 - **main** (Node): `preload.test.js`, `electron/**/*.test.js` and `shared/**/*.test.js`. These load the CommonJS modules with `createRequire`. The preload test swaps a fake `electron` into Node's require cache, because `vi.mock` can't intercept a CommonJS `require`.
 - **renderer** (jsdom): `excalidraw-app/src/**/*.test.{js,jsx}`. Hooks are tested with `@testing-library/react` and a mocked `window.electronAPI`. The real `@excalidraw/excalidraw` is used; `excalidraw-app/src/test/setup.js` stubs the canvas context it touches on import. `App.test.jsx` is the exception: it mocks the `Excalidraw` component to check the props `App` passes.
 
-Tests never launch Electron or touch your real drawings or electron-store. File I/O tests write to a temp directory.
+Unit tests never launch Electron or touch your real drawings or electron-store. File I/O tests write to a temp directory.
+
+`npm run smoke` covers what they can't: it runs the packaged app from `dist/` (after `npm run build && npm run dmg`) and checks drawing, autosave, formulas, exports, tab restore, the MCP bridge and the protections in [#5](#5-security). It uses a copy of the app with throwaway data and drawings, so it is safe to run while your own app is open.
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, tests and the renderer build on every pull request and on pushes to `main`. Renovate only automerges once that check is green.
 
@@ -424,7 +427,7 @@ If the file is unreadable as a library (invalid JSON or not an `.excalidrawlib`)
 2. Click **Add to Excalidraw** on a library. Your browser asks to open **excalidraw-mac**; allow it.
 3. The app comes to the front and asks you to confirm adding the shapes. Confirmed libraries are merged into your existing library.
 
-This works through the `excalidraw-mac://` URL scheme, which the packaged app registers with macOS (`build.protocols` in `package.json`). The site redirects to `excalidraw-mac://addlibrary#addLibrary=<library url>&token=<token>`. For safety, the app only downloads library URLs that are `https://libraries.excalidraw.com/...` (exact host, default port, no credentials). Anything else is rejected and logged. The app always asks before adding shapes, even when the request came from this app's own browse link.
+This works through the `excalidraw-mac://` URL scheme, which the packaged app registers with macOS (`protocols` in `scripts/package.mjs`). The site redirects to `excalidraw-mac://addlibrary#addLibrary=<library url>&token=<token>`. For safety, the app only downloads library URLs that are `https://libraries.excalidraw.com/...` (exact host, default port, no credentials). Anything else is rejected and logged. The app always asks before adding shapes, even when the request came from this app's own browse link.
 
 `npm start` registers the scheme for the development Electron binary. macOS may keep routing `excalidraw-mac://` links to whichever copy of the app registered last, so after testing in dev, open the packaged app once to make it the handler again.
 
@@ -433,5 +436,5 @@ This works through the `excalidraw-mac://` URL scheme, which the packaged app re
 - [Excalidraw GitHub Repository](https://github.com/excalidraw/excalidraw)
 - [Excalidraw Documentation](https://docs.excalidraw.com/)
 - [Electron Documentation](https://www.electronjs.org/)
-- [electron-builder](https://www.electron.build/)
+- [Electron Packager](https://github.com/electron/packager)
 - [electron-store](https://github.com/sindresorhus/electron-store)

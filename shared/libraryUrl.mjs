@@ -1,7 +1,7 @@
 // Shared by the main process (loaded with require(), like electron-store) and
 // the renderer (bundled by Vite), so it must stay plain ESM with no imports.
 
-// custom URL scheme registered with macOS; must match `build.protocols` in package.json
+// custom URL scheme registered with macOS; must match `protocols` in scripts/package.mjs
 export const LIBRARY_PROTOCOL = "excalidraw-mac";
 export const LIBRARY_INSTALL_ACTION = "addlibrary";
 // passed to <Excalidraw libraryReturnUrl>; libraries.excalidraw.com redirects to
