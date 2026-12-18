@@ -62,7 +62,9 @@ export const renderPlot = ({ functions, xRange, yRange, width = 480, height = 32
     try {
       evaluate = compileExpression(fn.expression);
     } catch (error) {
-      throw new Error(`Function ${index + 1} (${fn.expression}): ${error.message}`);
+      throw new Error(`Function ${index + 1} (${fn.expression}): ${error.message}`, {
+        cause: error,
+      });
     }
     const xs = Array.from(
       { length: SAMPLES + 1 },

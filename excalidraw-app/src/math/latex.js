@@ -26,7 +26,7 @@ export const renderLatex = async (
   try {
     node = await doc.convertPromise(latex, { display: true });
   } catch (error) {
-    throw new Error(`Can't read this LaTeX: ${error.message}`);
+    throw new Error(`Can't read this LaTeX: ${error.message}`, { cause: error });
   }
   const svgNode = adaptor.tags(node, "svg")[0];
   // MathJax sizes in ex; one ex is half the font size
