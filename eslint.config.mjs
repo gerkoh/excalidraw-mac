@@ -100,6 +100,8 @@ export default [
         clearInterval: "readonly",
         performance: "readonly",
         Buffer: "readonly",
+        fetch: "readonly",
+        WebSocket: "readonly",
       },
     },
   },
