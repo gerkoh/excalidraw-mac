@@ -95,14 +95,26 @@ three times with exponential backoff instead of failing on the first error.
 Refs: #241
 ```
 
+## Testing a build
+
+None of this needs asking. Do it for every app change, including experiments that may never be merged:
+
+1. Rebase on the pulled `main`, then `npm run build && npm run dmg`.
+2. Install: quit the running app, move `/Applications/excalidraw-mac.app` to the Trash, and copy in
+   `dist/mac-arm64/excalidraw-mac.app`. If the app won't quit (it may be asking about unsaved work), stop.
+3. Test the installed app while it is closed: `npm run smoke -- /Applications/excalidraw-mac.app`, then
+   whatever the change touches, using a throwaway `--user-data-dir` and copies of drawings, never the
+   originals. Do the testing yourself instead of handing over a list of things to check.
+4. Reopen the app.
+
+If the security policy blocks a feature, fix the feature or allow the one thing it needs. Don't add
+`unsafe-eval` or inline scripts, or turn a fuse back on (see Security in `README.md`).
+
 ## Merging
 
-None of this needs asking.
+Merge only when asked. Pushing afterwards needs no asking.
 
-**Before**, if the app changed: rebase on the pulled `main`, then `npm run build && npm run dmg`. Smoke-test
-`dist/mac-arm64/excalidraw-mac.app` with a throwaway `--user-data-dir` (it must create `mcp.sock`). Quit the
-running app, move `/Applications/excalidraw-mac.app` to the Trash, install the new build and relaunch it.
-If `main` moves before you merge, repeat.
+**Before**, if the app changed: test the build as above. If `main` moves before you merge, repeat.
 
 **After**: push `main`, then delete the merged branch, `dist/`, `excalidraw-app/dist/`, `mcp/dist/` and any
 test files you made.
