@@ -1,6 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "minimumReleaseAge": "7 days",
   "ignoreTests": false,
   "lockFileMaintenance": {
     "enabled": true,
@@ -28,6 +29,11 @@
       "description": "Major updates stay open for review, including a major security bump.",
       "matchUpdateTypes": ["major"],
       "automerge": false
+    },
+    {
+      "description": "Electron updates carry Chromium security fixes, so they don't wait (.npmrc makes the same exception).",
+      "matchPackageNames": ["electron"],
+      "minimumReleaseAge": null
     }
   ]
 }

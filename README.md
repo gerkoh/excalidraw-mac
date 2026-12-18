@@ -390,6 +390,8 @@ Unit tests never launch Electron or touch your real drawings or electron-store. 
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, tests and the renderer build on every pull request and on pushes to `main`. Renovate only automerges once that check is green.
 
+New dependency versions wait 7 days before they are installed (`.npmrc`, `renovate.json`), so a hijacked release has time to be caught. Security fixes proposed by Renovate and all Electron updates skip its wait. If npm then refuses one for being too new, install it with `--min-release-age=0`.
+
 ### Menu Shortcuts
 
 | Shortcut / Menu           | Action                                         |
