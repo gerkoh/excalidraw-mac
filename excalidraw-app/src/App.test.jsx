@@ -146,6 +146,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // an App left mounted can render again during the next test and replace the captured props
+  cleanup();
   delete window.electronAPI;
   vi.restoreAllMocks();
 });
