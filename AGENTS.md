@@ -95,9 +95,14 @@ three times with exponential backoff instead of failing on the first error.
 Refs: #241
 ```
 
-## After merging
+## Merging
 
-Merging to `main` includes pushing it. If the app changed, then without asking: `npm run build && npm run dmg`,
-smoke-test `dist/mac-arm64/excalidraw-mac.app` with a throwaway `--user-data-dir` (it must create
-`mcp.sock`), quit the running app, move `/Applications/excalidraw-mac.app` to the Trash, install the new
-build, relaunch it, and delete `dist/`, `excalidraw-app/dist/` and `mcp/dist/`.
+None of this needs asking.
+
+**Before**, if the app changed: rebase on the pulled `main`, then `npm run build && npm run dmg`. Smoke-test
+`dist/mac-arm64/excalidraw-mac.app` with a throwaway `--user-data-dir` (it must create `mcp.sock`). Quit the
+running app, move `/Applications/excalidraw-mac.app` to the Trash, install the new build and relaunch it.
+If `main` moves before you merge, repeat.
+
+**After**: push `main`, then delete the merged branch, `dist/`, `excalidraw-app/dist/`, `mcp/dist/` and any
+test files you made.
