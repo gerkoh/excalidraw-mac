@@ -1,5 +1,9 @@
 # Agent instructions
 
+## Before starting
+
+Pull the trunk branch, then branch from it.
+
 ## Git conventions
 
 ### Branches
