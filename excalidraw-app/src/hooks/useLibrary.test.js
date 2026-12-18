@@ -171,7 +171,8 @@ describe("libraryAdapter", () => {
     });
     expect(second.updateLibrary).toHaveBeenCalledTimes(1);
     window.electronAPI.getLibrary.mockClear();
-    await expect(libraryAdapter.load()).resolves.toBe(libraryItems);
+    // the shape Excalidraw reads: a bare array would look like an empty library
+    await expect(libraryAdapter.load()).resolves.toEqual({ libraryItems });
     expect(window.electronAPI.getLibrary).not.toHaveBeenCalled();
   });
 

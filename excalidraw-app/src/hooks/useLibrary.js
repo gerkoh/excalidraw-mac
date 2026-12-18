@@ -4,7 +4,9 @@ import { isAllowedLibraryUrl } from "../../../shared/libraryUrl.mjs";
 
 // One library for every tab. `load` returns the latest in-memory copy once a tab has
 // loaded or saved, so a second canvas can't reconcile over a change with a stale read.
-let cachedItems;
+// Holds what load() must return, { libraryItems }: given a bare array, Excalidraw sees an
+// empty library, and its next save erases the stored one.
+let cachedLibrary;
 let hasCache = false;
 const libraryEditors = new Set();
 let broadcasting = false;
@@ -18,7 +20,7 @@ const libraryKey = (items) => {
 };
 
 export const resetLibrarySync = () => {
-  cachedItems = undefined;
+  cachedLibrary = undefined;
   hasCache = false;
   libraryEditors.clear();
   broadcasting = false;
@@ -33,19 +35,19 @@ export const registerLibraryEditor = (api) => {
 // save() after every library change. The main process owns the file path.
 export const libraryAdapter = {
   load: async () => {
-    if (hasCache) return cachedItems;
+    if (hasCache) return cachedLibrary;
     const stored = await window.electronAPI.getLibrary();
-    cachedItems = stored ?? null;
+    cachedLibrary = stored ?? null;
     hasCache = true;
-    return cachedItems;
+    return cachedLibrary;
   },
   save: async ({ libraryItems }) => {
     if (broadcasting) return;
-    if (hasCache && libraryKey(libraryItems) === libraryKey(cachedItems)) return;
+    if (hasCache && libraryKey(libraryItems) === libraryKey(cachedLibrary?.libraryItems)) return;
     const saved = await window.electronAPI.saveLibrary(libraryItems);
     // Excalidraw expects save() to throw on failure; it then shows an error toast
     if (!saved) throw new Error("Couldn't save the library to disk");
-    cachedItems = libraryItems;
+    cachedLibrary = { libraryItems };
     hasCache = true;
     const targets = [...libraryEditors];
     if (targets.length === 0) return;
