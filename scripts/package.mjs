@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { FuseV1Options, FuseVersion, flipFuses } from "@electron/fuses";
 import { packager } from "@electron/packager";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -118,6 +119,29 @@ const makeApp = async (work) => {
   return appPath;
 };
 
+// Electron features switched off in the binary itself, so they can't be turned on from outside.
+// strictlyRequireAllFuses fails the build when a new Electron adds one, so it gets a decision.
+const setFuses = (appPath) =>
+  flipFuses(appPath, {
+    version: FuseVersion.V1,
+    strictlyRequireAllFuses: true,
+    // changing the binary breaks its ad-hoc signature, and Apple Silicon won't run it without one
+    resetAdHocDarwinSignature: true,
+    // the MCP bridge runs on the app's own binary in Node mode (electron/mcpConnect.js)
+    [FuseV1Options.RunAsNode]: true,
+    [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+    [FuseV1Options.EnableNodeCliInspectArguments]: false,
+    // only run the code that was packaged: a changed app.asar doesn't start
+    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+    [FuseV1Options.OnlyLoadAppFromAsar]: true,
+    // the page comes from its own scheme (electron/appProtocol.js)
+    [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
+    // the app keeps no cookies, and this would ask for Keychain access
+    [FuseV1Options.EnableCookieEncryption]: false,
+    [FuseV1Options.LoadBrowserProcessSpecificV8Snapshot]: false,
+    [FuseV1Options.WasmTrapHandlers]: true,
+  });
+
 // The app next to a link to /Applications, to drag it onto
 const makeDmg = (work, appPath) => {
   const volume = path.join(work, "volume");
@@ -139,6 +163,7 @@ for (const needed of [fromRoot("excalidraw-app/dist/index.html"), bridge]) {
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "excalidraw-mac-package-"));
 try {
   const appPath = await makeApp(work);
+  await setFuses(appPath);
   console.log(`app: ${path.relative(repoRoot, appPath)}`);
   console.log(`dmg: ${path.relative(repoRoot, makeDmg(work, appPath))}`);
 } finally {
