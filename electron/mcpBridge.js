@@ -44,6 +44,7 @@ const createRendererRouter = ({
   getFocusedWindow,
   isAllowedPath,
   isReadableFile,
+  grantAccess = () => {},
   writeExport,
   pickSavePath,
   onSaved = () => {},
@@ -163,6 +164,8 @@ const createRendererRouter = ({
         throw new Error("Only absolute paths to .excalidraw files can be opened.");
       }
       if (!isReadableFile(filePath)) throw new Error(`Cannot read ${filePath}.`);
+      // the page reads the file itself, and may only read files it was given
+      grantAccess(filePath);
     }
 
     let win;

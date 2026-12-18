@@ -126,6 +126,7 @@ let router;
 
 describe("createRendererRouter", () => {
   let windows;
+  let grantAccess;
   let focused;
 
   beforeEach(() => {
@@ -140,11 +141,13 @@ describe("createRendererRouter", () => {
       ),
     ];
     focused = windows[1];
+    grantAccess = vi.fn();
     router = createRendererRouter({
       getWindows: () => windows,
       getFocusedWindow: () => focused,
       isAllowedPath: (p) => p.endsWith(".excalidraw") && p.startsWith("/"),
       isReadableFile: (p) => p !== "/missing.excalidraw",
+      grantAccess,
       timeoutMs: 50,
     });
     for (const win of windows) router.markReady(win.webContents.id);
@@ -278,6 +281,15 @@ describe("createRendererRouter", () => {
     await expect(router.route("open_file", { filePath: "/missing.excalidraw" })).rejects.toThrow(
       /Cannot read/,
     );
+    expect(grantAccess).not.toHaveBeenCalled();
+  });
+
+  it("gives the page access to a file Claude opens", async () => {
+    windows = [fakeWindow(3, () => ({ tabId: "tab-1" }))];
+    focused = windows[0];
+    router.markReady(3);
+    await router.route("open_file", { filePath: "/d/plan.excalidraw" });
+    expect(grantAccess.mock.calls).toEqual([["/d/plan.excalidraw"]]);
   });
 
   it("times out when a window never answers, and ignores answers from the wrong window", async () => {

@@ -48,6 +48,7 @@ const {
   registerAppScheme,
 } = require("./electron/appProtocol");
 const { restrictPermissions } = require("./electron/permissions");
+const { createFileAccess } = require("./electron/fileAccess");
 const { createWindowSession } = require("./electron/windowSession");
 const {
   TAB_LIMIT_NOTICE,
@@ -103,6 +104,9 @@ const readConfig = async () => (await loadConfig(configPath, fs)).config;
 
 registerAppScheme(protocol);
 
+// the drawings the page may read and write (see electron/fileAccess.js)
+const fileAccess = createFileAccess();
+const isOpenDrawing = (filePath) => isAllowedPath(filePath) && fileAccess.isGranted(filePath);
 
 // --- Window sessions (document state + close handshake), keyed by webContents id ---
 
@@ -136,9 +140,17 @@ const showTabLimit = async (win) => {
 const registerIpcHandlers = () => {
   ipcMain.handle("get-config", () => readConfig());
 
-  ipcMain.handle("read-file", (_event, filePath) => readDrawing(filePath));
+  ipcMain.handle("read-file", (_event, filePath) => {
+    if (fileAccess.isGranted(filePath)) return readDrawing(filePath);
+    console.error("[main] Rejected read of a file that was never opened:", filePath);
+    return null;
+  });
 
-  ipcMain.handle("write-file", (_event, filePath, content) => writeDrawing(filePath, content));
+  ipcMain.handle("write-file", (_event, filePath, content) => {
+    if (fileAccess.isGranted(filePath)) return writeDrawing(filePath, content);
+    console.error("[main] Rejected write to a file that was never opened:", filePath);
+    return false;
+  });
 
   // Returns and clears the pending file path from OS open-file event
   ipcMain.handle("get-pending-file", () => {
@@ -165,6 +177,7 @@ const registerIpcHandlers = () => {
     if (result.canceled || result.filePaths.length === 0) return null;
 
     const filePath = result.filePaths[0];
+    fileAccess.grant(filePath);
     const content = await readDrawing(filePath);
     if (content === null) {
       if (isImagePath(filePath)) {
@@ -187,6 +200,7 @@ const registerIpcHandlers = () => {
     if (result.canceled || !result.filePath) return null;
 
     const filePath = result.filePath;
+    fileAccess.grant(filePath);
     if (!(await writeDrawing(filePath, content))) return null;
     recordCurrentFile(filePath);
     return filePath;
@@ -199,7 +213,7 @@ const registerIpcHandlers = () => {
     const session = sessionFor(event.sender);
     if (!session) return;
     session.setDocumentState(state);
-    if (win) applyReportedFile(win, session.getActiveFilePath(), isAllowedPath);
+    if (win) applyReportedFile(win, session.getActiveFilePath(), isOpenDrawing);
   });
 
   ipcMain.handle("get-open-tabs", (event) => {
@@ -209,7 +223,9 @@ const registerIpcHandlers = () => {
     if (startup.blank) {
       return { blank: true, openDialog: startup.openDialog === true, tabs: [], activeIndex: 0 };
     }
-    return { blank: false, openDialog: false, ...readOpenTabs() };
+    const restored = readOpenTabs();
+    for (const tab of restored.tabs) fileAccess.grant(tab.filePath);
+    return { blank: false, openDialog: false, ...restored };
   });
 
   ipcMain.handle("confirm-close-tab", async (event, tabId) => {
@@ -281,7 +297,7 @@ const readOpenTabs = () => {
 };
 
 const persistOpenTabs = (snapshot) => {
-  const checked = filterStoredTabs(snapshot, (tab) => isAllowedPath(tab.filePath));
+  const checked = filterStoredTabs(snapshot, (tab) => isOpenDrawing(tab.filePath));
   store.set("openTabs", checked);
   const active = checked.tabs[checked.activeIndex] ?? null;
   store.set("lastOpenedPath", active ? active.filePath : null);
@@ -474,6 +490,10 @@ const showConnectToClaude = async () => {
 // else next to the drawing. exportSources remembers which drawing wrote each image there,
 // so re-exporting replaces it and another drawing's same-named image is never overwritten.
 const exportImage = async (request) => {
+  // the page names the drawing, and the image may be written next to it
+  if (request.drawingPath && !isOpenDrawing(request.drawingPath)) {
+    throw new Error("That drawing isn't open.");
+  }
   const config = await readConfig();
   return writeExport(request, {
     writeFileAtomic,
@@ -492,7 +512,7 @@ const exportImage = async (request) => {
 // save_as: an Untitled drawing gets a free name in config defaultOpenDir (read per save).
 const pickMcpSavePath = async (fileName) => {
   const config = await readConfig();
-  return pickSavePath(fileName, {
+  const target = await pickSavePath(fileName, {
     folder: resolveSaveFolder(config, app.getPath("home")),
     mkdir: (folder) => fs.promises.mkdir(folder, { recursive: true }),
     exists: (target) =>
@@ -501,6 +521,8 @@ const pickMcpSavePath = async (fileName) => {
         (err) => (err.code === "ENOENT" ? false : Promise.reject(err)),
       ),
   });
+  fileAccess.grant(target);
+  return target;
 };
 
 // The launch check: one sheet listing what's wrong with config.json, if anything.
@@ -572,6 +594,7 @@ app.on("open-url", (event, url) => {
 // Finder double-click, Open With, and File -> Open Recent / Dock recent items all arrive here
 app.on("open-file", (event, filePath) => {
   event.preventDefault();
+  fileAccess.grant(filePath);
   handleOpenFile(filePath);
 });
 
@@ -615,10 +638,11 @@ app.whenReady().then(async () => {
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     isAllowedPath,
     isReadableFile,
+    grantAccess: (filePath) => fileAccess.grant(filePath),
     writeExport: (request) => exportImage(request),
     pickSavePath: pickMcpSavePath,
     // like a Save As from the dialog: Open Recent and the last-opened file
-    onSaved: (filePath) => recordCurrentFile(filePath),
+    onSaved: (filePath) => isOpenDrawing(filePath) && recordCurrentFile(filePath),
   });
   mcpServer = createMcpSocketServer({
     net,
