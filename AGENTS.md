@@ -95,6 +95,12 @@ three times with exponential backoff instead of failing on the first error.
 Refs: #241
 ```
 
+## Node version
+
+Don't upgrade Node on its own. It stays on the major version inside Electron (Node 24 for Electron 45), so
+tests run on what the app runs on. When an Electron upgrade brings a newer Node, change `.nvmrc`, `engines` in
+`package.json` and the Node limit in `renovate.json` together.
+
 ## Testing a build
 
 None of this needs asking. Do it for every app change, including experiments that may never be merged:

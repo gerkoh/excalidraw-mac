@@ -34,6 +34,11 @@
       "description": "Electron updates carry Chromium security fixes, so they don't wait (.npmrc makes the same exception).",
       "matchPackageNames": ["electron"],
       "minimumReleaseAge": null
+    },
+    {
+      "description": "Node matches the version inside Electron. Raise this when Electron brings a newer Node.",
+      "matchPackageNames": ["node"],
+      "allowedVersions": "<25"
     }
   ]
 }
