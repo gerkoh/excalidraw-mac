@@ -112,7 +112,9 @@ If the security policy blocks a feature, fix the feature or allow the one thing 
 
 ## Merging
 
-Merge only when asked. Pushing afterwards needs no asking.
+When the work is done and tested, give the user a TL;DR: what changed, what was tested and the results, and
+any downsides. Once they have read it and it looks fine to them, merge and push without asking again. Don't
+merge before they have seen it, or while they still have questions or changes.
 
 **Before**, if the app changed: test the build as above. If `main` moves before you merge, repeat.
 
