@@ -591,3 +591,21 @@ describe("renaming frames", () => {
     expect(frame.x).toBe(before.x + 10);
   });
 });
+
+describe("text in frames", () => {
+  it("keeps text and labels in their frame when their text or size changes", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "kubelet"),
+        { id: "t", type: "text", x: 0, y: 100, text: "Note" },
+        { id: "node", type: "frame", label: "Worker 1", children: ["a", "t"] },
+      ],
+    );
+    const after = updateElements(elements, [
+      { id: "a", label: "kube-proxy", width: 140 },
+      { id: "t", text: "A longer note" },
+    ]);
+    expect(after.filter((element) => element.frameId === "node")).toHaveLength(3);
+  });
+});

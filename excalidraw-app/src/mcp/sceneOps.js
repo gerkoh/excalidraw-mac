@@ -938,7 +938,8 @@ const remeasureText = (elements, changedText) => {
     // container's bindings (it can't see the arrows), so only the text is kept from it.
     restoreElements(subset, null, { refreshDimensions: true, repairBindings: true })
       .filter((element) => textIds.has(element.id))
-      .map((element) => [element.id, element]),
+      // nor can it see the frame, so it takes the text out of it
+      .map((element) => [element.id, { ...element, frameId: byId.get(element.id).frameId }]),
   );
   return elements.map((element) => remeasured.get(element.id) ?? element);
 };
