@@ -15,6 +15,7 @@ const MCP_METHODS = [
   "add_elements",
   "draw_diagram",
   "draw_table",
+  "arrange_slides",
   "update_elements",
   "delete_elements",
   "insert_math",

@@ -145,7 +145,10 @@ const TOOLS = [
       'Use it before editing an existing drawing. When the user says "this", "these" or ' +
       '"here" ("explain this", "expand this part"), they mean `selection`; if nothing is ' +
       'selected, they mean what is in `view` (its inView is "all", the ids in view, or a ' +
-      "count). A large drawing comes back as an outline: its slides (frames) with their " +
+      "count). `slide` is the slide they have picked: the one on screen while presenting, or " +
+      'else the one chosen in the Slides panel (null when none is). It is what "this slide" ' +
+      'means, and scope "selection" lists its contents when nothing on the canvas is selected. ' +
+      "A large drawing comes back as an outline: its slides (frames) with their " +
       "ids, titles and how much each holds. Read one slide by passing its id in `ids`, or " +
       "find elements by their words with `find`. To see how a slide looks, use view_drawing: " +
       "a picture shows layout that a list of elements doesn't.",
@@ -163,6 +166,13 @@ const TOOLS = [
         .array(z.string())
         .optional()
         .describe("Only these elements; a frame id lists that slide with everything in it."),
+      image: z
+        .boolean()
+        .optional()
+        .describe(
+          'With ids or scope "selection": also return a picture of those elements, to judge ' +
+            "how a slide looks in the same call.",
+        ),
       find: z
         .string()
         .optional()
@@ -377,6 +387,38 @@ const TOOLS = [
         .describe('Rows of cells, left to right; "" leaves a cell empty.'),
       replace: z.string().optional().describe("Id of a slide (frame) to redraw with this table."),
       image: slideImage,
+    }),
+  },
+  {
+    name: "arrange_slides",
+    description:
+      "Lay the drawing's slides out in rows, in the order you give, and present them in that " +
+      "order: for reordering a deck or tidying slides that overlap or sit far apart. Each " +
+      "slide moves with everything in it; nothing in a slide changes. The first slide goes at " +
+      "the deck's current top-left corner. Slides you leave out of `order` or `rows` follow, " +
+      "in the order they had, in rows of their own. Don't move frames one by one with update_elements.",
+    inputSchema: z.object({
+      tabId,
+      order: z
+        .array(z.string())
+        .optional()
+        .describe("Slide (frame) ids, first to last. Leave out to keep the current order."),
+      rows: z
+        .array(z.array(z.string()).max(20))
+        .max(30)
+        .optional()
+        .describe(
+          "Instead of order and perRow, the slides of each row, for rows of different lengths " +
+            '(a row per topic): [["a", "b", "c"], ["d", "e"]].',
+        ),
+      perRow: z
+        .number()
+        .int()
+        .min(1)
+        .max(20)
+        .optional()
+        .describe("Slides in a row; by default about as many rows as columns."),
+      gap: z.number().min(40).max(600).optional().describe("Space between slides, default 120."),
     }),
   },
   {

@@ -651,6 +651,56 @@ describe("handleMcpRequest", () => {
       expect(outline.note).toBeUndefined();
     });
 
+    it("says which slide is picked in the Slides panel, and reads it as the selection", async () => {
+      await handleMcpRequest(ctx, "draw_diagram", flow);
+      await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
+      expect((await handleMcpRequest(ctx, "read_drawing")).slide).toBeNull();
+      apis["tab-1"].getCurrentSlideId = () => "slide-2";
+      const read = await handleMcpRequest(ctx, "read_drawing", { scope: "selection" });
+      expect(read.slide).toEqual({ id: "slide-2", title: "Second" });
+      expect(read.selection).toEqual([]);
+      expect(read.elements.map((e) => e.id)).toEqual([
+        "slide-2",
+        "slide-2:a",
+        "slide-2:b",
+        "slide-2:a-to-b-0",
+      ]);
+      expect(read.image).toBeUndefined();
+      const seen = await handleMcpRequest(ctx, "read_drawing", { scope: "selection", image: true });
+      expect(seen.image).toEqual(expect.any(String));
+      expect(seen.elements).toEqual(read.elements);
+      // a picture comes only with one part of the drawing
+      expect((await handleMcpRequest(ctx, "read_drawing", { image: true })).image).toBeUndefined();
+      // something selected on the canvas is what "this" means instead
+      apis["tab-1"].updateScene({ appState: { selectedElementIds: { "slide-1:a": true } } });
+      const picked = await handleMcpRequest(ctx, "read_drawing", { scope: "selection" });
+      expect(picked.elements.map((e) => e.id)).toEqual(["slide-1:a"]);
+      expect(picked.slide).toEqual({ id: "slide-2", title: "Second" });
+      // a slide that has since been deleted is not reported
+      apis["tab-1"].getCurrentSlideId = () => "gone";
+      expect((await handleMcpRequest(ctx, "read_drawing")).slide).toBeNull();
+    });
+
+    it("arranges slides as one undo step and shows them", async () => {
+      await handleMcpRequest(ctx, "draw_diagram", flow);
+      await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
+      const undoable = () =>
+        apis["tab-1"].updates.filter((update) => update.captureUpdate !== "NEVER").length;
+      const steps = undoable();
+      const reply = await handleMcpRequest(ctx, "arrange_slides", {
+        order: ["slide-2"],
+        perRow: 1,
+      });
+      expect(reply).toEqual({ tabId: "tab-1", order: ["slide-2", "slide-1"] });
+      expect(undoable()).toBe(steps + 1);
+      const outline = await handleMcpRequest(ctx, "read_drawing", { scope: "outline" });
+      const [second, first] = outline.slides;
+      expect([second.id, first.id]).toEqual(["slide-2", "slide-1"]);
+      expect(first.x).toBe(second.x);
+      expect(first.y).toBeGreaterThan(second.y + second.height);
+      expect(apis["tab-1"].scrollToContent).toHaveBeenCalled();
+    });
+
     it("gives the outline of a drawing too big to list, and says a far-off view can't be read", async () => {
       await handleMcpRequest(ctx, "draw_diagram", flow);
       await handleMcpRequest(ctx, "add_elements", {

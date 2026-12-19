@@ -21,8 +21,10 @@ import {
   replaceGraph,
 } from "../math/formulaScene.js";
 import { tabLabel } from "../tabs/tabModel";
+import { withRoomForData } from "../slides/slideModel";
 import {
   addElements,
+  arrangeSlides,
   deleteElements,
   drawDiagram,
   drawTable,
@@ -245,6 +247,28 @@ const slideReply = async (ctx, api, tab, frameId, part, advice, image) => {
   }
 };
 
+// The reply with a picture of the elements it lists, when Claude asked for one: how a slide
+// looks (an arrow through a box, a crowded corner) isn't in its list of elements.
+const withPicture = async (ctx, api, reply, wanted) => {
+  const shown = new Set(reply.elements.map((summary) => summary.id));
+  const elements = api
+    .getSceneElements()
+    .filter((element) => shown.has(element.id) || shown.has(element.containerId));
+  if (!wanted || elements.length === 0) return reply;
+  try {
+    const { data } = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
+      format: "png",
+      scale: 2,
+      maxSide: SLIDE_PREVIEW_MAX_SIDE,
+      elements,
+    });
+    return { ...reply, image: data, mimeType: "image/png" };
+  } catch (err) {
+    console.warn("[mcp] Could not render what was read:", err);
+    return reply;
+  }
+};
+
 const READ_SCOPES = ["all", "outline", "selection", "view"];
 // Past this many elements a full listing is tens of thousands of tokens, most of it unread.
 const READ_ALL_LIMIT = 250;
@@ -277,7 +301,7 @@ const handlers = {
 
   // The elements, plus what the user has selected and what the window shows, so "explain
   // this" needs no ids. scope "selection" or "view" reads just that part of a big drawing.
-  read_drawing: async (ctx, { tabId, scope = "all", ids, find } = {}) => {
+  read_drawing: async (ctx, { tabId, scope = "all", ids, find, image } = {}) => {
     if (!READ_SCOPES.includes(scope)) {
       throw new Error(`Unknown scope "${scope}": use ${READ_SCOPES.join(", ")}.`);
     }
@@ -286,15 +310,22 @@ const handlers = {
     const elements = api.getSceneElementsIncludingDeleted();
     const appState = api.getAppState();
     const summaries = summarizeElements(elements);
+    // The slide on screen while presenting, or picked in the Slides panel: "this slide", when
+    // nothing on the canvas is selected.
+    const panelSlide = summaries.find(
+      (summary) => summary.type === "frame" && summary.id === api.getCurrentSlideId?.(),
+    );
     const about = {
       ...describeTab(tab, session.activeId),
       ...describeSelection(elements, summaries, appState),
+      slide: panelSlide ? { id: panelSlide.id, title: panelSlide.label ?? "" } : null,
       view: describeView(elements, appState),
     };
     if (Array.isArray(ids) && ids.length) {
       const wanted = new Set(withContents(api.getSceneElements(), ids).map((e) => e.id));
       if (wanted.size === 0) throw new Error("None of those ids are in the drawing.");
-      return { ...about, ids, elements: summaries.filter((summary) => wanted.has(summary.id)) };
+      const listed = summaries.filter((summary) => wanted.has(summary.id));
+      return withPicture(ctx, api, { ...about, ids, elements: listed }, image);
     }
     // Finding something by its words, in a drawing of any size; frameId says which slide.
     if (typeof find === "string" && find.trim()) {
@@ -320,14 +351,19 @@ const handlers = {
     }
     let shown = summaries;
     if (scope !== "all") {
-      const scoped = new Set(
+      let scoped = new Set(
         scope === "selection"
           ? selectionScopeIds(elements, appState)
           : idsInView(elements, appState),
       );
+      // nothing selected on the canvas: the slide picked in the panel is what "this" means
+      if (scope === "selection" && scoped.size === 0 && panelSlide) {
+        scoped = new Set(withContents(api.getSceneElements(), [panelSlide.id]).map((e) => e.id));
+      }
       shown = summaries.filter((summary) => scoped.has(summary.id));
     }
-    return { ...about, ...(scope !== "all" && { scope }), elements: shown };
+    const reply = { ...about, ...(scope !== "all" && { scope }), elements: shown };
+    return withPicture(ctx, api, reply, image && scope === "selection");
   },
 
   // The whole drawing, or with ids just those elements (a frame id: that slide), so that one
@@ -414,6 +450,28 @@ const handlers = {
       return slideReply(ctx, api, tab, result.frameId, "<node id>", advice, image);
     }
     return { tabId: tab.id, addedIds: idsOf(result.added), ...(advice.length && { advice }) };
+  },
+
+  // Moves whole slides, so it is one undo step like any edit. The order is new data on a frame,
+  // which undo can only take back if the frame had room for it beforehand (see slideModel).
+  arrange_slides: async (ctx, { tabId, order, rows, perRow, gap } = {}) => {
+    const { tab: target } = resolveTab(ctx, tabId);
+    const ready = await ctx.waitForApi(target.id);
+    const before = ready.getSceneElementsIncludingDeleted();
+    const roomy = withRoomForData(before);
+    if (roomy !== before) {
+      ready.updateScene({ elements: roomy, captureUpdate: CaptureUpdateAction.NEVER });
+    }
+    const { api, tab, result } = await editTab(
+      ctx,
+      tabId,
+      (scene) => arrangeSlides(scene, { order, rows, perRow, gap }),
+      null,
+      (done) => done.ids,
+    );
+    const frames = api.getSceneElements().filter((element) => result.ids.includes(element.id));
+    if (frames.length) fitCamera(api, frames);
+    return { tabId: tab.id, order: result.ids };
   },
 
   draw_table: async (ctx, { tabId, columns, rows, title, replace, image } = {}) => {

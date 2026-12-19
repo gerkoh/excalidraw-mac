@@ -1071,6 +1071,53 @@ const drawSlide = (existing, { title, replace }, layout) => {
   };
 };
 
+// Slides laid out in rows, in the order given, and presented in that order: `rows` says which
+// slides share a row, or `order` with `perRow` fills rows evenly. Slides that aren't named
+// follow in the order they already had. Everything in a slide moves with it.
+const ARRANGE_GAP = 120;
+export const arrangeSlides = (existing, { order, rows, perRow, gap = ARRANGE_GAP } = {}) => {
+  order = rows?.flat() ?? order ?? [];
+  const frames = slidesOf(getNonDeletedElements(existing));
+  if (frames.length === 0) throw new Error("This drawing has no slides to arrange.");
+  const byId = new Map(frames.map((frame) => [frame.id, frame]));
+  const seen = new Set();
+  for (const id of order) {
+    if (!byId.has(id)) {
+      throw new Error(
+        `"${id}" is not a slide in this drawing. read_drawing with scope "outline" lists them.`,
+      );
+    }
+    if (seen.has(id)) throw new Error(`Slide "${id}" is listed twice.`);
+    seen.add(id);
+  }
+  const rest = frames.map((frame) => frame.id).filter((id) => !seen.has(id));
+  const ids = [...order, ...rest];
+  const widest = rows?.length ? Math.max(...rows.map((row) => row.length)) : null;
+  const columns = Math.max(1, Math.round(perRow ?? widest ?? Math.ceil(Math.sqrt(ids.length))));
+  const chunk = (list) =>
+    Array.from({ length: Math.ceil(list.length / columns) }, (_, i) =>
+      list.slice(i * columns, (i + 1) * columns),
+    );
+  const laidOut = rows?.length ? [...rows.filter((row) => row.length), ...chunk(rest)] : chunk(ids);
+  const left = Math.min(...frames.map((frame) => frame.x));
+  let y = Math.min(...frames.map((frame) => frame.y));
+  const updates = [];
+  for (const rowIds of laidOut) {
+    const row = rowIds.map((id) => byId.get(id));
+    let x = left;
+    for (const frame of row) {
+      if (frame.x !== x || frame.y !== y) updates.push({ id: frame.id, x, y });
+      x += frame.width + gap;
+    }
+    y += Math.max(...row.map((frame) => frame.height)) + gap;
+  }
+  let elements = updates.length ? updateElements(existing, updates) : existing;
+  ids.forEach((id, index) => {
+    elements = moveSlide(elements, id, index);
+  });
+  return { elements, ids };
+};
+
 // The slides of a drawing and how much each holds, for drawings too big to list in full.
 export const outlineDrawing = (elements) => {
   const live = getNonDeletedElements(elements);

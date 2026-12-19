@@ -167,10 +167,22 @@ const TabCanvas = memo(function TabCanvas({
 
   // What Claude draws with. During a presentation it can still edit, but not move the camera or
   // the selection under the presenter.
+  // The slide on screen while presenting, or else the one picked in the Slides panel. Claude is
+  // told about it: the canvas selection alone doesn't say which slide "this slide" is.
+  const stageSlideRef = useRef(null);
+  const onStageSlide = useCallback((id) => {
+    stageSlideRef.current = id;
+  }, []);
+  const panelSlideRef = useRef(null);
+  useEffect(() => {
+    panelSlideRef.current = slidesShown ? currentId : null;
+  }, [slidesShown, currentId]);
+
   const claudeApi = useMemo(
     () =>
       excalidrawAPI && {
         ...excalidrawAPI,
+        getCurrentSlideId: () => stageSlideRef.current ?? panelSlideRef.current,
         scrollToContent: (...args) => {
           if (!savedViewRef.current) excalidrawAPI.scrollToContent(...args);
         },
@@ -289,6 +301,7 @@ const TabCanvas = memo(function TabCanvas({
             theme={theme}
             savedViewRef={savedViewRef}
             onEnd={endPresentation}
+            onSlide={onStageSlide}
           />
         )}
       </div>

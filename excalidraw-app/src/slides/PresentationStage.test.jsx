@@ -64,6 +64,7 @@ afterEach(cleanup);
 const setup = (elements = [frame("a", 0), frame("b", 1000), frame("c", 2000)], startId = null) => {
   const api = fakeApi(elements);
   const onEnd = vi.fn();
+  const onSlide = vi.fn();
   const savedViewRef = { current: null };
   const view = render(
     <PresentationStage
@@ -72,9 +73,10 @@ const setup = (elements = [frame("a", 0), frame("b", 1000), frame("c", 2000)], s
       theme="light"
       savedViewRef={savedViewRef}
       onEnd={onEnd}
+      onSlide={onSlide}
     />,
   );
-  return { api, onEnd, savedViewRef, ...view };
+  return { api, onEnd, onSlide, savedViewRef, ...view };
 };
 const count = () => document.querySelector(".stage-count").textContent;
 const press = (key, options = {}) => fireEvent.keyDown(document.body, { key, ...options });
@@ -89,6 +91,15 @@ describe("PresentationStage", () => {
     press(" ");
     press(" ", { shiftKey: true });
     expect(count()).toBe("2 / 3");
+  });
+
+  it("says which slide is on screen, and that none is once the show is over", () => {
+    const { onSlide, unmount } = setup();
+    expect(onSlide).toHaveBeenLastCalledWith("a");
+    press("ArrowRight");
+    expect(onSlide).toHaveBeenLastCalledWith("b");
+    unmount();
+    expect(onSlide).toHaveBeenLastCalledWith(null);
   });
 
   it("advances on a click on the slide, and once on a click on Next", () => {

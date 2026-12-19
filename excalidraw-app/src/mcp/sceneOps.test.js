@@ -3,6 +3,7 @@ import "../test/excalidrawTextStubs";
 
 const {
   addElements,
+  arrangeSlides,
   deleteElements,
   drawDiagram,
   drawTable,
@@ -979,5 +980,64 @@ describe("retexting", () => {
     const { elements } = addElements([], [{ id: "t", type: "text", x: 0, y: 0, text: "Old" }]);
     const after = updateElements(elements, [{ id: "t", label: "New" }]);
     expect(after.find((e) => e.id === "t").text).toBe("New");
+  });
+});
+
+describe("arrangeSlides", () => {
+  const slide = (title, nodes) => ({ title, nodes: nodes.map((id) => ({ id })) });
+  const deck = () => {
+    let elements = drawDiagram([], slide("One", ["a"])).elements;
+    elements = drawDiagram(elements, { ...slide("Two", ["a", "b"]), direction: "TB" }).elements;
+    elements = drawDiagram(elements, slide("Three", ["a"])).elements;
+    return drawDiagram(elements, slide("Four", ["a"])).elements;
+  };
+  const frames = (elements) =>
+    new Map(elements.filter((e) => e.type === "frame").map((f) => [f.id, f]));
+
+  it("lays slides out in rows in the given order, and presents them in it", () => {
+    const before = deck();
+    const node = before.find((e) => e.id === "slide-3:a");
+    const was = frames(before).get("slide-3");
+    const { elements, ids } = arrangeSlides(before, {
+      order: ["slide-3", "slide-1"],
+      perRow: 2,
+      gap: 100,
+    });
+    // slides left out follow in the order they had
+    expect(ids).toEqual(["slide-3", "slide-1", "slide-2", "slide-4"]);
+    expect(outlineDrawing(elements).slides.map((s) => s.id)).toEqual(ids);
+    const at = frames(elements);
+    const [third, first, second, fourth] = ids.map((id) => at.get(id));
+    expect(first).toMatchObject({ x: third.x + third.width + 100, y: third.y });
+    // the next row starts under the taller of the two, at the left edge
+    expect(second).toMatchObject({
+      x: third.x,
+      y: third.y + Math.max(third.height, first.height) + 100,
+    });
+    expect(fourth).toMatchObject({ x: second.x + second.width + 100, y: second.y });
+    // what is in a slide moves with it
+    const moved = elements.find((e) => e.id === "slide-3:a");
+    expect(moved.x - node.x).toBeCloseTo(third.x - was.x);
+    expect(moved.y - node.y).toBeCloseTo(third.y - was.y);
+  });
+
+  it("takes rows of different lengths", () => {
+    const { elements, ids } = arrangeSlides(deck(), {
+      rows: [["slide-4", "slide-3", "slide-2"]],
+    });
+    expect(ids).toEqual(["slide-4", "slide-3", "slide-2", "slide-1"]);
+    const at = frames(elements);
+    const [fourth, third, second, first] = ids.map((id) => at.get(id));
+    expect(new Set([fourth.y, third.y, second.y]).size).toBe(1);
+    expect(second.x).toBeGreaterThan(third.x + third.width);
+    // the slide left out starts a row of its own
+    expect(first.x).toBe(fourth.x);
+    expect(first.y).toBeGreaterThan(second.y + second.height);
+  });
+
+  it("refuses ids that aren't slides, and drawings without any", () => {
+    expect(() => arrangeSlides(deck(), { order: ["slide-1:a"] })).toThrow(/not a slide/);
+    expect(() => arrangeSlides(deck(), { order: ["slide-1", "slide-1"] })).toThrow(/twice/);
+    expect(() => arrangeSlides([], {})).toThrow(/no slides/);
   });
 });

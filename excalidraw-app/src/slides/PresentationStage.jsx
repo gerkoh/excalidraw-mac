@@ -36,7 +36,8 @@ const Icon = ({ path }) => (
 // Plays the slides on the live canvas: it moves Excalidraw's own camera from frame to frame, and
 // covers everything outside the slide. The drawing itself is never changed, and the view, tool and
 // selection are put back at the end. `savedViewRef` holds the view to save meanwhile (see TabCanvas).
-export default function PresentationStage({ api, startId, theme, savedViewRef, onEnd }) {
+// `onSlide` hears which slide is on screen (its id, or null once the show is over).
+export default function PresentationStage({ api, startId, theme, savedViewRef, onEnd, onSlide }) {
   const rootRef = useRef(null);
   const coverRef = useRef(null);
   const barRef = useRef(null);
@@ -314,6 +315,11 @@ export default function PresentationStage({ api, startId, theme, savedViewRef, o
   }, [end, go, goTo, wake]);
 
   const slide = slides[index];
+  const shownId = slide?.id ?? null;
+  useEffect(() => {
+    onSlide?.(shownId);
+    return () => onSlide?.(null);
+  }, [onSlide, shownId]);
   const keepFocus = (event) => event.preventDefault();
 
   return (

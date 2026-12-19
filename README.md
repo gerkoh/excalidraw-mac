@@ -87,6 +87,7 @@ the app isn't running when Claude calls a tool, it is started.
 | `fit_view`        | Zooms to everything or to given elements; `highlight` selects them to point at them               |
 | `draw_diagram`    | Lays out boxes and arrows from nodes and edges (dagre), as a titled slide it can redraw in place  |
 | `draw_table`      | Draws rows and columns as a slide: a comparison, steps with results, a timeline                   |
+| `arrange_slides`  | Lays the slides out in rows in a given order, and presents them in that order                     |
 | `add_elements`    | Adds shapes, text, arrows, lines and frames at given coordinates, for notes, tables and timelines |
 | `update_elements` | Moves, resizes, restyles or retexts elements by id, or puts them in a frame                       |
 | `delete_elements` | Deletes elements by id (a shape's label goes with it; what was in a frame stays)                  |
