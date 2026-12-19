@@ -125,7 +125,7 @@ undo all work unchanged. Only the current user can connect to the socket.
 ## Presenting
 
 Every frame in a drawing is a slide. The feature stays out of the way until you turn it on with
-**View → Show Slides** (⌃⌘S), which opens a panel of thumbnails beside the canvas:
+**View → Show Slides** (⌃⌘S, also in the ☰ menu), which opens a panel of thumbnails beside the canvas:
 
 - **Make slides**: press **+** in the panel (with part of the drawing selected, it makes a slide
   around it), or draw a frame around something with the frame tool (`F`).

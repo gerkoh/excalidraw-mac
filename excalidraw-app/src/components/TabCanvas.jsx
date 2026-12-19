@@ -8,6 +8,7 @@ import { useLibraryBinding } from "../hooks/useLibrary";
 import { getSceneSnapshot, serializeScene } from "../utils/sceneUtils";
 import { createImageFileCache } from "../utils/imageFileCache";
 import useFormulaEditor from "../hooks/useFormulaEditor";
+import CanvasMenu from "./CanvasMenu";
 import PresentationStage from "../slides/PresentationStage";
 import SlidesPanel from "../slides/SlidesPanel";
 import useSlides from "../slides/useSlides";
@@ -124,6 +125,18 @@ const TabCanvas = memo(function TabCanvas({
     );
   }, [active, presenting, present, presentFromStart]);
 
+  // memoized, since a new child makes Excalidraw render again
+  const menu = useMemo(
+    () => (
+      <CanvasMenu
+        slidesShown={slidesShown}
+        onToggleSlides={() => window.electronAPI.setSlidesShown(!slidesShown)}
+        onPresent={() => present()}
+      />
+    ),
+    [slidesShown, present],
+  );
+
   const focusCanvas = useCallback(
     () => containerRef.current?.querySelector(".excalidraw-container")?.focus(),
     [],
@@ -236,7 +249,9 @@ const TabCanvas = memo(function TabCanvas({
               export: false,
             },
           }}
-        />
+        >
+          {menu}
+        </Excalidraw>
         <Suspense fallback={null}>
           {formulas.dialog?.kind === "graph" && (
             <GraphDialog
