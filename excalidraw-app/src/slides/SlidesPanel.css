@@ -104,6 +104,47 @@
   background: var(--panel-hover);
 }
 
+/* a section's heading, above its first slide */
+.slides-section {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 6px 2px;
+  border-top: 1px solid color-mix(in srgb, var(--panel-soft) 30%, transparent);
+  list-style: none;
+}
+
+.slides-section:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.slides-section .slide-name-field {
+  margin-top: 0;
+}
+
+.slides-section-name {
+  flex: 1;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slides-section-count {
+  flex: none;
+  color: var(--panel-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.slides-section[data-skipped] .slides-section-name {
+  color: var(--panel-soft);
+}
+
 .slide-number {
   flex: none;
   width: 20px;

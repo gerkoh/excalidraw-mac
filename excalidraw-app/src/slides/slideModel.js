@@ -7,6 +7,8 @@ import {
 // Slides are the drawing's frames. Each frame can carry `customData.slide`:
 //   order    its place in the deck; a frame without one comes after those with one
 //   skipped  kept in the deck but left out when presenting
+//   section  the named part of the deck it is in; neighbours with the same name are one section
+//   title    it is its section's title slide
 // It lives on the frame, so it is saved in the .excalidraw file, copied with the frame and undone
 // with ⌘Z. Every edit here takes the scene's elements and returns the elements to set.
 
@@ -14,6 +16,10 @@ export const NEW_SLIDE = { width: 960, height: 540 };
 
 const isSlide = (element) => element.type === "frame" && !element.isDeleted;
 const slideData = (frame) => frame.customData?.slide ?? {};
+const sectionName = (frame) => {
+  const { section } = slideData(frame);
+  return typeof section === "string" && section.trim() ? section.trim() : null;
+};
 
 // The way a page is read: row by row, left to right. A frame belongs to a row when its middle is
 // level with the row's first frame, so a row that isn't perfectly lined up still reads as one.
@@ -45,11 +51,31 @@ export const slidesOf = (elements) =>
     id: frame.id,
     name: frame.name?.trim() || null,
     skipped: slideData(frame).skipped === true,
+    section: sectionName(frame),
+    title: slideData(frame).title === true,
     x: frame.x,
     y: frame.y,
     width: frame.width,
     height: frame.height,
   }));
+
+// The deck's sections, from slidesOf's list: each run of neighbouring slides with the same section
+// name. Slides without one are in no section.
+export const sectionsOf = (slides) => {
+  const sections = [];
+  let previous = null;
+  for (const slide of slides) {
+    if (slide.section && previous?.section === slide.section) sections.at(-1).ids.push(slide.id);
+    else if (slide.section) sections.push({ name: slide.section, ids: [slide.id] });
+    previous = slide;
+  }
+  const byId = new Map(slides.map((slide) => [slide.id, slide]));
+  return sections.map((section) => ({
+    ...section,
+    skipped: section.ids.every((id) => byId.get(id).skipped),
+    titleId: section.ids.find((id) => byId.get(id).title) ?? null,
+  }));
+};
 
 // A frame dragged to nothing has no size to fit on screen.
 export const playableSlides = (elements) =>
@@ -111,6 +137,110 @@ export const moveSlide = (elements, id, toIndex) => {
 
 export const setSlideSkipped = (elements, id, skipped) =>
   elements.map((element) => (element.id === id ? withSlideData(element, { skipped }) : element));
+
+// --- Sections ---
+
+const sectionAround = (elements, id) =>
+  sectionsOf(slidesOf(elements)).find((section) => section.ids.includes(id)) ?? null;
+
+export const setSlideSection = (elements, ids, name) => {
+  const wanted = new Set(ids);
+  const section = name?.trim() || null;
+  return elements.map((element) =>
+    wanted.has(element.id) && isSlide(element) && sectionName(element) !== section
+      ? withSlideData(element, { section })
+      : element,
+  );
+};
+
+// A section from this slide on: it and the slides after it that were in the same section (or in
+// none, like it) get the name.
+export const startSection = (elements, id, name) => {
+  const slides = slidesOf(elements);
+  const from = slides.findIndex((slide) => slide.id === id);
+  if (from === -1) return elements;
+  const ids = [];
+  for (const slide of slides.slice(from)) {
+    if (slide.section !== slides[from].section) break;
+    ids.push(slide.id);
+  }
+  return setSlideSection(elements, ids, name);
+};
+
+// A moved slide joins the section it lands in: that of the slide before it, or of the one after
+// when it is now first.
+export const joinSection = (elements, id) => {
+  const slides = slidesOf(elements);
+  const at = slides.findIndex((slide) => slide.id === id);
+  const neighbour = slides[at - 1] ?? slides[at + 1];
+  return at === -1 ? elements : setSlideSection(elements, [id], neighbour?.section ?? null);
+};
+
+// Text as Excalidraw would size it.
+const textOf = (text, fontSize) =>
+  convertToExcalidrawElements([{ type: "text", x: 0, y: 0, text, fontSize }])[0];
+
+const SECTION_LABEL_SIZE = 40;
+// Room a label takes above the row it names.
+export const SECTION_LABEL_SPACE = 80;
+
+// The name of a section above its row on the canvas. It is not in any slide.
+export const newSectionLabel = (name, x, y) => ({
+  ...textOf(name, SECTION_LABEL_SIZE),
+  x,
+  y,
+  customData: { sectionLabel: name },
+});
+
+export const isSectionLabel = (element) =>
+  element.type === "text" && !element.isDeleted && Boolean(element.customData?.sectionLabel);
+
+// The section this slide is in gets another name, and so do its label and title slide. No name
+// takes the section away: its slides stay, its label goes.
+export const renameSection = (elements, id, name) => {
+  const section = sectionAround(elements, id);
+  const next = name?.trim() || null;
+  if (!section || section.name === next) return elements;
+  const title = elements.find((element) => element.id === section.titleId);
+  return setSlideSection(elements, section.ids, next).map((element) => {
+    if (element.isDeleted) return element;
+    if (isSectionLabel(element) && element.customData.sectionLabel === section.name) {
+      if (!next) return newElementWith(element, { isDeleted: true });
+      const { width, height } = textOf(next, element.fontSize);
+      return newElementWith(element, {
+        text: next,
+        originalText: next,
+        width,
+        height,
+        customData: { ...element.customData, sectionLabel: next },
+      });
+    }
+    if (!next || !title) return element;
+    if (element.id === title.id && element.name === section.name) {
+      return newElementWith(element, { name: next });
+    }
+    if (element.frameId === title.id && element.customData?.sectionTitle) {
+      const { width, height } = textOf(next, element.fontSize);
+      return newElementWith(element, {
+        text: next,
+        originalText: next,
+        width,
+        height,
+        x: title.x + (title.width - width) / 2,
+      });
+    }
+    return element;
+  });
+};
+
+export const setSectionSkipped = (elements, id, skipped) => {
+  const ids = new Set(sectionAround(elements, id)?.ids);
+  return elements.map((element) =>
+    ids.has(element.id) && slideData(element).skipped !== skipped
+      ? withSlideData(element, { skipped })
+      : element,
+  );
+};
 
 export const renameSlide = (elements, id, name) => {
   const next = name.trim() || null;
@@ -202,7 +332,14 @@ export const addSlide = (elements, appState, afterId = null) => {
   const beside = frames.find((frame) => frame.id === afterId) ?? frames.at(-1);
   const box = wrapped.length > 0 ? around(wrapped) : placeNewSlide(live, beside, appState);
   const [created] = convertToExcalidrawElements([{ type: "frame", children: [], ...box }]);
-  const frame = { ...created, ...box, name: null };
+  // a slide added after another is in that slide's section
+  const section = afterId && beside ? sectionName(beside) : null;
+  const frame = {
+    ...created,
+    ...box,
+    name: null,
+    ...(section && { customData: { slide: { section } } }),
+  };
   const inside = new Set(wrapped.map((element) => element.id));
   const next = elements.map((element) =>
     inside.has(element.id) ? newElementWith(element, { frameId: frame.id }) : element,
@@ -267,4 +404,38 @@ export const duplicateSlide = (elements, id, appState) => {
     ),
     id: copyId,
   };
+};
+
+// A slide that only names its section, first in it: what a talk shows between its parts. Every
+// title slide is the size of the deck's middle-sized slide, so they match each other, and it is
+// placed beside its section's first slide.
+export const addSectionTitle = (elements, id, appState) => {
+  const section = sectionAround(elements, id);
+  if (!section || section.titleId) return { elements, id: section?.titleId ?? null };
+  const live = elements.filter((element) => !element.isDeleted);
+  const frames = orderedFrames(elements);
+  const first = frames.find((frame) => frame.id === section.ids[0]);
+  const sized = frames
+    .filter((other) => slideData(other).title !== true)
+    .sort((a, b) => a.width * a.height - b.width * b.height);
+  const { width, height } = sized[Math.floor((sized.length - 1) / 2)] ?? first;
+  const box = placeNewSlide(live, { x: first.x, y: first.y, width, height }, appState);
+  const [created] = convertToExcalidrawElements([{ type: "frame", children: [], ...box }]);
+  const frame = {
+    ...created,
+    ...box,
+    name: section.name,
+    customData: { slide: { section: section.name, title: true } },
+  };
+  const text = textOf(section.name, Math.max(28, Math.round(box.height / 9)));
+  const words = {
+    ...text,
+    x: box.x + (box.width - text.width) / 2,
+    y: box.y + (box.height - text.height) / 2,
+    frameId: frame.id,
+    customData: { sectionTitle: true },
+  };
+  const ids = frames.map((other) => other.id);
+  ids.splice(ids.indexOf(first.id), 0, frame.id);
+  return { elements: withOrder([...elements, frame, words], ids), id: frame.id };
 };

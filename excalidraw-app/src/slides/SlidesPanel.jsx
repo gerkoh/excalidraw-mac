@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import useThumbnails from "./useThumbnails";
+import { sectionsOf } from "./slideModel";
 import "./SlidesPanel.css";
 
 // How far the pointer moves before a press becomes a drag.
@@ -16,7 +25,7 @@ const Picture = ({ canvas }) => {
   return <div ref={ref} className="slide-picture" />;
 };
 
-const NameField = ({ name, onCommit, onCancel }) => {
+const NameField = ({ name, label = "Slide name", onCommit, onCancel }) => {
   const ref = useRef(null);
   const value = useRef(name ?? "");
   const done = useRef(false);
@@ -37,8 +46,8 @@ const NameField = ({ name, onCommit, onCancel }) => {
     <input
       ref={ref}
       className="slide-name-field"
-      aria-label="Slide name"
-      placeholder="Slide name"
+      aria-label={label}
+      placeholder={label}
       defaultValue={name ?? ""}
       autoFocus
       onChange={(event) => {
@@ -79,6 +88,13 @@ export default function SlidesPanel({
   const dragRef = useRef(null);
   const [drag, setDrag] = useState(null);
   const [renamingId, setRenamingId] = useState(null);
+  // the first slide of the section whose name is being typed
+  const [renamingSection, setRenamingSection] = useState(null);
+  // each section's heading goes above its first slide
+  const headings = useMemo(
+    () => new Map(sectionsOf(slides).map((section) => [section.ids[0], section])),
+    [slides],
+  );
   const pictures = useThumbnails({ api, slides, theme, enabled: active });
   const currentIndex = slides.findIndex((slide) => slide.id === currentId);
   const canPresent = slides.some((slide) => !slide.skipped);
@@ -197,7 +213,23 @@ export default function SlidesPanel({
     if (choice === "add-after") add(slide.id);
     if (choice === "duplicate") actions.duplicate(slide.id);
     if (choice === "toggle-skip") actions.setSkipped(slide.id, !slide.skipped);
+    if (choice === "start-section") {
+      actions.startSection(slide.id, "Section");
+      setRenamingSection(slide.id);
+    }
     if (choice === "delete") actions.remove(slide.id);
+  };
+
+  const onSectionMenu = async (event, section) => {
+    event.preventDefault();
+    const [first] = section.ids;
+    const choice = await window.electronAPI.showSlideMenu({
+      section: { skipped: section.skipped, hasTitle: section.titleId !== null },
+    });
+    if (choice === "rename") setRenamingSection(first);
+    if (choice === "add-title") actions.addSectionTitle(first);
+    if (choice === "toggle-skip") actions.setSectionSkipped(first, !section.skipped);
+    if (choice === "remove") actions.renameSection(first, "");
   };
 
   const onKeyDown = (event) => {
@@ -286,60 +318,97 @@ export default function SlidesPanel({
           onKeyDown={onKeyDown}
         >
           {slides.map((slide, index) => (
-            <li
-              key={slide.id}
-              id={`slide-${slide.id}`}
-              data-slide={slide.id}
-              className="slide"
-              role="option"
-              aria-selected={slide.id === currentId}
-              aria-label={describe(slide, index + 1)}
-              data-skipped={slide.skipped || undefined}
-              data-lifted={drag?.id === slide.id || undefined}
-              data-drop={
-                drag?.slot === index
-                  ? "before"
-                  : drag?.slot === slides.length && index === slides.length - 1
-                    ? "after"
-                    : undefined
-              }
-              style={
-                drag?.id === slide.id ? { transform: `translateY(${drag.offset}px)` } : undefined
-              }
-              onPointerDown={(event) => onPointerDown(event, slide, index)}
-              onPointerMove={onPointerMove}
-              onPointerUp={(event) => onPointerUp(event, slide)}
-              onPointerCancel={() => endDrag(false)}
-              onDoubleClick={() => setRenamingId(slide.id)}
-              onContextMenu={(event) => onContextMenu(event, slide)}
-            >
-              <span className="slide-number">{index + 1}</span>
-              <div className="slide-body">
-                <Picture canvas={pictures.get(slide.id)} />
-                {renamingId === slide.id ? (
-                  <NameField
-                    name={slide.name}
-                    onCommit={(name) => {
-                      actions.rename(slide.id, name);
-                      setRenamingId(null);
-                      focusList();
-                    }}
-                    onCancel={() => {
-                      setRenamingId(null);
-                      focusList();
-                    }}
-                  />
-                ) : (
-                  (slide.name || slide.skipped) && (
-                    <span className="slide-name" title={slide.name ?? undefined}>
-                      {slide.skipped
-                        ? `Skipped${slide.name ? ` · ${slide.name}` : ""}`
-                        : slide.name}
-                    </span>
-                  )
-                )}
-              </div>
-            </li>
+            <Fragment key={slide.id}>
+              {headings.has(slide.id) && (
+                <li
+                  className="slides-section"
+                  role="presentation"
+                  data-skipped={headings.get(slide.id).skipped || undefined}
+                  onDoubleClick={() => setRenamingSection(slide.id)}
+                  onContextMenu={(event) => onSectionMenu(event, headings.get(slide.id))}
+                >
+                  {renamingSection === slide.id ? (
+                    <NameField
+                      name={slide.section}
+                      label="Section name"
+                      onCommit={(name) => {
+                        actions.renameSection(slide.id, name);
+                        setRenamingSection(null);
+                        focusList();
+                      }}
+                      onCancel={() => {
+                        setRenamingSection(null);
+                        focusList();
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <span className="slides-section-name" title={slide.section}>
+                        {slide.section}
+                      </span>
+                      <span className="slides-section-count">
+                        {headings.get(slide.id).skipped
+                          ? "Skipped"
+                          : headings.get(slide.id).ids.length}
+                      </span>
+                    </>
+                  )}
+                </li>
+              )}
+              <li
+                id={`slide-${slide.id}`}
+                data-slide={slide.id}
+                className="slide"
+                role="option"
+                aria-selected={slide.id === currentId}
+                aria-label={describe(slide, index + 1)}
+                data-skipped={slide.skipped || undefined}
+                data-lifted={drag?.id === slide.id || undefined}
+                data-drop={
+                  drag?.slot === index
+                    ? "before"
+                    : drag?.slot === slides.length && index === slides.length - 1
+                      ? "after"
+                      : undefined
+                }
+                style={
+                  drag?.id === slide.id ? { transform: `translateY(${drag.offset}px)` } : undefined
+                }
+                onPointerDown={(event) => onPointerDown(event, slide, index)}
+                onPointerMove={onPointerMove}
+                onPointerUp={(event) => onPointerUp(event, slide)}
+                onPointerCancel={() => endDrag(false)}
+                onDoubleClick={() => setRenamingId(slide.id)}
+                onContextMenu={(event) => onContextMenu(event, slide)}
+              >
+                <span className="slide-number">{index + 1}</span>
+                <div className="slide-body">
+                  <Picture canvas={pictures.get(slide.id)} />
+                  {renamingId === slide.id ? (
+                    <NameField
+                      name={slide.name}
+                      onCommit={(name) => {
+                        actions.rename(slide.id, name);
+                        setRenamingId(null);
+                        focusList();
+                      }}
+                      onCancel={() => {
+                        setRenamingId(null);
+                        focusList();
+                      }}
+                    />
+                  ) : (
+                    (slide.name || slide.skipped) && (
+                      <span className="slide-name" title={slide.name ?? undefined}>
+                        {slide.skipped
+                          ? `Skipped${slide.name ? ` · ${slide.name}` : ""}`
+                          : slide.name}
+                      </span>
+                    )
+                  )}
+                </div>
+              </li>
+            </Fragment>
           ))}
         </ol>
       )}

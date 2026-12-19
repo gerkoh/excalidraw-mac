@@ -2,15 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CaptureUpdateAction, hashElementsVersion } from "@excalidraw/excalidraw";
 import {
+  addSectionTitle,
   addSlide,
   deleteSlide,
   duplicateSlide,
+  joinSection,
   moveSlide,
+  renameSection,
   renameSlide,
   selectedSlideId,
   selectionForSlide,
+  setSectionSkipped,
   setSlideSkipped,
   slidesOf,
+  startSection,
   withRoomForData,
 } from "./slideModel";
 import { reducedMotion } from "./camera";
@@ -110,7 +115,24 @@ export default function useSlides({ api, enabled }) {
         });
         if (copy.id) show(copy.id);
       },
-      move: (id, index) => edit((elements) => moveSlide(elements, id, index)),
+      move: (id, index) =>
+        edit((elements) => {
+          const moved = moveSlide(elements, id, index);
+          return moved === elements ? elements : joinSection(moved, id);
+        }),
+      // sections are named by one of their slides
+      startSection: (id, name) => edit((elements) => startSection(elements, id, name)),
+      renameSection: (id, name) => edit((elements) => renameSection(elements, id, name)),
+      setSectionSkipped: (id, skipped) =>
+        edit((elements) => setSectionSkipped(elements, id, skipped)),
+      addSectionTitle: (id) => {
+        let added;
+        edit((elements) => {
+          added = addSectionTitle(elements, id, api.getAppState());
+          return added.elements;
+        });
+        if (added.id) show(added.id);
+      },
       rename: (id, name) => edit((elements) => renameSlide(elements, id, name)),
       setSkipped: (id, skipped) => edit((elements) => setSlideSkipped(elements, id, skipped)),
       // the slide after it becomes current, or the new last one

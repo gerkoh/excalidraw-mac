@@ -2,7 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
-const { createPresenter, buildSlideMenuTemplate } = require("./presentation");
+const {
+  createPresenter,
+  buildSlideMenuTemplate,
+  buildSectionMenuTemplate,
+} = require("./presentation");
 
 // a window whose full-screen changes finish only when the test says so, like macOS's animation
 const setup = ({ fullScreen = false } = {}) => {
@@ -127,6 +131,7 @@ describe("buildSlideMenuTemplate", () => {
       "duplicate",
       "rename",
       "toggle-skip",
+      "start-section",
       "delete",
     ]);
   });
@@ -135,5 +140,20 @@ describe("buildSlideMenuTemplate", () => {
     const template = buildSlideMenuTemplate({ skipped: true, choose: () => {} });
     expect(template[0].enabled).toBe(false);
     expect(template.map((item) => item.label)).toContain("Include Slide");
+  });
+});
+
+describe("buildSectionMenuTemplate", () => {
+  it("reports what was picked", () => {
+    const choose = vi.fn();
+    const template = buildSectionMenuTemplate({ choose });
+    template.filter((item) => item.click).forEach((item) => item.click());
+    expect(choose.mock.calls.flat()).toEqual(["rename", "add-title", "toggle-skip", "remove"]);
+  });
+
+  it("offers to include a skipped section, and one title slide at most", () => {
+    const template = buildSectionMenuTemplate({ skipped: true, hasTitle: true, choose: () => {} });
+    expect(template.map((item) => item.label)).toContain("Include Section");
+    expect(template.find((item) => item.label === "Add Title Slide").enabled).toBe(false);
   });
 });

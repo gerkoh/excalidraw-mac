@@ -74,8 +74,18 @@ const buildSlideMenuTemplate = ({ skipped = false, choose }) => [
   { label: "Duplicate Slide", click: () => choose("duplicate") },
   { label: "Rename", click: () => choose("rename") },
   { label: skipped ? "Include Slide" : "Skip Slide", click: () => choose("toggle-skip") },
+  { label: "New Section from Here", click: () => choose("start-section") },
   { type: "separator" },
   { label: "Delete Slide and Contents", click: () => choose("delete") },
 ];
 
-module.exports = { createPresenter, buildSlideMenuTemplate };
+// The right-click menu of a section's heading in the Slides panel.
+const buildSectionMenuTemplate = ({ skipped = false, hasTitle = false, choose }) => [
+  { label: "Rename Section", click: () => choose("rename") },
+  { label: "Add Title Slide", enabled: !hasTitle, click: () => choose("add-title") },
+  { label: skipped ? "Include Section" : "Skip Section", click: () => choose("toggle-skip") },
+  { type: "separator" },
+  { label: "Remove Section", click: () => choose("remove") },
+];
+
+module.exports = { createPresenter, buildSlideMenuTemplate, buildSectionMenuTemplate };

@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
+import "../test/excalidrawTextStubs";
 import {
+  addSectionTitle,
   addSlide,
   deleteSlide,
   duplicateSlide,
+  joinSection,
   moveSlide,
   playableSlides,
+  renameSection,
   renameSlide,
+  sectionsOf,
   selectedSlideId,
+  setSectionSkipped,
+  setSlideSection,
   setSlideSkipped,
   slidesOf,
   startIndex,
+  startSection,
   withRoomForData,
 } from "./slideModel";
 
@@ -222,5 +230,78 @@ describe("renameSlide and deleteSlide", () => {
       startBinding: { elementId: "out" },
       endBinding: null,
     });
+  });
+});
+
+describe("sections", () => {
+  const deck = () => [frame("a", 0, 0), frame("b", 200, 0), frame("c", 400, 0), frame("d", 600, 0)];
+  const sections = (elements) =>
+    sectionsOf(slidesOf(elements)).map(({ name, ids: members }) => [name, members]);
+
+  it("are runs of neighbouring slides with the same name", () => {
+    const named = setSlideSection(setSlideSection(deck(), ["a", "b"], "Intro"), ["d"], "Intro");
+    expect(sections(named)).toEqual([
+      ["Intro", ["a", "b"]],
+      ["Intro", ["d"]],
+    ]);
+    expect(sections(setSlideSection(named, ["a", "b", "d"], " "))).toEqual([]);
+  });
+
+  it("start at a slide, taking the slides after it that were with it", () => {
+    const intro = startSection(deck(), "a", "Intro");
+    expect(sections(intro)).toEqual([["Intro", ["a", "b", "c", "d"]]]);
+    expect(sections(startSection(intro, "c", "Detail"))).toEqual([
+      ["Intro", ["a", "b"]],
+      ["Detail", ["c", "d"]],
+    ]);
+  });
+
+  it("take in a slide moved into them, and a slide added after one of theirs", () => {
+    const named = startSection(startSection(deck(), "a", "Intro"), "c", "Detail");
+    const moved = joinSection(moveSlide(named, "d", 1), "d");
+    expect(sections(moved)).toEqual([
+      ["Intro", ["a", "d", "b"]],
+      ["Detail", ["c"]],
+    ]);
+    const first = joinSection(moveSlide(named, "d", 0), "d");
+    expect(sections(first)[0]).toEqual(["Intro", ["d", "a", "b"]]);
+    const appState = { selectedElementIds: {}, zoom: { value: 1 }, scrollX: 0, scrollY: 0 };
+    const added = addSlide(named, appState, "b");
+    expect(sections(added.elements)[0]).toEqual(["Intro", ["a", "b", added.id]]);
+  });
+
+  it("are skipped, renamed and removed as a whole", () => {
+    const named = startSection(startSection(deck(), "a", "Intro"), "c", "Detail");
+    const skipped = setSectionSkipped(named, "d", true);
+    expect(playableSlides(skipped).map((slide) => slide.id)).toEqual(["a", "b"]);
+    expect(sectionsOf(slidesOf(skipped)).map((section) => section.skipped)).toEqual([false, true]);
+    expect(sections(renameSection(named, "c", "Appendix"))[1]).toEqual(["Appendix", ["c", "d"]]);
+    expect(sections(renameSection(named, "c", ""))).toEqual([["Intro", ["a", "b"]]]);
+    expect(renameSection(named, "c", "Detail")).toBe(named);
+  });
+
+  it("get one title slide, first in the section and renamed with it", () => {
+    const named = startSection(deck(), "c", "Detail");
+    const { elements, id } = addSectionTitle(named, "d", {});
+    expect(sections(elements)).toEqual([["Detail", [id, "c", "d"]]]);
+    expect(sectionsOf(slidesOf(elements))[0].titleId).toBe(id);
+    const title = elements.find((element) => element.id === id);
+    expect(title).toMatchObject({ name: "Detail", width: 100, height: 60 });
+    // whatever the section's own slides measure, it is the deck's middle-sized slide
+    const uneven = named.map((e) => (e.id === "c" ? { ...e, width: 900, height: 700 } : e));
+    const other = addSectionTitle(uneven, "c", {});
+    expect(other.elements.find((e) => e.id === other.id)).toMatchObject({ width: 100, height: 60 });
+    const words = elements.find((element) => element.frameId === id);
+    expect(words).toMatchObject({ type: "text", text: "Detail" });
+    expect(words.x + words.width / 2).toBeCloseTo(title.x + title.width / 2);
+    // a second one is not added
+    expect(addSectionTitle(elements, "c", {})).toEqual({ elements, id });
+    const renamed = renameSection(elements, "c", "Appendix");
+    expect(renamed.find((element) => element.id === id).name).toBe("Appendix");
+    const again = renamed.find((element) => element.frameId === id);
+    expect(again.text).toBe("Appendix");
+    expect(again.x + again.width / 2).toBeCloseTo(title.x + title.width / 2);
+    // slides outside a section have none to add
+    expect(addSectionTitle(named, "a", {})).toEqual({ elements: named, id: null });
   });
 });

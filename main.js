@@ -62,7 +62,11 @@ const {
   createBoundsPersister,
   resolveWindowBounds,
 } = require("./electron/windowBounds");
-const { buildSlideMenuTemplate, createPresenter } = require("./electron/presentation");
+const {
+  buildSectionMenuTemplate,
+  buildSlideMenuTemplate,
+  createPresenter,
+} = require("./electron/presentation");
 const { getLibraryPath } = require("./electron/libraryStore");
 const { registerLibraryIpcHandlers } = require("./electron/libraryIpc");
 const {
@@ -265,10 +269,14 @@ const registerIpcHandlers = () => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return null;
     return new Promise((resolve) => {
-      const template = buildSlideMenuTemplate({
-        skipped: slide?.skipped === true,
-        choose: resolve,
-      });
+      // a section's heading has its own menu
+      const template = slide?.section
+        ? buildSectionMenuTemplate({
+            skipped: slide.section.skipped === true,
+            hasTitle: slide.section.hasTitle === true,
+            choose: resolve,
+          })
+        : buildSlideMenuTemplate({ skipped: slide?.skipped === true, choose: resolve });
       // macOS reports the close before the click, so leave the click a moment to arrive
       Menu.buildFromTemplate(template).popup({
         window: win,
