@@ -6,6 +6,12 @@
 //   replaced with closures that do the same.
 // - Every bundled font lists a copy on esm.sh as a fallback. The app ships all the fonts.
 //
+// One replacement is for speed, not the policy:
+//
+// - Every editor asks, on every frame the screen draws and for as long as it is open, whether a
+//   collaborator's laser pointer needs drawing. The app has no collaborators, so each open tab
+//   woke the page 120 times a second for nothing. The check now stops while there are none.
+//
 // The replacements match the published code exactly, and the build fails when one doesn't, so
 // an Excalidraw upgrade can't drop them unnoticed.
 
@@ -58,6 +64,10 @@ const REPLACEMENTS = [
   {
     from: "return r.push(new URL(n,jn.ASSETS_FALLBACK_URL)),r}",
     to: "return r}",
+  },
+  {
+    from: "onFrame(){this.updateCollabTrails()}",
+    to: "onFrame(){this.updateCollabTrails();return this.app.state.collaborators.size===0}",
   },
 ];
 
