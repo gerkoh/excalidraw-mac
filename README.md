@@ -86,9 +86,9 @@ the app isn't running when Claude calls a tool, it is started.
 | `view_drawing`    | Renders the drawing to a PNG so Claude can check its own work                                  |
 | `fit_view`        | Zooms to everything or to given elements; `highlight` selects them to point at them            |
 | `draw_diagram`    | Draws boxes-and-arrows diagrams from nodes, edges and groups, laid out automatically (dagre)   |
-| `add_elements`    | Adds shapes, text, arrows and lines; arrows attach to shapes so they follow them when moved    |
-| `update_elements` | Moves, resizes, restyles or retexts elements by id                                             |
-| `delete_elements` | Deletes elements by id (a shape's label goes with it)                                          |
+| `add_elements`    | Adds shapes, text, arrows, lines and frames (slides), also around what is already drawn        |
+| `update_elements` | Moves, resizes, restyles or retexts elements by id, or puts them in a frame                    |
+| `delete_elements` | Deletes elements by id (a shape's label goes with it; what was in a frame stays)               |
 | `insert_math`     | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit                 |
 | `plot_graph`      | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit         |
 | `insert_code`     | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit |
@@ -128,7 +128,8 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
 **View → Show Slides** (⌃⌘S, also in the ☰ menu), which opens a panel of thumbnails beside the canvas:
 
 - **Make slides**: press **+** in the panel (with part of the drawing selected, it makes a slide
-  around it), or draw a frame around something with the frame tool (`F`).
+  around it), or draw a frame around something with the frame tool (`F`). Claude can too: ask it to
+  turn a drawing into slides.
 - **Arrange them**: drag to reorder, double-click to rename, right-click to add after, duplicate,
   skip or delete. With
   the list focused, ↑ ↓ move between slides, ⌥↑ ⌥↓ reorder, Return renames, ⌘D duplicates and ⌫ deletes a slide

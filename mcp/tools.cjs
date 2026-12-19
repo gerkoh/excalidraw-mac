@@ -35,9 +35,15 @@ const elementSpec = z.object({
     .array(z.string())
     .optional()
     .describe(
-      "For a frame: ids of shapes and text in this call to put inside it. The frame is sized " +
-        "around them and they move with it.",
+      "For a frame: ids of elements to put inside it, from this call or already in the drawing " +
+        "(ids from read_drawing), which stay where they are. Arrows between them come along. The " +
+        "frame is sized around them and they move with it; give x, y, width and height as well " +
+        "to make it larger.",
     ),
+  frameId: z
+    .string()
+    .optional()
+    .describe("Id of a frame to put this element in; the frame grows if needed. Not for frames."),
   group: z
     .string()
     .optional()
@@ -88,7 +94,14 @@ const elementUpdate = z.object({
   height: z.number().optional(),
   angle: z.number().optional().describe("Rotation in radians."),
   text: z.string().optional().describe('New text, for type "text" only.'),
-  label: z.string().optional().describe("New label text for a labelled shape."),
+  label: z.string().optional().describe("New label text for a labelled shape, or a frame's title."),
+  frameId: z
+    .string()
+    .optional()
+    .describe(
+      'Put the element in this frame, which grows if needed, or "none" to take it out of its ' +
+        "frame. It stays where it is; arrows between elements in the frame follow.",
+    ),
   strokeColor: color.optional(),
   backgroundColor: color.optional(),
   fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
@@ -223,7 +236,8 @@ const TOOLS = [
         .optional()
         .describe(
           'Boxes around related nodes, e.g. "Control plane" or "Worker node 1": each becomes a ' +
-            "titled frame and its nodes are laid out together. A node belongs to at most one group.",
+            "titled frame (so also a slide) and its nodes are laid out together. A node belongs to " +
+            "at most one group.",
         ),
       direction: z
         .enum(["LR", "TB", "RL", "BT"])
@@ -234,12 +248,13 @@ const TOOLS = [
   {
     name: "add_elements",
     description:
-      "Add shapes, text, arrows and lines to a drawing at the coordinates you give. Arrows " +
+      "Add shapes, text, arrows, lines and frames to a drawing at the coordinates you give. Arrows " +
       "attach to shapes named by `from`/`to`, whether made in this call or already in the " +
       "drawing (ids from read_drawing), so they follow the shapes when moved. By default the " +
-      "new elements are moved as a group beside the existing drawing, unless an arrow connects " +
-      'them to it; pass placement "exact" to keep your coordinates (for example to annotate ' +
-      "existing elements).",
+      "new elements are moved as a group beside the existing drawing, unless an arrow or a frame " +
+      'connects them to it; pass placement "exact" to keep your coordinates (for example to ' +
+      "annotate existing elements). Every frame is a slide: to turn part of a drawing into one, " +
+      "add a frame with the ids of what is there as its `children`.",
     inputSchema: z.object({
       tabId,
       elements: z.array(elementSpec).min(1).max(200),
@@ -249,12 +264,15 @@ const TOOLS = [
   {
     name: "update_elements",
     description:
-      "Move, resize, restyle or retext existing elements by id (ids come from read_drawing).",
+      "Move, resize, restyle or retext existing elements by id (ids come from read_drawing), or " +
+      "put them in a frame or take them out.",
     inputSchema: z.object({ tabId, updates: z.array(elementUpdate).min(1).max(200) }),
   },
   {
     name: "delete_elements",
-    description: "Delete elements by id. Deleting a shape also deletes its label.",
+    description:
+      "Delete elements by id. Deleting a shape also deletes its label; deleting a frame keeps " +
+      "what was in it.",
     inputSchema: z.object({ tabId, ids: z.array(z.string()).min(1).max(500) }),
   },
   {

@@ -406,7 +406,7 @@ describe("richer drawing", () => {
       /needs x and y/,
     );
     expect(() => addElements([], [{ id: "f", type: "frame", children: ["missing"] }])).toThrow(
-      /not a shape or text in this call/,
+      /neither in this call nor in the drawing/,
     );
   });
 
@@ -607,5 +607,85 @@ describe("text in frames", () => {
       { id: "t", text: "A longer note" },
     ]);
     expect(after.filter((element) => element.frameId === "node")).toHaveLength(3);
+  });
+});
+
+describe("frames as slides", () => {
+  const get = (elements, id) => elements.find((element) => element.id === id);
+  const labelOf = (elements, id) => elements.find((element) => element.containerId === id);
+  const arrow = (id, from, to) => ({ id, type: "arrow", x: 0, y: 0, from, to });
+  const drawing = () =>
+    addElements(
+      [],
+      [box("a", 0, 0, "One"), box("b", 300, 0, "Two"), box("c", 900, 0), arrow("ab", "a", "b")],
+    ).elements;
+  const framed = () =>
+    addElements(drawing(), [{ id: "s", type: "frame", label: "Slide", children: ["a", "b"] }])
+      .elements;
+
+  it("frames what is already drawn, with its labels and the arrows between", () => {
+    const before = drawing();
+    const { elements, added } = addElements(before, [
+      { id: "s", type: "frame", label: "Slide", children: ["a", "b"] },
+    ]);
+    expect(added.map((element) => element.id)).toEqual(["s"]);
+    for (const id of ["a", "b", "ab"]) expect(get(elements, id).frameId).toBe("s");
+    expect(labelOf(elements, "a").frameId).toBe("s");
+    expect(get(elements, "c").frameId).toBeNull();
+    expect(get(elements, "a").x).toBe(get(before, "a").x);
+    expect(get(elements, "s")).toMatchObject({ name: "Slide", x: -28, y: -28, height: 116 });
+    expect(get(elements, "s").width).toBe(456);
+  });
+
+  it("takes lines as children and covers them", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0),
+        { id: "l", type: "line", x: 0, y: 200, width: 400, height: 0 },
+        { id: "s", type: "frame", children: ["a", "l"] },
+      ],
+    );
+    expect(get(elements, "l").frameId).toBe("s");
+    expect(get(elements, "s").width).toBeGreaterThanOrEqual(456);
+  });
+
+  it("keeps a larger size it is given, and an empty frame's position", () => {
+    const size = { x: -100, y: -100, width: 960, height: 540 };
+    const { elements } = addElements(drawing(), [
+      { id: "s", type: "frame", children: ["a", "b"], ...size },
+    ]);
+    expect(get(elements, "s")).toMatchObject(size);
+    const empty = addElements([], [{ id: "e", type: "frame", x: 5, y: 6 }]).elements;
+    expect(get(empty, "e")).toMatchObject({ x: 5, y: 6, width: 960, height: 540 });
+  });
+
+  it("puts a new element in an existing frame, which grows to hold it", () => {
+    const { elements } = addElements(framed(), [{ ...box("d", 0, 300, "New"), frameId: "s" }]);
+    expect(get(elements, "d")).toMatchObject({ frameId: "s", x: 0, y: 300 });
+    expect(labelOf(elements, "d").frameId).toBe("s");
+    expect(get(elements, "s")).toMatchObject({ x: -28, y: -28, height: 416 });
+  });
+
+  it("moves elements in and out of a frame, and arrows with them", () => {
+    const out = updateElements(framed(), [{ id: "b", frameId: "none" }]);
+    expect(get(out, "b").frameId).toBeNull();
+    expect(labelOf(out, "b").frameId).toBeNull();
+    expect(get(out, "ab").frameId).toBeNull();
+    expect(get(out, "a").frameId).toBe("s");
+    const back = updateElements(out, [{ id: "b", frameId: "s" }]);
+    expect(get(back, "ab").frameId).toBe("s");
+  });
+
+  it("refuses frames in frames and things that aren't frames", () => {
+    const scene = framed();
+    expect(() => addElements(scene, [{ type: "frame", children: ["s"] }])).toThrow(/inside/);
+    expect(() => addElements(scene, [{ ...box("d", 0, 0), frameId: "a" }])).toThrow(/not a frame/);
+    expect(() => updateElements(scene, [{ id: "c", frameId: "a" }])).toThrow(/not a frame/);
+  });
+
+  it("keeps what was in a deleted frame", () => {
+    const elements = deleteElements(framed(), ["s"]);
+    expect(get(elements, "a")).toMatchObject({ isDeleted: false, frameId: null });
   });
 });

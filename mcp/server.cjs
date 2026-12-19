@@ -24,7 +24,14 @@ const createServer = ({ socketPath = defaultSocketPath(), call = callApp } = {})
         "Call list_tabs first, read_drawing before changing an existing drawing, and " +
         "view_drawing to check the result. read_drawing also says what the user has " +
         'selected, which is what they mean by "this"; fit_view with highlight points at ' +
-        "elements for them.",
+        "elements for them. " +
+        "Use frames without being asked: when what you draw falls into sections that each make " +
+        "sense on their own (parts of an explanation, stages, separate topics), give each section " +
+        "a titled frame, and put what you add to a section in its frame. Leave a single small " +
+        "diagram or a note unframed. To frame what is already drawn, pass its ids as the frame's " +
+        "children; never delete and redraw it. " +
+        "Every frame is also a slide the user can present (View > Present Slides), in reading " +
+        "order (row by row, left to right) unless they reordered them, so frames shouldn't overlap.",
     },
   );
   for (const tool of TOOLS) {

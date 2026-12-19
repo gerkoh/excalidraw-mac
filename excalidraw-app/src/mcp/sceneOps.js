@@ -7,6 +7,7 @@ import {
   getNonDeletedElements,
   newElementWith,
 } from "@excalidraw/excalidraw";
+import { NEW_SLIDE } from "../slides/slideModel";
 
 // Scene edits Claude asks for over MCP, kept free of React and Electron so they can be tested.
 // Each function takes the current scene elements and returns the elements to set.
@@ -93,32 +94,69 @@ const checkPositions = (specs) => {
   }
 };
 
-// A frame with children is sized to fit them (after placement), so Claude doesn't have to.
-const sizeFrames = (specs) => {
-  const byId = new Map(specs.filter((spec) => spec.id).map((spec) => [spec.id, spec]));
-  return specs.map((spec) => {
-    if (spec.type !== "frame" || !spec.children?.length) return spec;
-    const members = spec.children.map((id) => {
-      const member = byId.get(id);
-      if (!member || member.type === "frame" || member.type === "arrow" || member.type === "line") {
+// Frames can hold anything but other frames, whether made in this call or already in the drawing.
+const checkFrames = (specs, existingById) => {
+  const newById = new Map(specs.filter((spec) => spec.id).map((spec) => [spec.id, spec]));
+  const find = (id) => newById.get(id) ?? existingById.get(id);
+  for (const spec of specs) {
+    if (spec.frameId && find(spec.frameId)?.type !== "frame") {
+      throw new Error(`"${spec.frameId}" is not a frame in this call or in the drawing.`);
+    }
+    if (spec.type !== "frame") {
+      if (spec.children?.length) throw new Error(`Only frames take "children".`);
+      continue;
+    }
+    if (spec.frameId) throw new Error("A frame can't be inside another frame.");
+    for (const id of spec.children ?? []) {
+      const child = find(id);
+      if (!child) {
         throw new Error(
-          `Frame ${spec.id ?? "(no id)"} lists "${id}", which is not a shape or text in this call.`,
+          `Frame ${spec.id ?? "(no id)"} lists "${id}", which is neither in this call nor in ` +
+            "the drawing. Call read_drawing for the ids in the drawing.",
         );
       }
-      return member;
-    });
-    const minX = Math.min(...members.map((m) => m.x));
-    const minY = Math.min(...members.map((m) => m.y));
-    const maxX = Math.max(...members.map((m) => m.x + (m.width ?? 0)));
-    const maxY = Math.max(...members.map((m) => m.y + (m.height ?? 0)));
-    return {
-      ...spec,
-      x: minX - FRAME_PADDING,
-      y: minY - FRAME_PADDING,
-      width: maxX - minX + FRAME_PADDING * 2,
-      height: maxY - minY + FRAME_PADDING * 2,
-    };
-  });
+      if (child.type === "frame") throw new Error("A frame can't be inside another frame.");
+    }
+  }
+};
+
+// Puts elements in a frame, or takes them out (frameId null). Labels go with their shapes, and
+// an arrow goes with the shapes it connects: in when both ends are in, out when one leaves.
+const setFrame = (elements, ids, frameId) => {
+  const moving = new Set(ids);
+  const inside = new Set(moving);
+  if (frameId) for (const e of elements) if (e.frameId === frameId) inside.add(e.id);
+  const next = new Map(ids.map((id) => [id, frameId]));
+  for (const arrow of elements) {
+    if (arrow.type !== "arrow" || arrow.isDeleted || moving.has(arrow.id)) continue;
+    const ends = [arrow.startBinding?.elementId, arrow.endBinding?.elementId];
+    if (!ends.some((id) => moving.has(id))) continue;
+    if (frameId && ends.every((id) => inside.has(id))) next.set(arrow.id, frameId);
+    else if (arrow.frameId && arrow.frameId !== frameId) next.set(arrow.id, null);
+  }
+  for (const e of elements) if (next.has(e.containerId)) next.set(e.id, next.get(e.containerId));
+  return elements.map((element) =>
+    next.has(element.id) && (element.frameId ?? null) !== next.get(element.id)
+      ? newElementWith(element, { frameId: next.get(element.id) })
+      : element,
+  );
+};
+
+// A frame hides whatever sticks out of it, so it grows to hold what is in it. A frame without a
+// size yet (box null) is drawn around its contents.
+const fitFrame = (elements, frameId, box) => {
+  const members = elements.filter((e) => e.frameId === frameId && !e.isDeleted);
+  if (members.length === 0) return elements;
+  const [x1, y1, x2, y2] = getCommonBounds(members);
+  const holds =
+    box && x1 >= box.x && y1 >= box.y && x2 <= box.x + box.width && y2 <= box.y + box.height;
+  if (holds) return elements;
+  const left = Math.min(x1 - FRAME_PADDING, box?.x ?? Infinity);
+  const top = Math.min(y1 - FRAME_PADDING, box?.y ?? Infinity);
+  const right = Math.max(x2 + FRAME_PADDING, box ? box.x + box.width : -Infinity);
+  const bottom = Math.max(y2 + FRAME_PADDING, box ? box.y + box.height : -Infinity);
+  const size = { x: left, y: top, width: right - left, height: bottom - top };
+  return elements.map((e) => (e.id === frameId ? newElementWith(e, size) : e));
 };
 
 // --- Arrow geometry ---
@@ -182,12 +220,16 @@ const toSkeleton = (spec, shapeFor) => {
   // route and points are inputs to arrowPath; the converted element gets its own points
   delete skeleton.route;
   delete skeleton.points;
+  // set by fillFrames, which also takes labels and arrows along
+  delete skeleton.frameId;
   if (group) skeleton.groupIds = [group];
   if (fontFamily) skeleton.fontFamily = fontFamilyId(fontFamily);
   for (const end of ["startArrowhead", "endArrowhead"]) {
     if (spec[end] === "none") skeleton[end] = null;
   }
   if (spec.type === "frame") {
+    // filled by fillFrames once everything is converted
+    skeleton.children = [];
     // a frame's title is its name, drawn above it, not a label inside it
     if (label) skeleton.name = label;
   } else if (spec.type === "text") {
@@ -230,10 +272,11 @@ const boundsOf = (elements) => {
   return { minX, minY, maxX, maxY };
 };
 
-// Rough bounds of specs before conversion: shapes and text only, since arrows follow them.
+// Rough bounds of specs before conversion, without arrows (they follow the shapes) and frames
+// that are sized by their children.
 const specBounds = (specs) => {
   const boxes = specs.filter(
-    (spec) => spec.type !== "arrow" && spec.type !== "line" && spec.type !== "frame",
+    (spec) => spec.type !== "arrow" && spec.type !== "line" && spec.x !== undefined,
   );
   if (boxes.length === 0) return null;
   return {
@@ -325,6 +368,39 @@ const bindArrows = (specs, added, existing) => {
   };
 };
 
+// Gives new frames their box and contents, and puts new elements in the frame they name.
+const fillFrames = (elements, specs) => {
+  const boxes = new Map();
+  for (const spec of specs) {
+    if (spec.type !== "frame") continue;
+    const { x, y, width, height, children } = spec;
+    const sized = [x, y, width, height].every((value) => value !== undefined);
+    // an empty frame always has a position (see checkPositions); it is the size of a new slide
+    const box =
+      sized || !children?.length
+        ? { x, y, width: width ?? NEW_SLIDE.width, height: height ?? NEW_SLIDE.height }
+        : null;
+    boxes.set(spec.id, box);
+    if (box) elements = elements.map((e) => (e.id === spec.id ? { ...e, ...box } : e));
+    if (children?.length) elements = setFrame(elements, children, spec.id);
+  }
+  const joining = Map.groupBy(
+    specs.filter((spec) => spec.frameId),
+    (spec) => spec.frameId,
+  );
+  for (const [frameId, members] of joining) {
+    const ids = members.map((spec) => spec.id);
+    elements = setFrame(elements, ids, frameId);
+    if (!boxes.has(frameId))
+      boxes.set(
+        frameId,
+        elements.find((e) => e.id === frameId),
+      );
+  }
+  for (const [frameId, box] of boxes) elements = fitFrame(elements, frameId, box);
+  return elements;
+};
+
 let generatedIdCount = 0;
 const generatedId = () => `claude-${Date.now().toString(36)}-${(generatedIdCount += 1)}`;
 
@@ -342,22 +418,23 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
   // can delete something and draw it again under the same name.
   const reused = new Set(specs.map((spec) => spec.id).filter(Boolean));
   existing = existing.filter((element) => !(element.isDeleted && reused.has(element.id)));
-  // Bindings are recorded by id, so every arrow needs one.
+  // Bindings and frames are recorded by id, so everything that uses them needs one.
   let prepared = specs.map((spec) =>
-    spec.id || !(spec.from || spec.to) ? spec : { ...spec, id: generatedId() },
+    spec.id || !(spec.from || spec.to || spec.frameId || spec.type === "frame")
+      ? spec
+      : { ...spec, id: generatedId() },
   );
   checkPositions(prepared);
   checkReferences(prepared, existingById);
+  checkFrames(prepared, existingById);
 
-  // Moving the new elements would detach them from the existing ones they connect to.
-  const connectsToExisting = prepared.some(
-    (spec) => existingById.has(spec.from) || existingById.has(spec.to),
+  // Moving the new elements would detach them from the existing ones they connect to or frame.
+  const connectsToExisting = prepared.some((spec) =>
+    [spec.from, spec.to, spec.frameId, ...(spec.children ?? [])].some((id) => existingById.has(id)),
   );
   if (placement === "auto" && !connectsToExisting) {
     prepared = placeBesideExisting(existing, prepared);
   }
-
-  prepared = sizeFrames(prepared);
 
   const newShapes = new Map(prepared.filter((spec) => spec.id).map((spec) => [spec.id, spec]));
   const shapeFor = (id) => (id ? (newShapes.get(id) ?? existingById.get(id)) : null);
@@ -366,7 +443,9 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
     { regenerateIds: false },
   );
   const bound = bindArrows(prepared, converted, existing);
-  return { elements: [...bound.existing, ...bound.added], added: bound.added };
+  const elements = fillFrames([...bound.existing, ...bound.added], prepared);
+  const addedIds = new Set(bound.added.map((element) => element.id));
+  return { elements, added: elements.filter((element) => addedIds.has(element.id)) };
 };
 
 // Splits a long one-line label into balanced lines of at most about maxChars, at spaces.
@@ -630,9 +709,18 @@ const EDITABLE_FIELDS = [
 export const updateElements = (existing, updates) => {
   const byId = new Map(existing.map((element) => [element.id, element]));
   const changes = new Map();
-  for (const { id, label, ...fields } of updates) {
+  const framing = new Map();
+  for (const { id, label, frameId, ...fields } of updates) {
     const element = byId.get(id);
     if (!element || element.isDeleted) throw new Error(`No element with id "${id}".`);
+    if (frameId !== undefined) {
+      const frame = byId.get(frameId);
+      if (frameId !== "none" && (frame?.type !== "frame" || frame.isDeleted)) {
+        throw new Error(`"${frameId}" is not a frame in this drawing.`);
+      }
+      if (element.type === "frame") throw new Error("A frame can't be inside another frame.");
+      framing.set(frameId, [...(framing.get(frameId) ?? []), id]);
+    }
     const patch = {};
     for (const key of EDITABLE_FIELDS) if (fields[key] !== undefined) patch[key] = fields[key];
     if (patch.text !== undefined && element.type !== "text") {
@@ -707,7 +795,16 @@ export const updateElements = (existing, updates) => {
   const placedByClaude = new Set(
     updates.filter((u) => u.x !== undefined || u.y !== undefined).map((u) => u.id),
   );
-  return reshaped.size ? resnapArrows(placed, reshaped, placedByClaude) : placed;
+  let result = reshaped.size ? resnapArrows(placed, reshaped, placedByClaude) : placed;
+  for (const [frameId, ids] of framing) {
+    result = setFrame(result, ids, frameId === "none" ? null : frameId);
+  }
+  // sized last, once everything that is leaving a frame has left it
+  for (const frameId of framing.keys()) {
+    const frame = result.find((element) => element.id === frameId);
+    if (frame) result = fitFrame(result, frameId, frame);
+  }
+  return result;
 };
 
 const isLinear = (element) => element?.type === "arrow" || element?.type === "line";
@@ -952,7 +1049,9 @@ export const deleteElements = (existing, ids) => {
   for (const element of existing) {
     if (element.containerId && wanted.has(element.containerId)) wanted.add(element.id);
   }
-  return existing.map((element) =>
-    wanted.has(element.id) ? newElementWith(element, { isDeleted: true }) : element,
-  );
+  return existing.map((element) => {
+    if (wanted.has(element.id)) return newElementWith(element, { isDeleted: true });
+    // what was in a deleted frame stays in the drawing, no longer in a frame
+    return wanted.has(element.frameId) ? newElementWith(element, { frameId: null }) : element;
+  });
 };
