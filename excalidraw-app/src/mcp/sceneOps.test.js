@@ -4,6 +4,7 @@ import "../test/excalidrawTextStubs";
 const {
   addElements,
   arrangeSlides,
+  updateSlides,
   deleteElements,
   drawDiagram,
   drawTable,
@@ -1033,6 +1034,130 @@ describe("arrangeSlides", () => {
     // the slide left out starts a row of its own
     expect(first.x).toBe(fourth.x);
     expect(first.y).toBeGreaterThan(second.y + second.height);
+  });
+
+  const brief = (elements) =>
+    outlineDrawing(elements).slides.map(({ id, title, section, skipped }) => [
+      id,
+      title,
+      section,
+      skipped,
+    ]);
+  const labelsOf = (elements) =>
+    elements
+      .filter((e) => !e.isDeleted && e.customData?.sectionLabel)
+      .map((e) => [e.text, e.x, e.y]);
+
+  it("groups the deck into sections, each a row under its name", () => {
+    const before = deck();
+    const top = Math.min(
+      ...frames(before)
+        .values()
+        .map((f) => f.y),
+    );
+    const { elements, ids } = arrangeSlides(before, {
+      sections: [
+        { title: "Story", slides: ["slide-3", "slide-1"] },
+        { title: "Reference", slides: ["slide-4"], skip: true },
+      ],
+    });
+    expect(ids).toEqual(["slide-3", "slide-1", "slide-4", "slide-2"]);
+    expect(brief(elements)).toEqual([
+      ["slide-3", "Three", "Story", undefined],
+      ["slide-1", "One", "Story", undefined],
+      ["slide-4", "Four", "Reference", true],
+      ["slide-2", "Two", undefined, undefined],
+    ]);
+    const at = frames(elements);
+    const [third, first, fourth, second] = ids.map((id) => at.get(id));
+    expect(first.y).toBe(third.y);
+    expect(fourth.x).toBe(third.x);
+    expect(fourth.y).toBeGreaterThan(third.y + Math.max(third.height, first.height));
+    expect(second.y).toBeGreaterThan(fourth.y + fourth.height);
+    // each name sits above its row, clear of the slides
+    const labels = labelsOf(elements);
+    expect(labels.map(([text]) => text)).toEqual(["Story", "Reference"]);
+    expect(labels[0]).toEqual(["Story", third.x, top]);
+    expect(labels[0][2]).toBeLessThan(third.y - 40);
+    expect(labels[1][2]).toBeLessThan(fourth.y - 40);
+    expect(outlineDrawing(elements).unframed.words).toBe(0);
+    // arranged again, the labels are replaced, not added to
+    const again = arrangeSlides(elements, {
+      sections: [{ title: "Story", slides: ["slide-3", "slide-1", "slide-4"], skip: false }],
+    }).elements;
+    expect(labelsOf(again).map(([text]) => text)).toEqual(["Story"]);
+    expect(brief(again).map(([, , section, skipped]) => [section, skipped])).toEqual([
+      ["Story", undefined],
+      ["Story", undefined],
+      ["Story", undefined],
+      [undefined, undefined],
+    ]);
+  });
+
+  it("gives a section a title slide once, and takes it away again", () => {
+    const sections = [{ title: "Story", slides: ["slide-2", "slide-1"], divider: true }];
+    const first = arrangeSlides(deck(), { sections });
+    const titleId = first.ids[0];
+    expect(first.ids).toEqual([titleId, "slide-2", "slide-1", "slide-3", "slide-4"]);
+    expect(brief(first.elements)[0]).toEqual([titleId, "Story", "Story", undefined]);
+    const at = frames(first.elements);
+    expect(at.get(titleId).y).toBe(at.get("slide-2").y);
+    expect(at.get("slide-2").x).toBeGreaterThan(at.get(titleId).x + at.get(titleId).width);
+    const words = first.elements.find((e) => e.frameId === titleId);
+    expect(words.text).toBe("Story");
+    expect(words.x).toBeGreaterThan(at.get(titleId).x);
+    // asked for again, or not mentioned, it is kept; refused, it goes
+    const same = arrangeSlides(first.elements, { sections });
+    expect(same.ids).toEqual(first.ids);
+    // and arranging the same way twice moves nothing
+    const places = (elements) => [...frames(elements).values()].map((f) => [f.id, f.x, f.y]);
+    expect(places(same.elements)).toEqual(places(first.elements));
+    expect(labelsOf(same.elements)).toEqual(labelsOf(first.elements));
+    const kept = arrangeSlides(first.elements, {
+      sections: [{ title: "Story", slides: ["slide-1", "slide-2"] }],
+    });
+    expect(kept.ids.slice(0, 3)).toEqual([titleId, "slide-1", "slide-2"]);
+    const gone = arrangeSlides(first.elements, {
+      sections: [{ ...sections[0], divider: false }],
+    });
+    expect(gone.ids).toEqual(["slide-2", "slide-1", "slide-3", "slide-4"]);
+  });
+
+  it("changes sections and skipping without moving slides", () => {
+    const before = arrangeSlides(deck(), {
+      sections: [{ title: "Story", slides: ["slide-1", "slide-2"], divider: true }],
+    }).elements;
+    const places = (elements) => [...frames(elements).values()].map((f) => [f.id, f.x, f.y]);
+    const { elements } = updateSlides(before, {
+      slides: [
+        { id: "slide-3", section: "Story" },
+        { id: "slide-4", skip: true },
+        { id: "slide-2", section: null },
+      ],
+    });
+    expect(places(elements)).toEqual(places(before));
+    expect(brief(elements).slice(1)).toEqual([
+      ["slide-1", "One", "Story", undefined],
+      ["slide-2", "Two", undefined, undefined],
+      ["slide-3", "Three", "Story", undefined],
+      ["slide-4", "Four", undefined, true],
+    ]);
+    const renamed = updateSlides(before, { rename: { from: "Story", to: "The story" } }).elements;
+    expect(
+      brief(renamed)
+        .slice(0, 3)
+        .map(([, title, section]) => [title, section]),
+    ).toEqual([
+      ["The story", "The story"],
+      ["One", "The story"],
+      ["Two", "The story"],
+    ]);
+    expect(labelsOf(renamed).map(([text]) => text)).toEqual(["The story"]);
+    const removed = updateSlides(before, { rename: { from: "Story" } }).elements;
+    expect(brief(removed).every(([, , section]) => section === undefined)).toBe(true);
+    expect(labelsOf(removed)).toEqual([]);
+    expect(() => updateSlides(before, { rename: { from: "Nope", to: "x" } })).toThrow(/no section/);
+    expect(() => updateSlides(before, { slides: [{ id: "nope" }] })).toThrow(/not a slide/);
   });
 
   it("refuses ids that aren't slides, and drawings without any", () => {

@@ -681,6 +681,30 @@ describe("handleMcpRequest", () => {
       expect((await handleMcpRequest(ctx, "read_drawing")).slide).toBeNull();
     });
 
+    it("groups slides into sections, and reports the picked slide's section", async () => {
+      await handleMcpRequest(ctx, "draw_diagram", flow);
+      await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
+      await handleMcpRequest(ctx, "arrange_slides", {
+        sections: [{ title: "Story", slides: ["slide-2"] }],
+      });
+      apis["tab-1"].getCurrentSlideId = () => "slide-2";
+      expect((await handleMcpRequest(ctx, "read_drawing")).slide).toEqual({
+        id: "slide-2",
+        title: "Second",
+        section: "Story",
+      });
+      const reply = await handleMcpRequest(ctx, "update_slides", {
+        slides: [{ id: "slide-1", section: "Story", skip: true }],
+      });
+      expect(reply).toEqual({
+        tabId: "tab-1",
+        slides: [
+          { id: "slide-2", title: "Second", section: "Story" },
+          { id: "slide-1", title: flow.title, section: "Story", skipped: true },
+        ],
+      });
+    });
+
     it("arranges slides as one undo step and shows them", async () => {
       await handleMcpRequest(ctx, "draw_diagram", flow);
       await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });

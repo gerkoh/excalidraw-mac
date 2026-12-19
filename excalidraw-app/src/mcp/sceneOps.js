@@ -7,7 +7,20 @@ import {
   getNonDeletedElements,
   newElementWith,
 } from "@excalidraw/excalidraw";
-import { NEW_SLIDE, moveSlide, slidesOf } from "../slides/slideModel";
+import {
+  NEW_SLIDE,
+  SECTION_LABEL_SPACE,
+  addSectionTitle,
+  deleteSlide,
+  isSectionLabel,
+  moveSlide,
+  newSectionLabel,
+  renameSection,
+  sectionsOf,
+  setSlideSection,
+  setSlideSkipped,
+  slidesOf,
+} from "../slides/slideModel";
 
 // Scene edits Claude asks for over MCP, kept free of React and Electron so they can be tested.
 // Each function takes the current scene elements and returns the elements to set.
@@ -1071,39 +1084,121 @@ const drawSlide = (existing, { title, replace }, layout) => {
   };
 };
 
+const NOT_A_SLIDE = (id) =>
+  `"${id}" is not a slide in this drawing. read_drawing with scope "outline" lists them.`;
+
 // Slides laid out in rows, in the order given, and presented in that order: `rows` says which
-// slides share a row, or `order` with `perRow` fills rows evenly. Slides that aren't named
-// follow in the order they already had. Everything in a slide moves with it.
+// slides share a row, or `order` with `perRow` fills rows evenly. With `sections`, each one is a
+// row of its own under its name: its slides are put in that section, skipped or not as asked,
+// and led by a title slide when `divider` says so. Slides that aren't named follow in the order
+// they already had. Everything in a slide moves with it.
 const ARRANGE_GAP = 120;
-export const arrangeSlides = (existing, { order, rows, perRow, gap = ARRANGE_GAP } = {}) => {
-  order = rows?.flat() ?? order ?? [];
-  const frames = slidesOf(getNonDeletedElements(existing));
-  if (frames.length === 0) throw new Error("This drawing has no slides to arrange.");
-  const byId = new Map(frames.map((frame) => [frame.id, frame]));
+export const arrangeSlides = (
+  existing,
+  { order, rows, sections, perRow, gap = ARRANGE_GAP } = {},
+) => {
+  const before = slidesOf(getNonDeletedElements(existing));
+  if (before.length === 0) throw new Error("This drawing has no slides to arrange.");
+  const known = new Set(before.map((slide) => slide.id));
+  const named = sections?.length
+    ? sections.flatMap((section) => section.slides ?? [])
+    : (rows?.flat() ?? order ?? []);
   const seen = new Set();
-  for (const id of order) {
-    if (!byId.has(id)) {
-      throw new Error(
-        `"${id}" is not a slide in this drawing. read_drawing with scope "outline" lists them.`,
-      );
-    }
+  for (const id of named) {
+    if (!known.has(id)) throw new Error(NOT_A_SLIDE(id));
     if (seen.has(id)) throw new Error(`Slide "${id}" is listed twice.`);
     seen.add(id);
   }
-  const rest = frames.map((frame) => frame.id).filter((id) => !seen.has(id));
-  const ids = [...order, ...rest];
-  const widest = rows?.length ? Math.max(...rows.map((row) => row.length)) : null;
-  const columns = Math.max(1, Math.round(perRow ?? widest ?? Math.ceil(Math.sqrt(ids.length))));
-  const chunk = (list) =>
-    Array.from({ length: Math.ceil(list.length / columns) }, (_, i) =>
-      list.slice(i * columns, (i + 1) * columns),
+
+  // labels name rows, so they are redrawn with the rows
+  let elements = existing.map((element) =>
+    isSectionLabel(element) ? newElementWith(element, { isDeleted: true }) : element,
+  );
+  // each row to lay out, with the section it starts (if it starts one)
+  let layout;
+  if (sections?.length) {
+    const titles = new Map(
+      before
+        .filter((slide) => slide.title && slide.section)
+        .map((slide) => [slide.section, slide.id]),
     );
-  const laidOut = rows?.length ? [...rows.filter((row) => row.length), ...chunk(rest)] : chunk(ids);
-  const left = Math.min(...frames.map((frame) => frame.x));
-  let y = Math.min(...frames.map((frame) => frame.y));
+    const parts = sections.map((section) => {
+      const title = section.title?.trim();
+      if (!title) throw new Error("Every section needs a title.");
+      if (!section.slides?.length) throw new Error(`Section "${title}" has no slides.`);
+      // the title slide it already has stays in front, unless it is no longer wanted
+      let titleId = seen.has(titles.get(title)) ? null : (titles.get(title) ?? null);
+      if (titleId && section.divider === false) {
+        elements = deleteSlide(elements, titleId);
+        titleId = null;
+      }
+      return {
+        ...section,
+        title,
+        ids: [...(titleId ? [titleId] : []), ...section.slides],
+        titleId,
+      };
+    });
+    const inSections = new Set(parts.flatMap((part) => part.ids));
+    const outside = slidesOf(getNonDeletedElements(elements))
+      .map((slide) => slide.id)
+      .filter((id) => !inSections.has(id));
+    elements = setSlideSection(elements, outside, null);
+    for (const part of parts) {
+      elements = setSlideSection(elements, part.ids, part.title);
+      if (typeof part.skip === "boolean") {
+        for (const id of part.ids) elements = setSlideSkipped(elements, id, part.skip);
+      }
+    }
+    // put in order first, so that each section is one run a title slide can be added to
+    [...parts.flatMap((part) => part.ids), ...outside].forEach((id, index) => {
+      elements = moveSlide(elements, id, index);
+    });
+    for (const part of parts) {
+      if (part.divider !== true || part.titleId) continue;
+      const added = addSectionTitle(elements, part.slides[0]);
+      elements = added.elements;
+      part.ids.unshift(added.id);
+    }
+    const columns = Math.max(1, Math.round(perRow ?? Infinity));
+    const restColumns = Math.max(1, Math.round(perRow ?? Math.ceil(Math.sqrt(outside.length))));
+    layout = [
+      ...parts.flatMap((part) =>
+        chunk(part.ids, columns).map((ids, index) => ({ ids, section: index === 0 && part.title })),
+      ),
+      ...chunk(outside, restColumns).map((ids) => ({ ids })),
+    ];
+  } else {
+    const rest = before.map((slide) => slide.id).filter((id) => !seen.has(id));
+    const widest = rows?.length ? Math.max(...rows.map((row) => row.length)) : null;
+    const columns = Math.max(
+      1,
+      Math.round(perRow ?? widest ?? Math.ceil(Math.sqrt(before.length))),
+    );
+    const given = rows?.length
+      ? [...rows.filter((row) => row.length), ...chunk(rest, columns)]
+      : chunk([...named, ...rest], columns);
+    layout = given.map((ids) => ({ ids }));
+  }
+
+  const frames = new Map(
+    slidesOf(getNonDeletedElements(elements)).map((slide) => [slide.id, slide]),
+  );
+  const left = Math.min(...before.map((slide) => slide.x));
+  // the top of the deck includes the label over its first row, so that arranging the same way
+  // twice leaves everything where it is
+  let y = Math.min(
+    ...before.map((slide) => slide.y),
+    ...existing.filter(isSectionLabel).map((label) => label.y),
+  );
   const updates = [];
-  for (const rowIds of laidOut) {
-    const row = rowIds.map((id) => byId.get(id));
+  const labels = [];
+  for (const { ids, section } of layout) {
+    if (section) {
+      labels.push(newSectionLabel(section, left, y));
+      y += SECTION_LABEL_SPACE;
+    }
+    const row = ids.map((id) => frames.get(id));
     let x = left;
     for (const frame of row) {
       if (frame.x !== x || frame.y !== y) updates.push({ id: frame.id, x, y });
@@ -1111,12 +1206,42 @@ export const arrangeSlides = (existing, { order, rows, perRow, gap = ARRANGE_GAP
     }
     y += Math.max(...row.map((frame) => frame.height)) + gap;
   }
-  let elements = updates.length ? updateElements(existing, updates) : existing;
+  if (updates.length) elements = updateElements(elements, updates);
+  const ids = layout.flatMap((row) => row.ids);
   ids.forEach((id, index) => {
     elements = moveSlide(elements, id, index);
   });
-  return { elements, ids };
+  return { elements: [...elements, ...labels], ids };
 };
+
+// A slide's section and whether it is skipped, without moving anything. `rename` gives a whole
+// section another name (and its label and title slide with it); no new name removes the section.
+export const updateSlides = (existing, { slides = [], rename } = {}) => {
+  const known = new Set(slidesOf(getNonDeletedElements(existing)).map((slide) => slide.id));
+  for (const { id } of slides) if (!known.has(id)) throw new Error(NOT_A_SLIDE(id));
+  let elements = existing;
+  if (rename) {
+    const named = sectionsOf(slidesOf(getNonDeletedElements(existing))).filter(
+      (section) => section.name === rename.from?.trim(),
+    );
+    if (named.length === 0) throw new Error(`There is no section called "${rename.from}".`);
+    for (const section of named) elements = renameSection(elements, section.ids[0], rename.to);
+  }
+  for (const { id, section, skip } of slides) {
+    if (section !== undefined) elements = setSlideSection(elements, [id], section);
+    if (typeof skip === "boolean") elements = setSlideSkipped(elements, id, skip);
+  }
+  return { elements, ids: slides.map((slide) => slide.id) };
+};
+
+const chunk = (list, size) =>
+  Number.isFinite(size)
+    ? Array.from({ length: Math.ceil(list.length / size) }, (_, i) =>
+        list.slice(i * size, (i + 1) * size),
+      )
+    : list.length
+      ? [list]
+      : [];
 
 // The slides of a drawing and how much each holds, for drawings too big to list in full.
 export const outlineDrawing = (elements) => {
@@ -1124,7 +1249,8 @@ export const outlineDrawing = (elements) => {
   // one pass over the drawing, however many slides it has
   const counts = new Map();
   for (const element of live) {
-    if (element.type === "frame") continue;
+    // a section's name above its row is the app's own, not something left outside a slide
+    if (element.type === "frame" || isSectionLabel(element)) continue;
     const key = element.frameId ?? null;
     const tally = counts.get(key) ?? { boxes: 0, arrows: 0, words: 0 };
     if (["rectangle", "ellipse", "diamond"].includes(element.type)) tally.boxes += 1;
@@ -1137,6 +1263,8 @@ export const outlineDrawing = (elements) => {
     slides: slidesOf(live).map((frame) => ({
       id: frame.id,
       title: frame.name ?? "",
+      ...(frame.section && { section: frame.section }),
+      ...(frame.skipped && { skipped: true }),
       x: Math.round(frame.x),
       y: Math.round(frame.y),
       width: Math.round(frame.width),

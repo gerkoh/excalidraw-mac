@@ -396,7 +396,8 @@ const TOOLS = [
       "order: for reordering a deck or tidying slides that overlap or sit far apart. Each " +
       "slide moves with everything in it; nothing in a slide changes. The first slide goes at " +
       "the deck's current top-left corner. Slides you leave out of `order` or `rows` follow, " +
-      "in the order they had, in rows of their own. Don't move frames one by one with update_elements.",
+      "in the order they had, in rows of their own. With `sections`, the deck is grouped " +
+      "into named parts (a row each), which can be skipped as a whole or led by a title slide. Don't move frames one by one with update_elements.",
     inputSchema: z.object({
       tabId,
       order: z
@@ -418,7 +419,74 @@ const TOOLS = [
         .max(20)
         .optional()
         .describe("Slides in a row; by default about as many rows as columns."),
+      sections: z
+        .array(
+          z.object({
+            title: z.string().min(1).max(60).describe("The section's name."),
+            slides: z.array(z.string()).min(1).max(40).describe("Its slide ids, in order."),
+            skip: z
+              .boolean()
+              .optional()
+              .describe(
+                "true leaves the whole section out when presenting (reference material); " +
+                  "false puts it back. Left out, each slide stays as it was.",
+              ),
+            divider: z
+              .boolean()
+              .optional()
+              .describe(
+                "true gives the section a title slide at its start (just its name, shown " +
+                  "between parts when presenting); false removes the one it has. The title " +
+                  "slide is a slide of the section; don't list it in slides.",
+              ),
+          }),
+        )
+        .max(20)
+        .optional()
+        .describe(
+          "Instead of order or rows: the deck in named parts, each a row of its own under " +
+            "its name. The Slides panel shows the names as headings. Slides left out are in " +
+            "no section.",
+        ),
       gap: z.number().min(40).max(600).optional().describe("Space between slides, default 120."),
+    }),
+  },
+  {
+    name: "update_slides",
+    description:
+      "Change which section slides are in, or whether they are skipped when presenting, " +
+      "without moving anything: to mark slides as reference only, to rename or remove a " +
+      "section, or to put a slide in one. Neighbouring slides with the same section name " +
+      'form a section; read_drawing with scope "outline" shows each slide\'s section and ' +
+      "which are skipped. To group and lay out a whole deck, use arrange_slides with sections.",
+    inputSchema: z.object({
+      tabId,
+      slides: z
+        .array(
+          z.object({
+            id: z.string().describe("A slide (frame) id."),
+            section: z
+              .string()
+              .max(60)
+              .nullable()
+              .optional()
+              .describe("The section to put it in; null takes it out of its section."),
+            skip: z.boolean().optional().describe("true leaves it out when presenting."),
+          }),
+        )
+        .max(100)
+        .optional(),
+      rename: z
+        .object({
+          from: z.string().describe("The section's current name."),
+          to: z
+            .string()
+            .max(60)
+            .optional()
+            .describe("Its new name. Leave out to remove the section; its slides stay."),
+        })
+        .optional()
+        .describe("Rename a whole section, with its label and title slide."),
     }),
   },
   {

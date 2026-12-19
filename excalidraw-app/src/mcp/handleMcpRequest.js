@@ -25,6 +25,7 @@ import { withRoomForData } from "../slides/slideModel";
 import {
   addElements,
   arrangeSlides,
+  updateSlides,
   deleteElements,
   drawDiagram,
   drawTable,
@@ -249,6 +250,11 @@ const slideReply = async (ctx, api, tab, frameId, part, advice, image) => {
 
 // The reply with a picture of the elements it lists, when Claude asked for one: how a slide
 // looks (an arrow through a box, a crowded corner) isn't in its list of elements.
+const sectionOfSlide = (elements, id) => {
+  const section = elements.find((element) => element.id === id)?.customData?.slide?.section;
+  return section ? { section } : {};
+};
+
 const withPicture = async (ctx, api, reply, wanted) => {
   const shown = new Set(reply.elements.map((summary) => summary.id));
   const elements = api
@@ -266,6 +272,18 @@ const withPicture = async (ctx, api, reply, wanted) => {
   } catch (err) {
     console.warn("[mcp] Could not render what was read:", err);
     return reply;
+  }
+};
+
+// Slide data (order, section, skipped) is new data on a frame, which undo can only take back if
+// the frame had room for it beforehand (see slideModel).
+const makeRoomForSlideData = async (ctx, tabId) => {
+  const { tab } = resolveTab(ctx, tabId);
+  const api = await ctx.waitForApi(tab.id);
+  const before = api.getSceneElementsIncludingDeleted();
+  const roomy = withRoomForData(before);
+  if (roomy !== before) {
+    api.updateScene({ elements: roomy, captureUpdate: CaptureUpdateAction.NEVER });
   }
 };
 
@@ -318,7 +336,13 @@ const handlers = {
     const about = {
       ...describeTab(tab, session.activeId),
       ...describeSelection(elements, summaries, appState),
-      slide: panelSlide ? { id: panelSlide.id, title: panelSlide.label ?? "" } : null,
+      slide: panelSlide
+        ? {
+            id: panelSlide.id,
+            title: panelSlide.label ?? "",
+            ...sectionOfSlide(elements, panelSlide.id),
+          }
+        : null,
       view: describeView(elements, appState),
     };
     if (Array.isArray(ids) && ids.length) {
@@ -452,26 +476,36 @@ const handlers = {
     return { tabId: tab.id, addedIds: idsOf(result.added), ...(advice.length && { advice }) };
   },
 
-  // Moves whole slides, so it is one undo step like any edit. The order is new data on a frame,
-  // which undo can only take back if the frame had room for it beforehand (see slideModel).
-  arrange_slides: async (ctx, { tabId, order, rows, perRow, gap } = {}) => {
-    const { tab: target } = resolveTab(ctx, tabId);
-    const ready = await ctx.waitForApi(target.id);
-    const before = ready.getSceneElementsIncludingDeleted();
-    const roomy = withRoomForData(before);
-    if (roomy !== before) {
-      ready.updateScene({ elements: roomy, captureUpdate: CaptureUpdateAction.NEVER });
-    }
+  // Moves whole slides, so it is one undo step like any edit.
+  arrange_slides: async (ctx, { tabId, order, rows, sections, perRow, gap } = {}) => {
+    await makeRoomForSlideData(ctx, tabId);
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
-      (scene) => arrangeSlides(scene, { order, rows, perRow, gap }),
+      (scene) => arrangeSlides(scene, { order, rows, sections, perRow, gap }),
       null,
       (done) => done.ids,
     );
     const frames = api.getSceneElements().filter((element) => result.ids.includes(element.id));
     if (frames.length) fitCamera(api, frames);
     return { tabId: tab.id, order: result.ids };
+  },
+
+  update_slides: async (ctx, { tabId, slides, rename } = {}) => {
+    await makeRoomForSlideData(ctx, tabId);
+    const { api, tab } = await editTab(
+      ctx,
+      tabId,
+      (scene) => updateSlides(scene, { slides, rename }),
+      null,
+      (done) => done.ids,
+    );
+    return {
+      tabId: tab.id,
+      slides: outlineDrawing(api.getSceneElements()).slides.map(
+        ({ id, title, section, skipped }) => ({ id, title, section, skipped }),
+      ),
+    };
   },
 
   draw_table: async (ctx, { tabId, columns, rows, title, replace, image } = {}) => {
