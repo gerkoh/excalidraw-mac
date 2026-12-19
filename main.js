@@ -395,8 +395,11 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
     mcpRouter?.forgetWindow(webContentsId);
   });
   win.webContents.on("render-process-gone", () => session.handleRendererGone());
-  // a reload drops the renderer's listener until it says it is ready again
-  win.webContents.on("did-start-loading", () => mcpRouter?.markNotReady(webContentsId));
+  // A reload drops the renderer's listener until it says it is ready again. Only the page itself
+  // counts: an embedded video loads in a frame of its own.
+  win.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) mcpRouter?.markNotReady(webContentsId);
+  });
 
   attachNavigationGuard(win.webContents, {
     appUrl: APP_URL,
