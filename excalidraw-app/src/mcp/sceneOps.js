@@ -1074,14 +1074,18 @@ const drawSlide = (existing, { title, replace }, layout) => {
 // The slides of a drawing and how much each holds, for drawings too big to list in full.
 export const outlineDrawing = (elements) => {
   const live = getNonDeletedElements(elements);
-  const count = (frameId) => {
-    const inside = live.filter((element) => (element.frameId ?? null) === frameId);
-    return {
-      boxes: inside.filter((e) => ["rectangle", "ellipse", "diamond"].includes(e.type)).length,
-      arrows: inside.filter((e) => e.type === "arrow").length,
-      words: inside.reduce((sum, e) => sum + (e.type === "text" ? wordCount(e.text) : 0), 0),
-    };
-  };
+  // one pass over the drawing, however many slides it has
+  const counts = new Map();
+  for (const element of live) {
+    if (element.type === "frame") continue;
+    const key = element.frameId ?? null;
+    const tally = counts.get(key) ?? { boxes: 0, arrows: 0, words: 0 };
+    if (["rectangle", "ellipse", "diamond"].includes(element.type)) tally.boxes += 1;
+    else if (element.type === "arrow") tally.arrows += 1;
+    else if (element.type === "text") tally.words += wordCount(element.text);
+    counts.set(key, tally);
+  }
+  const count = (frameId) => counts.get(frameId) ?? { boxes: 0, arrows: 0, words: 0 };
   return {
     slides: slidesOf(live).map((frame) => ({
       id: frame.id,
