@@ -5,6 +5,7 @@ import {
   parseInitialData,
   getSceneSnapshot,
   serializeScene,
+  serializeWhole,
   injectViewport,
   compactScene,
 } from "./sceneUtils";
@@ -556,6 +557,105 @@ describe("serializeScene single pass", () => {
       serializeScene({ current: [image] }, { current: {} }, createExcalidrawAPI({})),
     );
     expect(data.files).toEqual({});
+  });
+});
+
+describe("serializeScene keeps unchanged elements' lines", () => {
+  const arrow = {
+    ...rectangle,
+    id: "arrow-1",
+    type: "arrow",
+    points: [
+      [0, 0],
+      [40, 10],
+    ],
+    lastCommittedPoint: [40, 10],
+    startBinding: { elementId: "rect-1", focus: 0, gap: 6 },
+    endBinding: null,
+    versionNonce: 7,
+  };
+  const line = { ...arrow, id: "line-1", type: "line", versionNonce: 8 };
+  const text = {
+    ...rectangle,
+    id: "text-1",
+    type: "text",
+    text: 'two\nlines, "quoted" \\ and {braces} [1, 2]  ',
+    versionNonce: 9,
+  };
+  const image = { ...rectangle, id: "image-1", type: "image", fileId: "file-1", versionNonce: 10 };
+  const gone = { ...rectangle, id: "gone-1", isDeleted: true, versionNonce: 11 };
+  const goneImage = { ...image, id: "image-2", fileId: "file-2", isDeleted: true };
+  const files = {
+    "file-1": { id: "file-1", mimeType: "image/png", dataURL: "data:image/png;base64,AA==" },
+    "file-2": { id: "file-2", mimeType: "image/png", dataURL: "data:image/png;base64,BB==" },
+    // a file no element uses
+    12: { id: "12", mimeType: "image/png", dataURL: "data:image/png;base64,CC==" },
+  };
+  const appState = { scrollX: 3, scrollY: -4, zoom: { value: 2 }, viewBackgroundColor: "#fff" };
+  const save = (elements, state = appState, images = files) =>
+    serializeScene({ current: elements }, { current: state }, createExcalidrawAPI(images));
+
+  it("writes exactly what serializing the whole scene writes", () => {
+    const scenes = [
+      [],
+      [rectangle],
+      [gone],
+      [rectangle, arrow, line, text, image, gone, goneImage],
+      [image, { ...image, id: "image-3" }, { ...image, id: "image-4", fileId: "12" }],
+    ];
+    for (const elements of scenes) {
+      for (const state of [appState, {}]) {
+        expect(save(elements, state)).toBe(serializeWhole(elements, state, files));
+        // and again, now from the kept lines
+        expect(save(elements, state)).toBe(serializeWhole(elements, state, files));
+      }
+    }
+  });
+
+  it("turns only the changed element into JSON again", () => {
+    const elements = [rectangle, { ...text }, { ...arrow }];
+    save(elements);
+    const stringify = vi.spyOn(JSON, "stringify");
+    const edited = [rectangle, elements[1], { ...elements[2], x: 99, versionNonce: 70 }];
+    const output = save(edited);
+    const written = stringify.mock.calls.map(([value]) => value?.id).filter(Boolean);
+    stringify.mockRestore();
+    expect(written).toEqual(["arrow-1"]);
+    expect(output).toBe(serializeWhole(edited, appState, files));
+  });
+
+  it("writes an element changed in place, as Excalidraw changes one being dragged", () => {
+    const moving = { ...rectangle };
+    save([moving]);
+    moving.x = 500;
+    moving.versionNonce = 124;
+    expect(JSON.parse(save([moving])).elements[0].x).toBe(500);
+  });
+
+  it("writes an image's data again when its file changes", () => {
+    const file = { ...files["file-1"] };
+    save([image], appState, { "file-1": file });
+    file.dataURL = "data:image/png;base64,ZZ==";
+    expect(JSON.parse(save([image], appState, { "file-1": file })).files["file-1"].dataURL).toBe(
+      "data:image/png;base64,ZZ==",
+    );
+    const replaced = { "file-1": { ...file, mimeType: "image/jpeg", lastRetrieved: 5 } };
+    expect(save([image], appState, replaced)).toBe(serializeWhole([image], appState, replaced));
+  });
+
+  it("saves the whole scene the old way if serializeAsJSON's output changes shape", () => {
+    const original = JSON.stringify;
+    // no "elements" list where the kept lines would go
+    const stringify = vi
+      .spyOn(JSON, "stringify")
+      .mockImplementation((value, ...rest) =>
+        value?.type === "excalidraw" && rest.length
+          ? original({ ...value, elements: undefined, items: value.elements }, ...rest)
+          : original(value, ...rest),
+      );
+    const output = save([rectangle]);
+    stringify.mockRestore();
+    expect(JSON.parse(output).items).toHaveLength(1);
   });
 });
 

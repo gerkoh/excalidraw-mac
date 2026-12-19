@@ -162,18 +162,98 @@ const compactScene = (json) => {
   return out.join("");
 };
 
+// --- Saving ---
+
+// A save writes the whole file, but an edit changes one element. So each element's line is kept
+// from the last save and only changed elements are turned into JSON again: saving a drawing of
+// thousands of elements after one edit costs about as much as saving a small one. An element
+// gets a new versionNonce on every change (the same fact getSceneSnapshot relies on), so the
+// kept line is good for as long as the nonce is.
+const elementLines = new WeakMap();
+const fileLines = new WeakMap();
+
+// what serializeAsJSON writes for an element (clearElementsForExport in excalidraw)
+const elementLine = (element) => {
+  const kept = elementLines.get(element);
+  if (kept && kept.nonce === element.versionNonce) return kept.line;
+  const line = JSON.stringify(
+    element.type === "arrow" || element.type === "line"
+      ? { ...element, lastCommittedPoint: null }
+      : element,
+  );
+  elementLines.set(element, { nonce: element.versionNonce, line });
+  return line;
+};
+
+// An image's line is megabytes of base64, kept for as long as the file object stays as it was.
+const fileLine = (id, file) => {
+  const kept = fileLines.get(file);
+  const keys = Object.keys(file);
+  if (
+    kept &&
+    kept.id === id &&
+    kept.keys.length === keys.length &&
+    keys.every((key, index) => kept.keys[index] === key && kept.values[index] === file[key])
+  ) {
+    return kept.line;
+  }
+  const line = `${JSON.stringify(id)}:${JSON.stringify(file)}`;
+  // only plain values can be compared this way; anything else is written fresh each time
+  if (keys.every((key) => typeof file[key] !== "object" || file[key] === null)) {
+    fileLines.set(file, { id, keys, values: keys.map((key) => file[key]), line });
+  }
+  return line;
+};
+
+// the files of the images still in the drawing (filterOutDeletedFiles in excalidraw)
+const liveFiles = (elements, files) => {
+  const live = {};
+  for (const element of elements) {
+    if (!element.isDeleted && "fileId" in element && element.fileId && files?.[element.fileId]) {
+      live[element.fileId] = files[element.fileId];
+    }
+  }
+  return live;
+};
+
+const EMPTY_ELEMENTS = '\n"elements":[],\n';
+const EMPTY_FILES = '\n"files":{}\n';
+
+// The whole scene through serializeAsJSON: what every save did before lines were kept, and still
+// the answer if the library's output ever stops looking the way the fast path expects.
+const serializeWhole = (elements, appState, files) =>
+  compactScene(
+    injectViewport(serializeAsJSON(elements, appState, files, "local"), getViewport(appState)),
+  );
+
 // serializeAsJSON strips scrollX, scrollY, and zoom (export: false in excalidraw config).
 // They are spliced into its output (no parse/re-stringify of large embedded images)
 // so the viewport is persisted across sessions.
 // imageFileCache (optional) supplies data for images Excalidraw has lost track of
 // (see imageFileCache.js), so a save never writes an image element without its data.
+//
+// serializeAsJSON still writes everything but the elements and files (the envelope and the
+// appState, which it alone knows how to clean); those two lists are filled in from kept lines.
 const serializeScene = (sceneElementsRef, appStateRef, excalidrawAPI, imageFileCache) => {
   const appState = appStateRef.current || {};
   const elements = sceneElementsRef.current || [];
   const currentFiles = excalidrawAPI.getFiles();
   const files = imageFileCache ? imageFileCache.withMissing(elements, currentFiles) : currentFiles;
-  const serialized = serializeAsJSON(elements, appState, files, "local");
-  return compactScene(injectViewport(serialized, getViewport(appState)));
+  const shell = serializeWhole([], appState, {});
+  const elementsAt = shell.indexOf(EMPTY_ELEMENTS);
+  const filesAt = shell.lastIndexOf(EMPTY_FILES);
+  if (elementsAt === -1 || filesAt < elementsAt) return serializeWhole(elements, appState, files);
+
+  const lines = [];
+  for (const element of elements) if (!element.isDeleted) lines.push(elementLine(element));
+  const images = Object.entries(liveFiles(elements, files)).map(([id, file]) => fileLine(id, file));
+  return (
+    shell.slice(0, elementsAt) +
+    (lines.length ? `\n"elements":[\n${lines.join(",\n")}\n],\n` : EMPTY_ELEMENTS) +
+    shell.slice(elementsAt + EMPTY_ELEMENTS.length, filesAt) +
+    (images.length ? `\n"files":{\n${images.join(",\n")}\n}\n` : EMPTY_FILES) +
+    shell.slice(filesAt + EMPTY_FILES.length)
+  );
 };
 
 export {
@@ -181,6 +261,7 @@ export {
   parseInitialData,
   getSceneSnapshot,
   serializeScene,
+  serializeWhole,
   injectViewport,
   compactScene,
 };
