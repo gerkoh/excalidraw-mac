@@ -24,7 +24,12 @@ import { tabLabel } from "../tabs/tabModel";
 import {
   addElements,
   deleteElements,
-  layoutDiagram,
+  drawDiagram,
+  drawTable,
+  outlineDrawing,
+  reviewDiagram,
+  reviewElements,
+  reviewTable,
   summarizeElements,
   updateElements,
 } from "./sceneOps";
@@ -108,9 +113,9 @@ const defaultRenderDrawing = async (
     background = true,
     dark = false,
     embedScene = false,
+    elements = api.getSceneElements(),
   } = {},
 ) => {
-  const elements = api.getSceneElements();
   if (elements.length === 0) throw new Error("The drawing is empty.");
   const appState = api.getAppState();
   const files = api.getFiles();
@@ -212,7 +217,32 @@ const showAdded = (api, added) => {
 // Ids Claude can use: shapes, text and arrows, not the label text Excalidraw binds to them.
 const idsOf = (added) => added.filter((element) => !element.containerId).map((e) => e.id);
 
-const READ_SCOPES = ["all", "selection", "view"];
+// What a drawn slide says back: its frame id (to look at it or redraw it), how its parts are
+// named, and advice when it is wordy or crowded.
+const slideReply = (tab, frameId, part, advice) => ({
+  tabId: tab.id,
+  slide: frameId,
+  ids: `${frameId}:${part}`,
+  ...(advice.length && { advice, fix: `Redraw with replace: "${frameId}".` }),
+});
+
+const READ_SCOPES = ["all", "outline", "selection", "view"];
+// Past this many elements a full listing is tens of thousands of tokens, most of it unread.
+const READ_ALL_LIMIT = 250;
+// Below this share of full size, text in a preview can't be read.
+const READABLE_SCALE = 0.4;
+
+// The given elements, and for a frame everything in it (with shape labels).
+const withContents = (elements, ids) => {
+  const wanted = new Set(ids);
+  const picked = elements.filter(
+    (element) => wanted.has(element.id) || wanted.has(element.frameId),
+  );
+  const pickedIds = new Set(picked.map((element) => element.id));
+  return elements.filter(
+    (element) => pickedIds.has(element.id) || pickedIds.has(element.containerId),
+  );
+};
 
 const handlers = {
   list_tabs: async (ctx) => {
@@ -228,7 +258,7 @@ const handlers = {
 
   // The elements, plus what the user has selected and what the window shows, so "explain
   // this" needs no ids. scope "selection" or "view" reads just that part of a big drawing.
-  read_drawing: async (ctx, { tabId, scope = "all" } = {}) => {
+  read_drawing: async (ctx, { tabId, scope = "all", ids } = {}) => {
     if (!READ_SCOPES.includes(scope)) {
       throw new Error(`Unknown scope "${scope}": use ${READ_SCOPES.join(", ")}.`);
     }
@@ -237,33 +267,72 @@ const handlers = {
     const elements = api.getSceneElementsIncludingDeleted();
     const appState = api.getAppState();
     const summaries = summarizeElements(elements);
+    const about = {
+      ...describeTab(tab, session.activeId),
+      ...describeSelection(elements, summaries, appState),
+      view: describeView(elements, appState),
+    };
+    if (Array.isArray(ids) && ids.length) {
+      const wanted = new Set(withContents(api.getSceneElements(), ids).map((e) => e.id));
+      if (wanted.size === 0) throw new Error("None of those ids are in the drawing.");
+      return { ...about, ids, elements: summaries.filter((summary) => wanted.has(summary.id)) };
+    }
+    // A big drawing is read slide by slide: the outline first, then the slide that matters.
+    const tooMany = scope === "all" && summaries.length > READ_ALL_LIMIT;
+    if (scope === "outline" || tooMany) {
+      return {
+        ...about,
+        scope: "outline",
+        ...(tooMany && {
+          note:
+            `This drawing has ${summaries.length} elements, too many to list at once. Here ` +
+            "are its slides: read one with ids: [its id], or use scope selection or view.",
+        }),
+        ...outlineDrawing(elements),
+      };
+    }
     let shown = summaries;
     if (scope !== "all") {
-      const ids = new Set(
+      const scoped = new Set(
         scope === "selection"
           ? selectionScopeIds(elements, appState)
           : idsInView(elements, appState),
       );
-      shown = summaries.filter((summary) => ids.has(summary.id));
+      shown = summaries.filter((summary) => scoped.has(summary.id));
     }
-    return {
-      ...describeTab(tab, session.activeId),
-      ...describeSelection(elements, summaries, appState),
-      view: describeView(elements, appState),
-      ...(scope !== "all" && { scope }),
-      elements: shown,
-    };
+    return { ...about, ...(scope !== "all" && { scope }), elements: shown };
   },
 
-  view_drawing: async (ctx, { tabId } = {}) => {
+  // The whole drawing, or with ids just those elements (a frame id: that slide), so that one
+  // slide of a large drawing fills the picture and its text can be read.
+  view_drawing: async (ctx, { tabId, ids } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
+    const live = api.getSceneElements();
+    const part = Array.isArray(ids) && ids.length ? withContents(live, ids) : null;
+    if (part && part.length === 0) throw new Error("None of those ids are in the drawing.");
     const { data } = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
       format: "png",
       scale: 2,
       maxSide: PREVIEW_MAX_SIDE,
+      ...(part && { elements: part }),
     });
-    return { tabId: tab.id, image: data, mimeType: "image/png" };
+    const result = { tabId: tab.id, image: data, mimeType: "image/png" };
+    const shown = part ?? live;
+    if (shown.length) {
+      const [x1, y1, x2, y2] = getCommonBounds(shown);
+      const scale = PREVIEW_MAX_SIDE / Math.max(x2 - x1, y2 - y1, 1);
+      if (scale < READABLE_SCALE) {
+        const slides = outlineDrawing(live).slides.map(({ id, title }) => ({ id, title }));
+        result.note =
+          `Shown at ${Math.round(scale * 100)}% of full size, too small to read text. ` +
+          (slides.length
+            ? "Pass ids: [a slide's id] to look at one slide."
+            : "Pass ids to look at part of it.");
+        if (slides.length) result.slides = slides;
+      }
+    }
+    return result;
   },
 
   // Renders the image; main writes it (electron/mcpExport.js; the window has no file access).
@@ -295,20 +364,36 @@ const handlers = {
       (done) => idsOf(done.added),
     );
     showAdded(api, result.added);
-    return { tabId: tab.id, addedIds: idsOf(result.added) };
+    const advice = reviewElements(elements);
+    return { tabId: tab.id, addedIds: idsOf(result.added), ...(advice.length && { advice }) };
   },
 
-  draw_diagram: async (ctx, { tabId, nodes, edges, direction, groups } = {}) => {
-    const specs = layoutDiagram({ nodes, edges, direction, groups });
+  // With a title the diagram is one slide; the reply names its frame, which is what to pass
+  // as `replace` to redraw it and as `ids` to look at it.
+  draw_diagram: async (ctx, { tabId, nodes, edges, direction, groups, title, replace } = {}) => {
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
-      (scene) => addElements(scene, specs),
-      { nodes, edges, groups },
+      (scene) => drawDiagram(scene, { nodes, edges, direction, groups, title, replace }),
+      { nodes, edges, groups, title },
       (done) => idsOf(done.added),
     );
     showAdded(api, result.added);
-    return { tabId: tab.id, addedIds: idsOf(result.added) };
+    const advice = reviewDiagram({ nodes, edges });
+    if (result.frameId) return slideReply(tab, result.frameId, "<node id>", advice);
+    return { tabId: tab.id, addedIds: idsOf(result.added), ...(advice.length && { advice }) };
+  },
+
+  draw_table: async (ctx, { tabId, columns, rows, title, replace } = {}) => {
+    const { api, tab, result } = await editTab(
+      ctx,
+      tabId,
+      (scene) => drawTable(scene, { columns, rows, title, replace }),
+      { columns, rows, title },
+      (done) => idsOf(done.added),
+    );
+    showAdded(api, result.added);
+    return slideReply(tab, result.frameId, "r<row>c<column>", reviewTable({ columns, rows }));
   },
 
   update_elements: async (ctx, { tabId, updates } = {}) => {

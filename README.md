@@ -79,24 +79,25 @@ the app isn't running when Claude calls a tool, it is started.
 
 ### Tools
 
-| Tool              | What it does                                                                                   |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `list_tabs`       | The open drawings: tab id, name, file path, unsaved changes, which tab is active or empty      |
-| `read_drawing`    | A drawing's elements, what the user has selected, and what part of the canvas is in view       |
-| `view_drawing`    | Renders the drawing to a PNG so Claude can check its own work                                  |
-| `fit_view`        | Zooms to everything or to given elements; `highlight` selects them to point at them            |
-| `draw_diagram`    | Draws boxes-and-arrows diagrams from nodes, edges and groups, laid out automatically (dagre)   |
-| `add_elements`    | Adds shapes, text, arrows, lines and frames (slides), also around what is already drawn        |
-| `update_elements` | Moves, resizes, restyles or retexts elements by id, or puts them in a frame                    |
-| `delete_elements` | Deletes elements by id (a shape's label goes with it; what was in a frame stays)               |
-| `insert_math`     | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit                 |
-| `plot_graph`      | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit         |
-| `insert_code`     | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit |
-| `export_image`    | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README    |
-| `new_tab`         | Shows a blank Untitled tab: one that is already open, or a new one                             |
-| `close_tab`       | Closes an empty Untitled tab; refuses one with a file or any content                           |
-| `save_as`         | Saves an Untitled drawing into `defaultOpenDir` under a name Claude picks; it then autosaves   |
-| `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open               |
+| Tool              | What it does                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `list_tabs`       | The open drawings: tab id, name, file path, unsaved changes, which tab is active or empty         |
+| `read_drawing`    | A drawing's elements, selection and view; a big drawing as an outline of slides, read one by one  |
+| `view_drawing`    | Renders the drawing, or one slide of it at a readable size, so Claude can check its own work      |
+| `fit_view`        | Zooms to everything or to given elements; `highlight` selects them to point at them               |
+| `draw_diagram`    | Lays out boxes and arrows from nodes and edges (dagre), as a titled slide it can redraw in place  |
+| `draw_table`      | Draws rows and columns as a slide: a comparison, steps with results, a timeline                   |
+| `add_elements`    | Adds shapes, text, arrows, lines and frames at given coordinates, for notes, tables and timelines |
+| `update_elements` | Moves, resizes, restyles or retexts elements by id, or puts them in a frame                       |
+| `delete_elements` | Deletes elements by id (a shape's label goes with it; what was in a frame stays)                  |
+| `insert_math`     | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit                    |
+| `plot_graph`      | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit            |
+| `insert_code`     | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit    |
+| `export_image`    | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README       |
+| `new_tab`         | Shows a blank Untitled tab: one that is already open, or a new one                                |
+| `close_tab`       | Closes an empty Untitled tab; refuses one with a file or any content                              |
+| `save_as`         | Saves an Untitled drawing into `defaultOpenDir` under a name Claude picks; it then autosaves      |
+| `open_file`       | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open                  |
 
 ### Turning it off
 

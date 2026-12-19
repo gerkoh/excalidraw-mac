@@ -21,17 +21,23 @@ const createServer = ({ socketPath = defaultSocketPath(), call = callApp } = {})
         "and each tool call is one undo step for the user (⌘Z). " +
         "Keep related work in one drawing, call new_tab only when about to draw in it, and " +
         "close_tab any tab you opened but left empty. " +
-        "Call list_tabs first, read_drawing before changing an existing drawing, and " +
-        "view_drawing to check the result. read_drawing also says what the user has " +
-        'selected, which is what they mean by "this"; fit_view with highlight points at ' +
-        "elements for them. " +
-        "Use frames without being asked: when what you draw falls into sections that each make " +
-        "sense on their own (parts of an explanation, stages, separate topics), give each section " +
-        "a titled frame, and put what you add to a section in its frame. Leave a single small " +
-        "diagram or a note unframed. To frame what is already drawn, pass its ids as the frame's " +
-        "children; never delete and redraw it. " +
-        "Every frame is also a slide the user can present (View > Present Slides), in reading " +
-        "order (row by row, left to right) unless they reordered them, so frames shouldn't overlap.",
+        "Call list_tabs first and read_drawing before changing an existing drawing. " +
+        "read_drawing also says what the user has selected, which is what they mean by " +
+        '"this"; fit_view with highlight points at elements for them. ' +
+        "A drawing is for a person to take in at a glance, so draw less than you know: one " +
+        "point per slide, 5 to 9 boxes, 2 to 5 words in a box, one direction of flow. What " +
+        "doesn't fit goes in your reply or on another slide, never in smaller text or more " +
+        "columns. Match the plainest slide the user drew themselves. " +
+        "Draw boxes and arrows with draw_diagram and a title: the app lays them out as one " +
+        "slide and you redraw it with replace when it changes; rows and columns (a comparison, " +
+        "steps with results, a timeline) with draw_table. add_elements is for notes on top. " +
+        "Check your work through these tools, not by reading the file, which is saved a few " +
+        "seconds later. After drawing, look at that slide with view_drawing " +
+        "(ids: [the slide's id]) and act on any advice in the reply before you tell the user. " +
+        "A slide is a titled frame: the user presents them (View > Present Slides) in reading " +
+        "order (row by row, left to right) unless they reordered them, so frames shouldn't " +
+        "overlap. To frame what is already drawn, pass its ids as a frame's children; never " +
+        "delete and redraw what the user drew.",
     },
   );
   for (const tool of TOOLS) {

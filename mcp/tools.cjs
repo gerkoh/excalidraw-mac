@@ -22,15 +22,20 @@ const elementSpec = z.object({
   x: z
     .number()
     .optional()
-    .describe("Required, except for a frame with children (it is sized to fit them)."),
-  y: z.number().optional().describe("Required, except for a frame with children."),
+    .describe(
+      "Required, except for a frame with children (it is sized to fit them) and an arrow " +
+        "with both from and to.",
+    ),
+  y: z.number().optional().describe("Required, with the same exceptions as x."),
   width: z.number().positive().optional(),
   height: z.number().optional(),
   text: z.string().optional().describe('Text content, for type "text".'),
   label: z
     .string()
     .optional()
-    .describe("Text centered inside a shape, written along an arrow, or a frame's title."),
+    .describe(
+      "Text centered inside a shape (a few words), written along an arrow, or a frame's title.",
+    ),
   children: z
     .array(z.string())
     .optional()
@@ -94,7 +99,10 @@ const elementUpdate = z.object({
   height: z.number().optional(),
   angle: z.number().optional().describe("Rotation in radians."),
   text: z.string().optional().describe('New text, for type "text" only.'),
-  label: z.string().optional().describe("New label text for a labelled shape, or a frame's title."),
+  label: z
+    .string()
+    .optional()
+    .describe("New label text for a labelled shape, a frame's title, or a text element's text."),
   frameId: z
     .string()
     .optional()
@@ -132,22 +140,37 @@ const TOOLS = [
       'Use it before editing an existing drawing. When the user says "this", "these" or ' +
       '"here" ("explain this", "expand this part"), they mean `selection`; if nothing is ' +
       'selected, they mean what is in `view` (its inView is "all", the ids in view, or a ' +
-      'count). For a large drawing, scope "selection" or "view" reads just that part.',
+      "count). A large drawing comes back as an outline: its slides (frames) with their " +
+      "ids, titles and how much each holds. Read one slide by passing its id in `ids`.",
     inputSchema: z.object({
       tabId,
       scope: z
-        .enum(["all", "selection", "view"])
+        .enum(["all", "outline", "selection", "view"])
         .optional()
         .describe(
-          'Which elements to list: "all" (default), "selection" (selected elements and the ' +
-            'contents of selected frames) or "view" (elements visible in the window).',
+          'Which elements to list: "all" (default; an outline when there are too many), ' +
+            '"outline" (just the slides), "selection" (selected elements and the contents of ' +
+            'selected frames) or "view" (elements visible in the window).',
         ),
+      ids: z
+        .array(z.string())
+        .optional()
+        .describe("Only these elements; a frame id lists that slide with everything in it."),
     }),
   },
   {
     name: "view_drawing",
-    description: "Render a drawing to a PNG image so you can check how it looks after editing it.",
-    inputSchema: z.object({ tabId }),
+    description:
+      "Render a drawing to a PNG image so you can check how it looks after editing it. Pass the " +
+      "id of the slide you just drew: one slide fills the image and its text can be read, " +
+      "while the whole of a large drawing comes out too small to check.",
+    inputSchema: z.object({
+      tabId,
+      ids: z
+        .array(z.string())
+        .optional()
+        .describe("Only these elements; a frame id shows that slide with everything in it."),
+    }),
     image: true,
   },
   {
@@ -196,18 +219,54 @@ const TOOLS = [
   {
     name: "draw_diagram",
     description:
-      "Draw a connected diagram (flowchart, architecture, pipeline) from nodes and edges. The app " +
-      "lays it out automatically and places it beside anything already in the drawing. Prefer " +
-      "this over add_elements for boxes-and-arrows diagrams.",
+      "Draw anything with boxes and arrows (a flow, a process, a decision tree, an architecture) " +
+      "from nodes and edges. You give the structure; the app does the layout, in one direction " +
+      "with no crossing back and forth, and places it beside what is already in the drawing. " +
+      "Give a `title` and it is one slide: a titled frame whose id comes back as `slide`. To " +
+      "change a slide, send the whole diagram again with `replace`: it is redrawn in the same " +
+      "place, so never patch coordinates by hand. Write for a reader who glances: a label names " +
+      "the step in 2 to 5 words, a slide has 5 to 9 boxes, and one slide makes one point. " +
+      "Detail and reasoning belong in your reply, not in the boxes. The reply carries `advice` " +
+      "when a slide is wordy or crowded: act on it.",
     inputSchema: z.object({
       tabId,
       nodes: z
         .array(
           z.object({
             id: z.string(),
-            label: z.string().optional().describe("Defaults to the id. Use \\n for line breaks."),
-            shape: z.enum(["rectangle", "ellipse", "diamond"]).optional(),
-            backgroundColor: color.optional(),
+            label: z
+              .string()
+              .max(90)
+              .optional()
+              .describe("2 to 5 words naming the step. Defaults to the id; long ones are wrapped."),
+            note: z
+              .string()
+              .max(100)
+              .optional()
+              .describe(
+                "One short line beside the box, for the one thing its label can't say " +
+                  '("12-hour preview, not logged"). Most boxes need none.',
+              ),
+            kind: z
+              .enum(["step", "start", "end", "decision", "data"])
+              .optional()
+              .describe(
+                "What it is, drawn as the usual shape: step (box, default), start and end " +
+                  "(oval), decision (diamond), data (dashed box: a file, a table, saved state).",
+              ),
+            actor: z
+              .string()
+              .max(30)
+              .optional()
+              .describe(
+                'Who does this step ("Customer", "Agent", "Database"). Each actor gets its own ' +
+                  "colour and a key is drawn, so don't pick colours yourself.",
+              ),
+            shape: z
+              .enum(["rectangle", "ellipse", "diamond"])
+              .optional()
+              .describe("Overrides the shape that kind gives."),
+            backgroundColor: color.optional().describe("Overrides the actor's colour."),
           }),
         )
         .min(1)
@@ -217,7 +276,7 @@ const TOOLS = [
           z.object({
             from: z.string(),
             to: z.string(),
-            label: z.string().optional(),
+            label: z.string().max(40).optional().describe('A word or two: "yes", "on error".'),
             style: z.enum(["solid", "dashed", "dotted"]).optional(),
             twoWay: z.boolean().optional().describe("Arrowheads at both ends."),
           }),
@@ -235,20 +294,68 @@ const TOOLS = [
         .max(20)
         .optional()
         .describe(
-          'Boxes around related nodes, e.g. "Control plane" or "Worker node 1": each becomes a ' +
-            "titled frame (so also a slide) and its nodes are laid out together. A node belongs to " +
-            "at most one group.",
+          'Boxes around related nodes, e.g. "Control plane" or "Worker node 1", laid out ' +
+            "together: a dashed box on a slide, a titled frame without a title. A node belongs " +
+            "to at most one group.",
         ),
       direction: z
         .enum(["LR", "TB", "RL", "BT"])
         .optional()
-        .describe("LR = left to right (default), TB = top to bottom."),
+        .describe(
+          "The one way the diagram reads: LR = left to right (default; pipelines, timelines), " +
+            "TB = top to bottom (steps with decisions, trees).",
+        ),
+      title: z
+        .string()
+        .max(60)
+        .optional()
+        .describe(
+          "Makes the diagram one slide with this title: the point it makes, in a few words.",
+        ),
+      replace: z
+        .string()
+        .optional()
+        .describe(
+          "Id of a slide (frame) to redraw with this diagram. Everything in it is replaced; the " +
+            "slide keeps its place, its order and its title unless you give a new one.",
+        ),
+    }),
+  },
+  {
+    name: "draw_table",
+    description:
+      "Draw a table as one slide, for what is rows and columns rather than a flow: steps with " +
+      "what each found, two options compared side by side, events in order, a list of tools " +
+      "with what each returns. You give the cells; the app sizes and places them. A cell is a " +
+      "phrase of a few words, and a slide holds about 6 rows. Redraw with `replace`, as with " +
+      "draw_diagram.",
+    inputSchema: z.object({
+      tabId,
+      title: z
+        .string()
+        .max(60)
+        .optional()
+        .describe("The slide's title. Required unless replacing."),
+      columns: z
+        .array(z.string().max(40))
+        .max(6)
+        .optional()
+        .describe("Column headings, drawn as a coloured row."),
+      rows: z
+        .array(z.array(z.string().max(120)).max(6))
+        .min(1)
+        .max(14)
+        .describe('Rows of cells, left to right; "" leaves a cell empty.'),
+      replace: z.string().optional().describe("Id of a slide (frame) to redraw with this table."),
     }),
   },
   {
     name: "add_elements",
     description:
-      "Add shapes, text, arrows, lines and frames to a drawing at the coordinates you give. Arrows " +
+      "Add shapes, text, arrows, lines and frames to a drawing at the coordinates you give: for " +
+      "notes and callouts on top of a drawing, or a layout the other tools can't make. For " +
+      "boxes and arrows use draw_diagram, and for rows and columns draw_table: they place " +
+      "things for you. Arrows " +
       "attach to shapes named by `from`/`to`, whether made in this call or already in the " +
       "drawing (ids from read_drawing), so they follow the shapes when moved. By default the " +
       "new elements are moved as a group beside the existing drawing, unless an arrow or a frame " +
@@ -421,20 +528,22 @@ const toToolResult = (tool, result) => {
     const { image, ...saved } = result;
     return {
       content: [
-        { type: "text", text: JSON.stringify(saved, null, 2) },
+        { type: "text", text: JSON.stringify(saved) },
         ...(image ? [{ type: "image", data: image, mimeType: "image/png" }] : []),
       ],
     };
   }
   if (tool.image) {
+    const { image, mimeType, ...rest } = result;
     return {
       content: [
-        { type: "image", data: result.image, mimeType: result.mimeType },
-        { type: "text", text: JSON.stringify({ tabId: result.tabId }) },
+        { type: "image", data: image, mimeType },
+        { type: "text", text: JSON.stringify(rest) },
       ],
     };
   }
-  return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+  // compact: indenting a drawing's element list costs a third more to read
+  return { content: [{ type: "text", text: JSON.stringify(result) }] };
 };
 
 const toToolError = (err) => ({

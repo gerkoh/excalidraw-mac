@@ -542,4 +542,135 @@ describe("handleMcpRequest", () => {
     ctx.addTab = () => null;
     await expect(handleMcpRequest(ctx, "new_tab")).rejects.toThrow(/already has 8 tabs/);
   });
+
+  describe("slides", () => {
+    const flow = {
+      title: "Ticket flow",
+      nodes: [
+        { id: "a", label: "Ticket" },
+        { id: "b", label: "Report" },
+      ],
+      edges: [{ from: "a", to: "b" }],
+    };
+
+    it("draws a diagram as a slide and names it in the reply, as one undo step", async () => {
+      expect(await handleMcpRequest(ctx, "draw_diagram", flow)).toEqual({
+        tabId: "tab-1",
+        slide: "slide-1",
+        ids: "slide-1:<node id>",
+      });
+      expect(apis["tab-1"].updates).toHaveLength(1);
+      const wordy = { ...flow, replace: "slide-1" };
+      wordy.nodes = [{ id: "a", label: "One two three four five six seven" }];
+      wordy.edges = [];
+      const reply = await handleMcpRequest(ctx, "draw_diagram", wordy);
+      expect(reply.advice[0]).toMatch(/over 6 words: "a"/);
+      expect(reply.fix).toBe('Redraw with replace: "slide-1".');
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.elements.map((e) => e.id)).toEqual(["slide-1", "slide-1:a"]);
+    });
+
+    it("draws a table as a slide, and redraws it", async () => {
+      const table = {
+        title: "Reply A or B",
+        columns: ["", "Reply A", "Reply B"],
+        rows: [["Cause", "Other account", "Preview only"]],
+      };
+      expect(await handleMcpRequest(ctx, "draw_table", table)).toEqual({
+        tabId: "tab-1",
+        slide: "slide-1",
+        ids: "slide-1:r<row>c<column>",
+      });
+      const wordy = {
+        replace: "slide-1",
+        rows: [["One two three four five six seven eight nine"]],
+      };
+      const reply = await handleMcpRequest(ctx, "draw_table", wordy);
+      expect(reply.advice[0]).toMatch(/1 cells hold more than 8 words/);
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.elements.map((e) => e.id)).toEqual(["slide-1", "slide-1:r1c1"]);
+      expect(read.elements[0].label).toBe("Reply A or B");
+      await expect(handleMcpRequest(ctx, "draw_table", { rows: [["a"]] })).rejects.toThrow(
+        /needs a title/,
+      );
+    });
+
+    it("says so when hand-placed elements should have been a diagram", async () => {
+      const elements = [
+        ...Array.from({ length: 4 }, (_, i) => ({
+          id: `b${i}`,
+          type: "rectangle",
+          x: i * 200,
+          y: 0,
+          label: "Step",
+        })),
+        ...Array.from({ length: 3 }, (_, i) => ({ type: "arrow", from: `b${i}`, to: `b${i + 1}` })),
+      ];
+      const reply = await handleMcpRequest(ctx, "add_elements", { elements });
+      expect(reply.advice).toHaveLength(1);
+      expect(reply.advice[0]).toMatch(/draw_diagram/);
+      const note = await handleMcpRequest(ctx, "add_elements", {
+        elements: [{ type: "text", x: 0, y: 0, text: "A note" }],
+      });
+      expect(note.advice).toBeUndefined();
+    });
+
+    it("shows and reads one slide, with everything in it", async () => {
+      await handleMcpRequest(ctx, "draw_diagram", flow);
+      await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
+      await handleMcpRequest(ctx, "view_drawing", { ids: ["slide-2"] });
+      const { elements } = ctx.renderDrawing.mock.lastCall[1];
+      expect(elements.every((e) => e.id === "slide-2" || e.frameId === "slide-2")).toBe(true);
+      // the frame, two boxes with their labels, and the arrow
+      expect(elements).toHaveLength(6);
+      await expect(handleMcpRequest(ctx, "view_drawing", { ids: ["nope"] })).rejects.toThrow(
+        /None of those ids/,
+      );
+
+      const read = await handleMcpRequest(ctx, "read_drawing", { ids: ["slide-2"] });
+      expect(read.elements.map((e) => e.id)).toEqual([
+        "slide-2",
+        "slide-2:a",
+        "slide-2:b",
+        "slide-2:a-to-b-0",
+      ]);
+      const outline = await handleMcpRequest(ctx, "read_drawing", { scope: "outline" });
+      expect(outline.elements).toBeUndefined();
+      expect(outline.slides.map((s) => s.title)).toEqual(["Ticket flow", "Second"]);
+      expect(outline.note).toBeUndefined();
+    });
+
+    it("gives the outline of a drawing too big to list, and says a far-off view can't be read", async () => {
+      await handleMcpRequest(ctx, "draw_diagram", flow);
+      await handleMcpRequest(ctx, "add_elements", {
+        placement: "exact",
+        elements: Array.from({ length: 150 }, (_, i) => ({
+          type: "text",
+          x: i * 60,
+          y: 2000,
+          text: "x",
+        })),
+      });
+      await handleMcpRequest(ctx, "add_elements", {
+        placement: "exact",
+        elements: Array.from({ length: 150 }, (_, i) => ({
+          type: "text",
+          x: i * 60,
+          y: 2100,
+          text: "x",
+        })),
+      });
+      const read = await handleMcpRequest(ctx, "read_drawing");
+      expect(read.scope).toBe("outline");
+      expect(read.note).toMatch(/304 elements/);
+      expect(read.slides).toHaveLength(1);
+      expect(read.unframed.words).toBe(300);
+
+      const far = await handleMcpRequest(ctx, "view_drawing");
+      expect(far.note).toMatch(/too small to read/);
+      expect(far.slides).toEqual([{ id: "slide-1", title: "Ticket flow" }]);
+      const near = await handleMcpRequest(ctx, "view_drawing", { ids: ["slide-1"] });
+      expect(near.note).toBeUndefined();
+    });
+  });
 });

@@ -201,6 +201,14 @@ describe("tools", () => {
       data: "AAA",
       mimeType: "image/png",
     });
+    // a note that the picture is too small to read travels with it
+    const far = toToolResult(view, {
+      tabId: "t",
+      image: "A",
+      mimeType: "image/png",
+      note: "small",
+    });
+    expect(JSON.parse(far.content[1].text)).toEqual({ tabId: "t", note: "small" });
     const exportTool = TOOLS.find((tool) => tool.name === "export_image");
     const exported = toToolResult(exportTool, { path: "/d/plan.png", image: "BBB" });
     expect(JSON.parse(exported.content[0].text)).toEqual({ path: "/d/plan.png" });

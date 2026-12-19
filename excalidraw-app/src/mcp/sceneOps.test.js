@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
 import "../test/excalidrawTextStubs";
 
-const { addElements, deleteElements, layoutDiagram, summarizeElements, updateElements, wrapLabel } =
-  await import("./sceneOps");
+const {
+  addElements,
+  deleteElements,
+  drawDiagram,
+  drawTable,
+  layoutDiagram,
+  outlineDrawing,
+  reviewDiagram,
+  reviewElements,
+  reviewTable,
+  summarizeElements,
+  updateElements,
+  wrapLabel,
+} = await import("./sceneOps");
 
 const box = (id, x, y, label) => ({ id, type: "rectangle", x, y, width: 100, height: 60, label });
 
@@ -687,5 +699,263 @@ describe("frames as slides", () => {
   it("keeps what was in a deleted frame", () => {
     const elements = deleteElements(framed(), ["s"]);
     expect(get(elements, "a")).toMatchObject({ isDeleted: false, frameId: null });
+  });
+});
+
+describe("arrows attached at both ends", () => {
+  it("need no position, and say so when one is missing", () => {
+    const { added } = addElements(
+      [],
+      [box("a", 0, 0, "A"), box("b", 300, 0, "B"), { id: "ab", type: "arrow", from: "a", to: "b" }],
+    );
+    const arrow = added.find((e) => e.id === "ab");
+    expect(arrow.startBinding.elementId).toBe("a");
+    expect(arrow.x).toBeGreaterThan(100);
+    expect(arrow.x + arrow.width).toBeLessThan(300);
+    expect(() => addElements([], [box("a", 0, 0), { type: "arrow", from: "a" }])).toThrow(
+      /both from and to/,
+    );
+  });
+});
+
+describe("a diagram as a slide", () => {
+  const flow = {
+    title: "How a ticket is handled",
+    direction: "TB",
+    nodes: [
+      { id: "ticket", label: "Ticket", kind: "start", actor: "Customer" },
+      { id: "work", label: "Agent investigates", actor: "Agent" },
+      { id: "sure", label: "Sure?", kind: "decision", actor: "Agent" },
+      { id: "run", label: "Saved run", kind: "data" },
+    ],
+    edges: [
+      { from: "ticket", to: "work" },
+      { from: "work", to: "sure" },
+      { from: "sure", to: "run", label: "no" },
+    ],
+  };
+  const byId = (elements) => new Map(elements.map((e) => [e.id, e]));
+
+  it("draws it in one titled frame, with shapes by kind and a colour for each actor", () => {
+    const { elements, frameId } = drawDiagram([], flow);
+    expect(frameId).toBe("slide-1");
+    const all = byId(elements);
+    expect(all.get("slide-1")).toMatchObject({ type: "frame", name: "How a ticket is handled" });
+    // everything is in the frame, under ids that can't clash with another slide's
+    expect(elements.filter((e) => e.id !== "slide-1").every((e) => e.frameId === "slide-1")).toBe(
+      true,
+    );
+    expect(all.get("slide-1:ticket").type).toBe("ellipse");
+    expect(all.get("slide-1:sure").type).toBe("diamond");
+    expect(all.get("slide-1:run").strokeStyle).toBe("dashed");
+    expect(all.get("slide-1:work").backgroundColor).toBe(all.get("slide-1:sure").backgroundColor);
+    expect(all.get("slide-1:work").backgroundColor).not.toBe(
+      all.get("slide-1:ticket").backgroundColor,
+    );
+    // top to bottom, in one column
+    expect(all.get("slide-1:work").y).toBeGreaterThan(all.get("slide-1:ticket").y);
+    // a key says which colour is who, below the diagram
+    const key = summarizeElements(elements).filter((e) => e.id.startsWith("slide-1:key-"));
+    expect(key.map((e) => e.label)).toEqual(["Customer", "Agent"]);
+    expect(key[0].y).toBeGreaterThan(all.get("slide-1:run").y);
+    const arrow = all.get("slide-1:sure-to-run-2");
+    expect(arrow.startBinding.elementId).toBe("slide-1:sure");
+  });
+
+  it("draws a second slide beside the first, with the same node ids", () => {
+    const first = drawDiagram([], flow).elements;
+    const { elements, frameId } = drawDiagram(first, flow);
+    expect(frameId).toBe("slide-2");
+    const all = byId(elements);
+    expect(all.get("slide-2").x).toBeGreaterThan(all.get("slide-1").x + all.get("slide-1").width);
+  });
+
+  it("redraws a slide in place, keeping the frame and dropping what was in it", () => {
+    const first = drawDiagram([], flow).elements;
+    const frame = byId(first).get("slide-1");
+    const { elements, frameId, added } = drawDiagram(first, {
+      replace: "slide-1",
+      nodes: [
+        { id: "ticket", label: "Ticket" },
+        { id: "done", label: "Done" },
+      ],
+      edges: [{ from: "ticket", to: "done" }],
+    });
+    expect(frameId).toBe("slide-1");
+    const live = elements.filter((e) => !e.isDeleted);
+    const all = byId(live);
+    expect(all.get("slide-1")).toMatchObject({ x: frame.x, y: frame.y, name: frame.name });
+    expect(all.get("slide-1").height).toBeLessThan(frame.height);
+    expect(all.has("slide-1:work")).toBe(false);
+    expect(all.get("slide-1:ticket")).toMatchObject({ type: "rectangle", frameId: "slide-1" });
+    // the same element changing, never an older copy of it
+    expect(all.get("slide-1:ticket").version).toBeGreaterThan(
+      byId(first).get("slide-1:ticket").version,
+    );
+    expect(added.every((e) => e.frameId === "slide-1")).toBe(true);
+    expect(summarizeElements(elements).filter((e) => e.frameId === "slide-1")).toHaveLength(3);
+    expect(() => drawDiagram(first, { replace: "slide-1:work", nodes: flow.nodes })).toThrow(
+      /not a slide/,
+    );
+  });
+
+  it("draws groups on a slide as dashed boxes, since a frame can't hold frames", () => {
+    const { elements } = drawDiagram([], {
+      title: "Cluster",
+      nodes: [{ id: "api" }, { id: "db" }],
+      edges: [{ from: "api", to: "db" }],
+      groups: [{ id: "plane", label: "Control plane", nodes: ["api"] }],
+    });
+    const all = byId(elements);
+    expect(elements.filter((e) => e.type === "frame")).toHaveLength(1);
+    expect(all.get("slide-1:plane")).toMatchObject({ type: "rectangle", strokeStyle: "dashed" });
+    expect(all.get("slide-1:plane-name").text).toBe("Control plane");
+  });
+
+  it("stays unframed without a title, as before", () => {
+    const { elements, frameId } = drawDiagram([], { nodes: [{ id: "a" }, { id: "b" }] });
+    expect(frameId).toBeUndefined();
+    expect(elements.some((e) => e.type === "frame")).toBe(false);
+    expect(elements.some((e) => e.id === "a")).toBe(true);
+  });
+});
+
+describe("advice on what was drawn", () => {
+  it("is empty for a short, small diagram", () => {
+    expect(
+      reviewDiagram({
+        nodes: [{ id: "a", label: "Agent drafts report" }, { id: "b" }],
+        edges: [{ from: "a", to: "b", label: "yes" }],
+      }),
+    ).toEqual([]);
+  });
+
+  it("names wordy labels and crowded slides", () => {
+    const advice = reviewDiagram({
+      nodes: [
+        { id: "a", label: "Two stories fit: another account joined, or it was a preview" },
+        ...Array.from({ length: 12 }, (_, i) => ({ id: `n${i}` })),
+      ],
+      edges: [{ from: "a", to: "n0", label: "if the records settle it" }],
+    });
+    expect(advice).toHaveLength(3);
+    expect(advice[0]).toMatch(/over 6 words: "a"/);
+    expect(advice[1]).toMatch(/a -> n0/);
+    expect(advice[2]).toMatch(/13 boxes/);
+  });
+
+  it("points hand-placed flows at draw_diagram, and counts words and loose arrows", () => {
+    const boxes = Array.from({ length: 4 }, (_, i) =>
+      box(`b${i}`, i * 200, 0, "Two stories fit: another account joined, or it was a preview"),
+    );
+    const arrows = Array.from({ length: 3 }, (_, i) => ({ type: "arrow", x: i * 200, y: 0 }));
+    const advice = reviewElements([...boxes, ...arrows]);
+    expect(advice[0]).toMatch(/draw_diagram/);
+    expect(advice[1]).toMatch(/4 boxes hold more than 8 words/);
+    expect(advice[2]).toMatch(/3 arrows are not attached/);
+    expect(reviewElements([box("a", 0, 0, "A note"), { type: "text", x: 0, y: 0 }])).toEqual([]);
+    const page = reviewElements([{ type: "text", x: 0, y: 0, text: "word ".repeat(121) }]);
+    expect(page[0]).toMatch(/121 words/);
+  });
+});
+
+describe("outlineDrawing", () => {
+  it("lists the slides with how much each holds, and what is outside them", () => {
+    const slide = drawDiagram([], {
+      title: "Flow",
+      nodes: [{ id: "a", label: "Read the file" }, { id: "b" }],
+      edges: [{ from: "a", to: "b" }],
+    }).elements;
+    const { elements } = addElements(slide, [box("loose", 0, 0, "Outside")]);
+    const outline = outlineDrawing(elements);
+    expect(outline.slides).toHaveLength(1);
+    expect(outline.slides[0]).toMatchObject({
+      id: "slide-1",
+      title: "Flow",
+      boxes: 2,
+      arrows: 1,
+      words: 4,
+    });
+    expect(outline.unframed).toEqual({ boxes: 1, arrows: 0, words: 1 });
+  });
+});
+
+describe("notes beside nodes", () => {
+  const nodes = [
+    { id: "a", label: "Help article", note: "12-hour preview, not logged" },
+    { id: "b", label: "Report" },
+  ];
+  const edges = [{ from: "a", to: "b" }];
+  const byId = (elements) => new Map(elements.map((e) => [e.id, e]));
+
+  it("go to the right of a node when the flow runs down, keeping the column straight", () => {
+    const all = byId(drawDiagram([], { title: "T", direction: "TB", nodes, edges }).elements);
+    const [a, b, note] = ["a", "b", "a-note"].map((id) => all.get(`slide-1:${id}`));
+    expect(note.text).toBe("12-hour preview,\nnot logged");
+    expect(note.x).toBeGreaterThan(a.x + a.width);
+    expect(note.y).toBeLessThan(a.y + a.height);
+    expect(a.x + a.width / 2).toBeCloseTo(b.x + b.width / 2);
+    expect(note.frameId).toBe("slide-1");
+  });
+
+  it("go below a node when the flow runs across", () => {
+    const all = byId(drawDiagram([], { title: "T", direction: "LR", nodes, edges }).elements);
+    const [a, b, note] = ["a", "b", "a-note"].map((id) => all.get(`slide-1:${id}`));
+    expect(note.y).toBeGreaterThan(a.y + a.height);
+    expect(a.y + a.height / 2).toBeCloseTo(b.y + b.height / 2);
+  });
+
+  it("are kept to a line", () => {
+    const wordy = [
+      { id: "a", note: "one two three four five six seven eight nine ten eleven twelve more" },
+    ];
+    expect(reviewDiagram({ nodes: wordy })[0]).toMatch(/Notes over 12 words: "a"/);
+  });
+});
+
+describe("a table as a slide", () => {
+  const table = {
+    title: "What each check found",
+    columns: ["Check", "Found"],
+    rows: [
+      ["Account access", "Not a member"],
+      ["Album history", ""],
+    ],
+  };
+
+  it("lays cells out in rows and columns under a coloured header", () => {
+    const { elements, frameId } = drawTable([], table);
+    expect(frameId).toBe("slide-1");
+    const cells = new Map(summarizeElements(elements).map((e) => [e.id, e]));
+    expect(cells.get("slide-1")).toMatchObject({ type: "frame", label: "What each check found" });
+    expect(cells.get("slide-1:h2")).toMatchObject({ label: "Found", backgroundColor: "#a5d8ff" });
+    const [check, found, history] = ["r1c1", "r1c2", "r2c1"].map((id) =>
+      cells.get(`slide-1:${id}`),
+    );
+    expect(found).toMatchObject({ label: "Not a member", y: check.y });
+    expect(found.x).toBeGreaterThan(check.x + check.width);
+    expect(history).toMatchObject({ x: check.x, width: check.width });
+    expect(history.y).toBeGreaterThan(check.y + check.height);
+    expect(history.backgroundColor).toBeUndefined();
+    // an empty cell is left out
+    expect(cells.has("slide-1:r2c2")).toBe(false);
+  });
+
+  it("asks for shorter cells and fewer rows", () => {
+    expect(reviewTable(table)).toEqual([]);
+    const advice = reviewTable({
+      columns: ["A"],
+      rows: Array.from({ length: 9 }, () => ["one two three four five six seven eight nine"]),
+    });
+    expect(advice[0]).toMatch(/9 cells hold more than 8 words/);
+    expect(advice[1]).toMatch(/9 rows by 1 columns/);
+  });
+});
+
+describe("retexting", () => {
+  it("takes label for a text element's text", () => {
+    const { elements } = addElements([], [{ id: "t", type: "text", x: 0, y: 0, text: "Old" }]);
+    const after = updateElements(elements, [{ id: "t", label: "New" }]);
+    expect(after.find((e) => e.id === "t").text).toBe("New");
   });
 });

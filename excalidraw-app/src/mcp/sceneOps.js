@@ -7,7 +7,7 @@ import {
   getNonDeletedElements,
   newElementWith,
 } from "@excalidraw/excalidraw";
-import { NEW_SLIDE } from "../slides/slideModel";
+import { NEW_SLIDE, slidesOf } from "../slides/slideModel";
 
 // Scene edits Claude asks for over MCP, kept free of React and Electron so they can be tested.
 // Each function takes the current scene elements and returns the elements to set.
@@ -84,12 +84,17 @@ export const fontFamilyId = (name) => FONT_FAMILY[FONT_NAMES[name]];
 // Space between a frame's edge and the elements inside it.
 const FRAME_PADDING = 28;
 
-// Every element needs a position, except a frame drawn around its children.
+// Every element needs a position, except a frame drawn around its children and an arrow
+// attached at both ends (it runs between the two shapes).
 const checkPositions = (specs) => {
   for (const spec of specs) {
     const sizedByChildren = spec.type === "frame" && spec.children?.length;
-    if (!sizedByChildren && (typeof spec.x !== "number" || typeof spec.y !== "number")) {
-      throw new Error(`Element ${spec.id ?? `(${spec.type})`} needs x and y.`);
+    const attached = spec.type === "arrow" && spec.from && spec.to && !spec.points;
+    if (sizedByChildren || attached) continue;
+    if (typeof spec.x !== "number" || typeof spec.y !== "number") {
+      const hint =
+        spec.type === "arrow" ? " (or both from and to, without points, to attach it)" : "";
+      throw new Error(`Element ${spec.id ?? `(${spec.type})`} needs x and y${hint}.`);
     }
   }
 };
@@ -285,20 +290,25 @@ const specBounds = (specs) => {
   };
 };
 
+const shiftSpecs = (specs, dx, dy) =>
+  specs.map((spec) => ({
+    ...spec,
+    ...(spec.x !== undefined && { x: spec.x + dx }),
+    ...(spec.y !== undefined && { y: spec.y + dy }),
+    ...(spec.route && { route: spec.route.map((p) => ({ x: p.x + dx, y: p.y + dy })) }),
+  }));
+
 // Shifts new specs so they land to the right of the existing drawing, top-aligned,
 // instead of on top of it.
 const placeBesideExisting = (existing, specs) => {
   const current = boundsOf(existing);
   const incoming = specBounds(specs);
   if (!current || !incoming) return specs;
-  const dx = current.maxX + PLACEMENT_GAP - incoming.minX;
-  const dy = current.minY - incoming.minY;
-  return specs.map((spec) => ({
-    ...spec,
-    ...(spec.x !== undefined && { x: spec.x + dx }),
-    ...(spec.y !== undefined && { y: spec.y + dy }),
-    ...(spec.route && { route: spec.route.map((p) => ({ x: p.x + dx, y: p.y + dy })) }),
-  }));
+  return shiftSpecs(
+    specs,
+    current.maxX + PLACEMENT_GAP - incoming.minX,
+    current.minY - incoming.minY,
+  );
 };
 
 // Arrow ends may name a shape made in this call or one already in the drawing.
@@ -499,8 +509,27 @@ const segmentHitsBox = (a, b, box, pad) => {
   return true;
 };
 
-// nodes: [{ id, label, shape? }], edges: [{ from, to, label? }]
-export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = [] }) => {
+// What a step is, as the shape people expect for it.
+const KIND_SHAPES = { start: "ellipse", end: "ellipse", decision: "diamond" };
+const shapeOf = (node) => node.shape ?? KIND_SHAPES[node.kind] ?? "rectangle";
+
+// One background colour for each actor, in the order they first appear.
+const ACTOR_COLORS = [
+  "#a5d8ff",
+  "#ffd8a8",
+  "#b2f2bb",
+  "#d0bfff",
+  "#ffec99",
+  "#ffc9c9",
+  "#96f2d7",
+  "#dee2e6",
+];
+
+// nodes: [{ id, label, shape?, kind?, actor? }], edges: [{ from, to, label? }]
+// With `slide` ({ id, title }), the whole diagram is one titled frame: its elements get the ids
+// "<slide id>:<node id>", so two slides can both have a node called "start", and groups are
+// drawn as dashed boxes (a frame can't hold frames).
+export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = [], slide }) => {
   if (!Array.isArray(nodes) || nodes.length === 0) throw new Error("A diagram needs nodes.");
   const ids = new Set();
   for (const node of nodes) {
@@ -514,7 +543,10 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
   }
 
   // Long one-line labels are wrapped, so a node isn't stretched into a long bar.
-  const labelOf = (node) => wrapLabel(node.label ?? node.id, node.shape === "diamond" ? 9 : 16);
+  const labelOf = (node) => wrapLabel(node.label ?? node.id, shapeOf(node) === "diamond" ? 9 : 16);
+  const eid = (id) => (slide ? `${slide.id}:${id}` : id);
+  const actors = [...new Set(nodes.map((node) => node.actor).filter(Boolean))];
+  const actorColor = (actor) => ACTOR_COLORS[actors.indexOf(actor) % ACTOR_COLORS.length];
 
   // Roughly fits Excalifont at 20px (about 11px a character, 26px a line), with padding.
   const textSize = (text) => {
@@ -525,14 +557,15 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
 
   const sizeOf = (node) => {
     const text = textSize(labelOf(node));
-    if (node.shape === "diamond") {
+    const shape = shapeOf(node);
+    if (shape === "diamond") {
       // Only the middle half of a diamond can hold text, so it needs about twice the room.
       return {
         width: Math.max(170, Math.min(360, text.width * 1.9 + 40)),
         height: Math.max(110, text.height * 2 + 40),
       };
     }
-    if (node.shape === "ellipse") {
+    if (shape === "ellipse") {
       return {
         width: Math.max(150, Math.min(340, text.width * 1.45 + 40)),
         height: Math.max(80, text.height * 1.45 + 34),
@@ -542,6 +575,35 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
       width: Math.max(140, Math.min(300, text.width + 48)),
       height: Math.max(70, text.height + 40),
     };
+  };
+
+  // A note is a line or two beside its node: to the right when the flow runs down, below when
+  // it runs across. The node's slot is widened on both sides, so it stays in line with the rest.
+  const NOTE_GAP = 14;
+  const sideways = direction === "LR" || direction === "RL";
+  const noteOf = (node) => {
+    if (!node.note) return null;
+    const text = wrapLabel(node.note, 26);
+    const lines = text.split("\n");
+    return {
+      text,
+      width: Math.max(...lines.map((line) => line.length)) * 9,
+      height: lines.length * 20,
+    };
+  };
+  const slotOf = (node) => {
+    const size = sizeOf(node);
+    const note = noteOf(node);
+    if (!note) return size;
+    return sideways
+      ? {
+          width: Math.max(size.width, note.width),
+          height: size.height + 2 * (NOTE_GAP + note.height),
+        }
+      : {
+          width: size.width + 2 * (NOTE_GAP + note.width),
+          height: Math.max(size.height, note.height),
+        };
   };
 
   // A multigraph, so two edges between the same nodes keep their own labels and routes.
@@ -566,7 +628,7 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
     marginx: 0,
     marginy: 0,
   });
-  for (const node of nodes) graph.setNode(node.id, sizeOf(node));
+  for (const node of nodes) graph.setNode(node.id, slotOf(node));
   for (const group of groups) graph.setNode(group.id, {});
   for (const [member, groupId] of groupOf) graph.setParent(member, groupId);
   // Labelled edges get room for the label, so dagre keeps nodes clear of it.
@@ -583,26 +645,44 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
 
   const boxes = new Map(
     nodes.map((node) => {
-      const { x, y, width, height } = graph.node(node.id);
+      const { x, y } = graph.node(node.id);
+      const { width, height } = sizeOf(node);
       return [node.id, { x: x - width / 2, y: y - height / 2, width, height, cx: x, cy: y }];
     }),
   );
 
   const shapes = nodes.map((node) => {
     const { x, y, width, height } = boxes.get(node.id);
+    const fill = node.backgroundColor ?? (node.actor ? actorColor(node.actor) : null);
     return {
-      id: node.id,
-      type: node.shape ?? "rectangle",
+      id: eid(node.id),
+      type: shapeOf(node),
       x,
       y,
       width,
       height,
       label: labelOf(node),
-      ...(node.backgroundColor && {
-        backgroundColor: node.backgroundColor,
-        fillStyle: "solid",
-      }),
+      ...(fill && { backgroundColor: fill, fillStyle: "solid" }),
+      // stored data (a file, a table, a saved run) rather than something that happens
+      ...(node.kind === "data" && { strokeStyle: "dashed" }),
     };
+  });
+
+  const notes = nodes.flatMap((node) => {
+    const note = noteOf(node);
+    if (!note) return [];
+    const box = boxes.get(node.id);
+    return [
+      {
+        id: eid(`${node.id}-note`),
+        type: "text",
+        x: sideways ? box.cx - note.width / 2 : box.x + box.width + NOTE_GAP,
+        y: sideways ? box.y + box.height + NOTE_GAP : box.cy - note.height / 2,
+        text: note.text,
+        fontSize: 16,
+        strokeColor: "#495057",
+      },
+    ];
   });
 
   // Along the flow ("rank" axis) and across it.
@@ -613,6 +693,11 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
   // Edges that run against the flow (loops back to an earlier step) would retrace the forward
   // edges. They detour below (or to the right of) every node they pass, each in its own lane.
   let backLanes = 0;
+  // the farthest a loop reaches below the nodes, so the key goes under it
+  let lowest = Math.max(
+    ...[...boxes.values()].map((box) => box.y + box.height),
+    ...notes.map((note) => note.y + note.text.split("\n").length * 20),
+  );
   const detour = (from, to) => {
     const low = Math.min(along(from), along(to));
     const high = Math.max(along(from), along(to));
@@ -625,6 +710,7 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
       box[key] + Math.sign(other[key] - box[key]) * box[size] * 0.25;
     if (horizontal) {
       const lane = Math.max(...passed.map((box) => box.y + box.height)) + offset;
+      lowest = Math.max(lowest, lane);
       return [
         { x: toward(from, to, "cx", "width"), y: lane },
         { x: toward(to, from, "cx", "width"), y: lane },
@@ -658,12 +744,12 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
       route = points.slice(1, -1).map(({ x, y }) => ({ x, y }));
     }
     return {
-      id: `${edge.from}-to-${edge.to}-${index}`,
+      id: eid(`${edge.from}-to-${edge.to}-${index}`),
       type: "arrow",
       x: from.cx,
       y: from.cy,
-      from: edge.from,
-      to: edge.to,
+      from: eid(edge.from),
+      to: eid(edge.to),
       ...(route.length > 0 && { route }),
       ...(edge.label && { label: edge.label }),
       ...(edge.style && edge.style !== "solid" && { strokeStyle: edge.style }),
@@ -671,17 +757,328 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
     };
   });
 
-  // Each group's frame wraps its nodes; it goes first so the nodes draw on top of it.
-  const frames = groups
-    .filter((group) => group.nodes?.length)
-    .map((group) => ({
+  // Which colour is who: a row of small boxes under the diagram, when there is more than one actor.
+  const left = Math.min(...[...boxes.values()].map((box) => box.x));
+  const key = [];
+  let keyX = left;
+  for (const actor of actors.length > 1 ? actors : []) {
+    const width = actor.length * 9 + 36;
+    key.push({
+      id: eid(`key-${actors.indexOf(actor) + 1}`),
+      type: "rectangle",
+      x: keyX,
+      y: lowest + 60,
+      width,
+      height: 40,
+      label: actor,
+      fontSize: 16,
+      backgroundColor: actorColor(actor),
+      fillStyle: "solid",
+    });
+    keyX += width + 16;
+  }
+
+  const named = groups.filter((group) => group.nodes?.length);
+  if (!slide) {
+    // Each group's frame wraps its nodes; it goes first so the nodes draw on top of it.
+    const frames = named.map((group) => ({
       id: group.id,
       type: "frame",
       label: group.label ?? group.id,
       children: group.nodes,
     }));
+    return [...frames, ...shapes, ...arrows, ...notes, ...key];
+  }
 
-  return [...frames, ...shapes, ...arrows];
+  // On a slide, a group is a dashed box behind its nodes, with its name above the corner.
+  const GROUP_PAD = 18;
+  const groupBoxes = named.flatMap((group) => {
+    const members = group.nodes.map((id) => boxes.get(id));
+    const x = Math.min(...members.map((box) => box.x)) - GROUP_PAD;
+    const y = Math.min(...members.map((box) => box.y)) - GROUP_PAD;
+    const right = Math.max(...members.map((box) => box.x + box.width)) + GROUP_PAD;
+    const bottom = Math.max(...members.map((box) => box.y + box.height)) + GROUP_PAD;
+    return [
+      {
+        id: eid(group.id),
+        type: "rectangle",
+        x,
+        y,
+        width: right - x,
+        height: bottom - y,
+        strokeColor: "#868e96",
+        strokeStyle: "dashed",
+      },
+      {
+        id: eid(`${group.id}-name`),
+        type: "text",
+        x: x + 4,
+        y: y - 26,
+        text: group.label ?? group.id,
+        fontSize: 16,
+        strokeColor: "#868e96",
+      },
+    ];
+  });
+  return asSlide(slide, [...groupBoxes, ...shapes, ...arrows, ...notes, ...key]);
+};
+
+// Puts a slide's contents in its frame: a new titled frame around them, or, for a slide being
+// redrawn, the frame that is already there.
+const asSlide = (slide, contents) => {
+  if (slide.existing) return contents.map((spec) => ({ ...spec, frameId: slide.id }));
+  const frame = {
+    id: slide.id,
+    type: "frame",
+    label: slide.title,
+    children: contents.map((spec) => spec.id),
+  };
+  return [frame, ...contents];
+};
+
+const HEADER_COLOR = "#a5d8ff";
+const CELL_GAP = 10;
+
+// A table as a slide: a coloured header row over rows of boxes, columns as wide as their
+// longest cell. For what is rows and columns rather than a flow: steps with what each found,
+// two options compared, events in order. Cells are "r<row>c<column>", headers "h<column>".
+export const layoutTable = ({ columns = [], rows = [], slide }) => {
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error("A table needs rows.");
+  const count = Math.max(columns.length, ...rows.map((row) => row.length));
+  const grid = [...(columns.length ? [columns] : []), ...rows].map((row) =>
+    Array.from({ length: count }, (_, c) => wrapLabel(row[c] ?? "", 24)),
+  );
+  const linesOf = (text) => text.split("\n");
+  const widths = Array.from({ length: count }, (_, c) =>
+    Math.max(
+      120,
+      ...grid.map((row) => Math.max(...linesOf(row[c]).map((line) => line.length)) * 11 + 36),
+    ),
+  );
+  const specs = [];
+  let y = 0;
+  grid.forEach((row, r) => {
+    const header = columns.length > 0 && r === 0;
+    const height = Math.max(56, ...row.map((cell) => linesOf(cell).length * 26 + 28));
+    let x = 0;
+    row.forEach((cell, c) => {
+      if (cell) {
+        specs.push({
+          id: `${slide.id}:${header ? `h${c + 1}` : `r${r + (columns.length ? 0 : 1)}c${c + 1}`}`,
+          type: "rectangle",
+          x,
+          y,
+          width: widths[c],
+          height,
+          label: cell,
+          ...(header && { backgroundColor: HEADER_COLOR, fillStyle: "solid" }),
+        });
+      }
+      x += widths[c] + CELL_GAP;
+    });
+    y += height + CELL_GAP;
+  });
+  return asSlide(slide, specs);
+};
+
+const MAX_CELL_WORDS = 8;
+const MAX_TABLE_ROWS = 8;
+
+export const reviewTable = ({ columns = [], rows = [] }) => {
+  const advice = [];
+  const long = rows.flat().filter((cell) => wordCount(cell) > MAX_CELL_WORDS).length;
+  if (long) {
+    advice.push(
+      `${long} cells hold more than ${MAX_CELL_WORDS} words. A cell is a phrase, not a ` +
+        "sentence; say the rest in your reply.",
+    );
+  }
+  if (rows.length > MAX_TABLE_ROWS || columns.length > 5) {
+    advice.push(
+      `${rows.length} rows by ${Math.max(columns.length, ...rows.map((row) => row.length))} ` +
+        "columns is a spreadsheet, not a slide. Keep the rows that make the point.",
+    );
+  }
+  return advice;
+};
+
+const wordCount = (text) =>
+  String(text ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+// What a reader takes in at a glance. Past these, a drawing explains less, not more.
+const MAX_LABEL_WORDS = 6;
+const MAX_EDGE_WORDS = 3;
+const MAX_SLIDE_BOXES = 12;
+
+const quoted = (ids) => ids.map((id) => `"${id}"`).join(", ");
+
+// Advice sent back with a drawn diagram, so wordy or crowded slides get fixed while the agent
+// still has the structure at hand. Empty when the diagram reads well.
+export const reviewDiagram = ({ nodes, edges = [] }) => {
+  const advice = [];
+  const wordyNotes = nodes.filter((node) => wordCount(node.note) > 12);
+  if (wordyNotes.length) {
+    advice.push(
+      `Notes over 12 words: ${quoted(wordyNotes.map((node) => node.id))}. A note is one ` +
+        "short line beside its box.",
+    );
+  }
+  const long = nodes.filter((node) => wordCount(node.label ?? node.id) > MAX_LABEL_WORDS);
+  if (long.length) {
+    advice.push(
+      `Labels over ${MAX_LABEL_WORDS} words: ${quoted(long.map((node) => node.id))}. Cut each ` +
+        "to the few words that name the step, and say the rest in your reply.",
+    );
+  }
+  const longEdges = edges.filter((edge) => wordCount(edge.label) > MAX_EDGE_WORDS);
+  if (longEdges.length) {
+    advice.push(
+      `Arrow labels over ${MAX_EDGE_WORDS} words: ` +
+        `${longEdges.map((edge) => `${edge.from} -> ${edge.to}`).join(", ")}. ` +
+        'An arrow label is a word or two ("yes", "on error").',
+    );
+  }
+  if (nodes.length > MAX_SLIDE_BOXES) {
+    advice.push(
+      `${nodes.length} boxes is more than a reader follows at once. Show the main path in 5 to ` +
+        "9 boxes, and put a branch that needs detail on a slide of its own.",
+    );
+  }
+  return advice;
+};
+
+// The same for hand-placed elements, which is where slides get crowded: nothing lays them out,
+// so nothing stops a paragraph in every box.
+export const reviewElements = (specs) => {
+  const advice = [];
+  const shapes = specs.filter((spec) => ["rectangle", "ellipse", "diamond"].includes(spec.type));
+  const arrows = specs.filter((spec) => spec.type === "arrow");
+  if (shapes.length >= 4 && arrows.length >= 3) {
+    advice.push(
+      `${shapes.length} boxes and ${arrows.length} arrows placed by hand: draw_diagram lays a ` +
+        "flow out in one direction from nodes and edges, as a titled slide you can redraw. " +
+        "Keep add_elements for notes on top of a drawing.",
+    );
+  }
+  const long = shapes.filter((spec) => wordCount(spec.label) > MAX_LABEL_WORDS + 2);
+  if (long.length) {
+    advice.push(
+      `${long.length} boxes hold more than ${MAX_LABEL_WORDS + 2} words. A box names one thing ` +
+        "in a few words; say the rest in your reply.",
+    );
+  }
+  const words = specs.reduce((sum, spec) => sum + wordCount(spec.label ?? spec.text), 0);
+  if (words > 120) {
+    advice.push(
+      `${words} words in one call is a page to read, not a picture. Halve it, or split it ` +
+        "into slides.",
+    );
+  }
+  const loose = arrows.filter((spec) => !spec.from && !spec.to);
+  if (loose.length >= 3) {
+    advice.push(
+      `${loose.length} arrows are not attached to anything: give them from and to (then they ` +
+        "need no x, y or points) so they follow the shapes.",
+    );
+  }
+  return advice;
+};
+
+const slideIdFor = (existing) => {
+  const taken = new Set(existing.map((element) => element.id));
+  let n = existing.filter((element) => element.type === "frame").length + 1;
+  while (taken.has(`slide-${n}`)) n += 1;
+  return `slide-${n}`;
+};
+
+// Draws a diagram from nodes and edges. With a title it is one slide (a titled frame), and
+// with `replace` it takes the place of a slide that is already there.
+export const drawDiagram = (existing, { title, replace, ...diagram }) => {
+  if (replace === undefined && !title) return addElements(existing, layoutDiagram(diagram));
+  return drawSlide(existing, { title, replace }, (slide) => layoutDiagram({ ...diagram, slide }));
+};
+
+// A table is always a slide.
+export const drawTable = (existing, { title, replace, ...table }) => {
+  if (replace === undefined && !title) throw new Error("A table needs a title.");
+  return drawSlide(existing, { title, replace }, (slide) => layoutTable({ ...table, slide }));
+};
+
+// Draws what `layout` returns for a slide as a new titled frame, or with `replace` in the place
+// of a slide that is already there: the frame stays, with its id and place among the slides,
+// and what was in it goes.
+const drawSlide = (existing, { title, replace }, layout) => {
+  if (replace === undefined) {
+    const slide = { id: slideIdFor(existing), title };
+    return { ...addElements(existing, layout(slide)), frameId: slide.id };
+  }
+  const before = new Map(existing.map((element) => [element.id, element]));
+  const frame = before.get(replace);
+  if (frame?.type !== "frame" || frame.isDeleted) {
+    throw new Error(
+      `"${replace}" is not a slide in this drawing. read_drawing with scope "outline" lists them.`,
+    );
+  }
+  const old = existing
+    .filter((element) => element.frameId === replace && !element.isDeleted)
+    .map((element) => element.id);
+  const cleared = old.length ? deleteElements(existing, old) : existing;
+  const laidOut = layout({ id: replace, existing: true });
+  const corner = specBounds(laidOut);
+  const specs = shiftSpecs(
+    laidOut,
+    frame.x + FRAME_PADDING - corner.minX,
+    frame.y + FRAME_PADDING - corner.minY,
+  );
+  const { elements, added } = addElements(cleared, specs, { placement: "exact" });
+  const addedIds = new Set(added.map((element) => element.id));
+  const [x1, y1, x2, y2] = getCommonBounds(added);
+  // The frame keeps its corner and takes the size of what it now holds.
+  const x = Math.min(frame.x, x1 - FRAME_PADDING);
+  const y = Math.min(frame.y, y1 - FRAME_PADDING);
+  const box = { x, y, width: x2 + FRAME_PADDING - x, height: y2 + FRAME_PADDING - y };
+  const redrawn = elements.map((element) => {
+    if (element.id === replace) {
+      return newElementWith(element, { ...box, ...(title && { name: title }) });
+    }
+    // a node drawn again under its old id is the same element changing, so it must not
+    // look older than the one it replaces
+    const previous = addedIds.has(element.id) && before.get(element.id);
+    return previous ? { ...element, version: previous.version + 2 } : element;
+  });
+  return {
+    elements: redrawn,
+    added: redrawn.filter((element) => addedIds.has(element.id)),
+    frameId: replace,
+  };
+};
+
+// The slides of a drawing and how much each holds, for drawings too big to list in full.
+export const outlineDrawing = (elements) => {
+  const live = getNonDeletedElements(elements);
+  const count = (frameId) => {
+    const inside = live.filter((element) => (element.frameId ?? null) === frameId);
+    return {
+      boxes: inside.filter((e) => ["rectangle", "ellipse", "diamond"].includes(e.type)).length,
+      arrows: inside.filter((e) => e.type === "arrow").length,
+      words: inside.reduce((sum, e) => sum + (e.type === "text" ? wordCount(e.text) : 0), 0),
+    };
+  };
+  return {
+    slides: slidesOf(live).map((frame) => ({
+      id: frame.id,
+      title: frame.name ?? "",
+      x: Math.round(frame.x),
+      y: Math.round(frame.y),
+      width: Math.round(frame.width),
+      height: Math.round(frame.height),
+      ...count(frame.id),
+    })),
+    unframed: count(null),
+  };
 };
 
 // Fields Claude may change on an existing element. Geometry, text and style only:
@@ -723,6 +1120,10 @@ export const updateElements = (existing, updates) => {
     }
     const patch = {};
     for (const key of EDITABLE_FIELDS) if (fields[key] !== undefined) patch[key] = fields[key];
+    // text is text, whichever name it is given under
+    if (element.type === "text" && label !== undefined && patch.text === undefined) {
+      patch.text = label;
+    }
     if (patch.text !== undefined && element.type !== "text") {
       throw new Error(`Element "${id}" is a ${element.type}; set "label" to change its text.`);
     }
@@ -754,7 +1155,7 @@ export const updateElements = (existing, updates) => {
       continue;
     }
     // A shape's label is a separate text element bound to it.
-    if (label !== undefined) {
+    if (label !== undefined && element.type !== "text") {
       const bound = element.boundElements?.find((entry) => entry.type === "text");
       if (!bound) throw new Error(`Element "${id}" has no label to change.`);
       changes.set(bound.id, { ...(changes.get(bound.id) ?? {}), text: label, originalText: label });

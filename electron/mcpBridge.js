@@ -14,6 +14,7 @@ const MCP_METHODS = [
   "fit_view",
   "add_elements",
   "draw_diagram",
+  "draw_table",
   "update_elements",
   "delete_elements",
   "insert_math",
