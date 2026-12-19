@@ -105,8 +105,12 @@ tests run on what the app runs on. When an Electron upgrade brings a newer Node,
 
 None of this needs asking. Do it for every app change, including experiments that may never be merged:
 
+Finish the code and everything that doesn't need the UI first (`npm test`, lint). Then build once, install to
+`/Applications`, and do all UI and integration testing there, since that is the app the Excalidraw MCP is linked
+to. Don't build or test a temporary copy first.
+
 1. Rebase on the pulled `main`, then `npm run build && npm run dmg`.
-2. Install: quit the running app, move `/Applications/excalidraw-mac.app` to the Trash, and copy in
+2. Install: quit the running app, move `/Applications/excalidraw-mac.app` to the Trash as the backup, and copy in
    `dist/mac-arm64/excalidraw-mac.app`. If the app won't quit (it may be asking about unsaved work), stop.
 3. Test the installed app while it is closed: `npm run smoke -- /Applications/excalidraw-mac.app`, then
    whatever the change touches, using a throwaway `--user-data-dir` and copies of drawings, never the
