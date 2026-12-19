@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, hashElementsVersion } from "@excalidraw/excalidraw";
 import { playableSlides, startIndex } from "./slideModel";
 import {
   GLIDE_MS,
@@ -171,28 +171,31 @@ export default function PresentationStage({ api, startId, theme, savedViewRef, o
   }, [api, moveTo]);
 
   // Claude can change the drawing meanwhile: follow the slide being shown
-  useEffect(
-    () =>
-      api.onChange((elements, appState) => {
-        setBackground(appState.viewBackgroundColor);
-        const state = live.current;
-        const deck = playableSlides(elements);
-        if (JSON.stringify(deck) === JSON.stringify(state.slides)) return;
-        const shown = state.slides[state.index];
-        const found = deck.findIndex((slide) => slide.id === shown?.id);
-        state.slides = deck;
-        state.index = found === -1 ? Math.max(0, Math.min(state.index, deck.length - 1)) : found;
-        setSlides(deck);
-        setIndex(state.index);
-        if (deck.length === 0) {
-          onEnd(null);
-          return;
-        }
-        const now = deck[state.index];
-        if (JSON.stringify(now) !== JSON.stringify(shown)) moveTo(now, { glide: false });
-      }),
-    [api, moveTo, onEnd],
-  );
+  useEffect(() => {
+    // every frame of a glide is reported too; only an edit can change the deck
+    let version = null;
+    return api.onChange((elements, appState) => {
+      setBackground(appState.viewBackgroundColor);
+      const now = `${elements.length}:${hashElementsVersion(elements)}`;
+      if (now === version) return;
+      version = now;
+      const state = live.current;
+      const deck = playableSlides(elements);
+      if (JSON.stringify(deck) === JSON.stringify(state.slides)) return;
+      const shown = state.slides[state.index];
+      const found = deck.findIndex((slide) => slide.id === shown?.id);
+      state.slides = deck;
+      state.index = found === -1 ? Math.max(0, Math.min(state.index, deck.length - 1)) : found;
+      setSlides(deck);
+      setIndex(state.index);
+      if (deck.length === 0) {
+        onEnd(null);
+        return;
+      }
+      const current = deck[state.index];
+      if (JSON.stringify(current) !== JSON.stringify(shown)) moveTo(current, { glide: false });
+    });
+  }, [api, moveTo, onEnd]);
 
   // --- Controls that fade ---
 

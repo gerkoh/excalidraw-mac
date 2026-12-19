@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { exportToCanvas, getCommonBounds } from "@excalidraw/excalidraw";
+import { exportToCanvas, getCommonBounds, hashElementsVersion } from "@excalidraw/excalidraw";
 
 // Pictures redraw once a drawing has been still this long, so drawing never waits for them.
 const SETTLE_MS = 250;
@@ -32,6 +32,8 @@ export default function useThumbnails({ api, slides, theme, enabled }) {
     let timer = null;
     let running = false;
     let again = false;
+    // the scene every slide's picture was last compared against, for this list of slides
+    let checked = null;
 
     const redraw = async () => {
       if (running) {
@@ -44,6 +46,16 @@ export default function useThumbnails({ api, slides, theme, enabled }) {
         const elements = api.getSceneElements();
         const appState = api.getAppState();
         const files = api.getFiles();
+        // a pan or a zoom changes no picture: nothing to measure or compare
+        const sceneKey = [
+          elements.length,
+          hashElementsVersion(elements),
+          Object.keys(files).length,
+          appState.viewBackgroundColor,
+          theme,
+        ].join("|");
+        if (sceneKey === checked) continue;
+        let complete = true;
         const shapes = elements
           .filter((element) => element.type !== "frame")
           .map((element) => ({ element, bounds: getCommonBounds([element]) }));
@@ -78,12 +90,14 @@ export default function useThumbnails({ api, slides, theme, enabled }) {
             drawn.current.set(id, { key, canvas });
             setPictures(new Map([...drawn.current].map(([slide, entry]) => [slide, entry.canvas])));
           } catch (err) {
+            complete = false;
             console.warn("[slides] Could not draw a slide's picture:", err);
           }
           // let clicks and drawing through between two pictures
           await new Promise((resolve) => setTimeout(resolve));
           if (cancelled) return;
         }
+        if (complete) checked = sceneKey;
       } while (again);
       running = false;
     };

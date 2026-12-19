@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, hashElementsVersion } from "@excalidraw/excalidraw";
 import {
   addSlide,
   deleteSlide,
@@ -25,19 +25,25 @@ export default function useSlides({ api, enabled }) {
   const [currentId, setCurrentId] = useState(null);
   // something is selected that a new slide would go around
   const [canWrap, setCanWrap] = useState(false);
-  const seen = useRef({ slides: "", selected: null });
+  const seen = useRef({ slides: "", selected: null, version: null, selection: null });
 
   useEffect(() => {
     if (!api || !enabled) return undefined;
     const read = () => {
       const elements = api.getSceneElements();
+      const { selectedElementIds } = api.getAppState();
+      // Excalidraw reports every frame of a pan, a zoom or a slide gliding by. Only an edit (a
+      // new versionNonce somewhere) or another selection can change anything read here.
+      const version = `${elements.length}:${hashElementsVersion(elements)}`;
+      if (version === seen.current.version && selectedElementIds === seen.current.selection) return;
+      seen.current.version = version;
+      seen.current.selection = selectedElementIds;
       const next = slidesOf(elements);
       const key = JSON.stringify(next);
       if (key !== seen.current.slides) {
         seen.current.slides = key;
         setSlides(next);
       }
-      const { selectedElementIds } = api.getAppState();
       setCanWrap(selectionForSlide(elements, selectedElementIds).length > 0);
       const selected = selectedSlideId(elements, selectedElementIds);
       if (selected !== seen.current.selected) {
@@ -45,6 +51,7 @@ export default function useSlides({ api, enabled }) {
         if (selected) setCurrentId(selected);
       }
     };
+    seen.current.version = null;
     read();
     return api.onChange(read);
   }, [api, enabled]);

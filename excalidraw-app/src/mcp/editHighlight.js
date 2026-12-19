@@ -8,8 +8,13 @@ const PAD = 6;
 // at the current scroll and zoom. A label counts as its shape. An arrow or line attached to a
 // shape is left to the shapes, whose outlines already show it: outlining it too fills the gap
 // between them. Elements deleted since are skipped.
-export const highlightRects = (elements, ids, { scrollX, scrollY, zoom }) => {
-  const byId = new Map(elements.map((element) => [element.id, element]));
+// `byId` is the elements by id, for a caller that draws every frame and keeps it between frames.
+export const highlightRects = (
+  elements,
+  ids,
+  { scrollX, scrollY, zoom },
+  byId = new Map(elements.map((element) => [element.id, element])),
+) => {
   const shown = new Set();
   for (const id of ids) {
     const element = byId.get(id);

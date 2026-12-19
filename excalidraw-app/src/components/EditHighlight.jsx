@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { hashElementsVersion } from "@excalidraw/excalidraw";
 import { highlightRects } from "../mcp/editHighlight";
 import "./EditHighlight.css";
 
@@ -16,12 +17,15 @@ const EditHighlight = ({ flash, theme, onDone }) => {
     if (!layer) return undefined;
     const boxes = new Map();
     let frame;
+    // the elements by id, made again only when the drawing changes, not on each of ~170 frames
+    let indexed = { version: null, byId: null };
     const draw = () => {
-      const rects = highlightRects(
-        flash.api.getSceneElementsIncludingDeleted(),
-        flash.ids,
-        flash.api.getAppState(),
-      );
+      const elements = flash.api.getSceneElementsIncludingDeleted();
+      const version = `${elements.length}:${hashElementsVersion(elements)}`;
+      if (version !== indexed.version) {
+        indexed = { version, byId: new Map(elements.map((element) => [element.id, element])) };
+      }
+      const rects = highlightRects(elements, flash.ids, flash.api.getAppState(), indexed.byId);
       const seen = new Set();
       for (const rect of rects) {
         let box = boxes.get(rect.id);
