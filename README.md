@@ -122,6 +122,35 @@ excalidraw-app/src/mcp/  (renderer: reads and edits the live Excalidraw scene)
 Edits go through the same scene as the user's own, so autosave, unsaved-changes prompts and
 undo all work unchanged. Only the current user can connect to the socket.
 
+## Presenting
+
+Every frame in a drawing is a slide. The feature stays out of the way until you turn it on with
+**View → Show Slides** (⌃⌘S), which opens a panel of thumbnails beside the canvas:
+
+- **Make slides**: press **+** in the panel (with part of the drawing selected, it makes a slide
+  around it), or draw a frame around something with the frame tool (`F`).
+- **Arrange them**: drag to reorder, double-click to rename, right-click to add after, duplicate,
+  skip or delete. With
+  the list focused, ↑ ↓ move between slides, ⌥↑ ⌥↓ reorder, Return renames, ⌘D duplicates and ⌫ deletes a slide
+  with its contents. ⌘Z undoes each of these.
+- **Present**: click **Present** or press ⌥⌘P. It starts at the current slide, full screen;
+  ⌥⇧⌘P, or ⌥-clicking Present, starts from the first.
+
+| While presenting        | Action                                      |
+| ----------------------- | ------------------------------------------- |
+| → ↓ Space Return, click | Next slide                                  |
+| ← ↑ ⇧Space ⌫            | Previous slide                              |
+| Home, End               | First, last slide                           |
+| L                       | Laser pointer on or off (press and drag)    |
+| A number, then Return   | Go to that slide                            |
+| B or .                  | Black screen; any key brings the slide back |
+| Esc                     | End (with the laser on, turns it off first) |
+
+The order and skipped slides are saved in the drawing (`customData.slide` on each frame), so they
+travel with the file. Until you reorder, slides go in reading order: row by row, left to right.
+Presenting never changes the drawing or its saved scroll position, and Claude can keep editing
+meanwhile without moving the slide on screen.
+
 ## Architecture
 
 ```mermaid
@@ -210,6 +239,7 @@ sequenceDiagram
 | `electron/appProtocol.js`                    | main     | Serves the page from its own scheme, with the Content Security Policy (see #6)                           |
 | `electron/fileAccess.js`                     | main     | Which drawings the page may read and write (see #6)                                                      |
 | `electron/permissions.js`                    | main     | Which browser permissions the page gets (see #6)                                                         |
+| `electron/presentation.js`                   | main     | Full screen and an awake display while presenting; the right-click menu of a slide                       |
 | `electron/libraryStore.js`                   | main     | Reads and writes the shape library at a fixed path in the app's data folder                              |
 | `electron/libraryIpc.js`                     | main     | IPC for loading and saving the shape library                                                             |
 | `electron/libraryInstall.js`                 | main     | `excalidraw-mac://` install links: registration, queueing, delivery to the renderer                      |
@@ -228,6 +258,7 @@ sequenceDiagram
 | `electron/mcpConnect.js`                     | main     | The command and config shown by Help → Connect to Claude…                                                |
 | `electron/mcpExport.js`                      | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |
 | `electron/mcpSave.js`                        | main     | Where `save_as` puts an Untitled drawing (`defaultOpenDir`, a free name)                                 |
+| `excalidraw-app/src/slides/`                 | renderer | Slides panel and presenting: slide order, thumbnails, the camera and the full-screen stage               |
 | `excalidraw-app/src/mcp/`                    | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
 
 ## Design Considerations
@@ -401,6 +432,9 @@ New dependency versions wait 7 days before they are installed (`.npmrc`, `renova
 | File → Open Recent        | Reopen a recent drawing (with **Clear Menu**)  |
 | ⌘S                        | Save                                           |
 | ⌘⇧S                       | Save As                                        |
+| ⌃⌘S                       | Show or hide the slides panel                  |
+| ⌥⌘P                       | Present from the current slide                 |
+| ⌥⇧⌘P                      | Present from the beginning                     |
 | View → Appearance         | System / Light / Dark                          |
 | ⇧⌥D (Excalidraw shortcut) | Toggle light / dark (sets the Appearance menu) |
 

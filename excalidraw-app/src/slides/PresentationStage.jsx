@@ -1,0 +1,396 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { playableSlides, startIndex } from "./slideModel";
+import {
+  GLIDE_MS,
+  between,
+  cameraFor,
+  coverPath,
+  easeInOut,
+  reducedMotion,
+  scrollFor,
+} from "./camera";
+import "./PresentationStage.css";
+
+// How long the controls and the pointer stay after the mouse stops.
+const IDLE_MS = 2200;
+
+// What a save writes besides the elements. While presenting, saves use the values from before.
+const SAVED_VIEW = ["scrollX", "scrollY", "zoom", "gridModeEnabled"];
+// The rest of what presenting changes, put back at the end.
+const RESTORED = ["selectedElementIds", "selectedGroupIds", "editingGroupId", "frameRendering"];
+
+const pick = (source, keys) => Object.fromEntries(keys.map((key) => [key, source[key]]));
+
+const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", "PageDown", "Enter", " ", "n"]);
+const BACK_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp", "Backspace", "p"]);
+// ⌘+, ⌘- and ⌘0 would zoom the whole page
+const ZOOM_KEYS = new Set(["=", "+", "-", "0"]);
+
+const Icon = ({ path }) => (
+  <svg viewBox="0 0 20 20" aria-hidden="true">
+    <path d={path} />
+  </svg>
+);
+
+// Plays the slides on the live canvas: it moves Excalidraw's own camera from frame to frame, and
+// covers everything outside the slide. The drawing itself is never changed, and the view, tool and
+// selection are put back at the end. `savedViewRef` holds the view to save meanwhile (see TabCanvas).
+export default function PresentationStage({ api, startId, theme, savedViewRef, onEnd }) {
+  const rootRef = useRef(null);
+  const coverRef = useRef(null);
+  const barRef = useRef(null);
+  const [slides, setSlides] = useState(() => playableSlides(api.getSceneElements()));
+  const [index, setIndex] = useState(() => startIndex(api.getSceneElements(), startId));
+  const [laser, setLaser] = useState(false);
+  const [awake, setAwake] = useState(true);
+  const [blank, setBlank] = useState(false);
+  // a slide number being typed, and whether → was pressed on the last slide
+  const [typed, setTyped] = useState("");
+  const [ended, setEnded] = useState(false);
+  const [background, setBackground] = useState(() => api.getAppState().viewBackgroundColor);
+  // what the callbacks below read, always current
+  const live = useRef({ slides, index, camera: null, frame: 0 });
+
+  const size = useCallback(() => {
+    const { width, height } = rootRef.current.getBoundingClientRect();
+    return { width: Math.max(1, width), height: Math.max(1, height) };
+  }, []);
+
+  const point = useCallback(
+    (camera, moving) => {
+      const view = size();
+      live.current.camera = camera;
+      coverRef.current.style.clipPath = coverPath(camera, view);
+      api.updateScene({
+        appState: { ...scrollFor(camera, view), shouldCacheIgnoreZoom: moving },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    },
+    [api, size],
+  );
+
+  // glides from wherever the camera is now, so pressing → again mid-glide just changes course
+  const moveTo = useCallback(
+    (slide, { glide }) => {
+      window.cancelAnimationFrame(live.current.frame);
+      const from = live.current.camera;
+      const to = cameraFor(slide, size());
+      if (!glide || !from || reducedMotion()) {
+        point(to, false);
+        return;
+      }
+      const started = window.performance.now();
+      const step = (now) => {
+        const t = Math.min(1, Math.max(0, (now - started) / GLIDE_MS));
+        point(t === 1 ? to : between(from, to, easeInOut(t)), t < 1);
+        if (t < 1) live.current.frame = window.requestAnimationFrame(step);
+      };
+      live.current.frame = window.requestAnimationFrame(step);
+    },
+    [point, size],
+  );
+
+  const goTo = useCallback(
+    (target) => {
+      const { slides: deck, index: at } = live.current;
+      const next = Math.max(0, Math.min(deck.length - 1, target));
+      // the ends of the deck stay put, and the controls show where you are
+      if (next === at) return false;
+      live.current.index = next;
+      setIndex(next);
+      moveTo(deck[next], { glide: true });
+      return true;
+    },
+    [moveTo],
+  );
+
+  const end = useCallback(() => {
+    const { slides: deck, index: at } = live.current;
+    onEnd(deck[at]?.id ?? null);
+  }, [onEnd]);
+
+  // --- Taking over the canvas, and giving it back ---
+
+  useLayoutEffect(() => {
+    const state = live.current;
+    // taking focus closes an open text box first, which keeps what was typed
+    rootRef.current.focus({ preventScroll: true });
+    const before = api.getAppState();
+    const restored = pick(before, RESTORED);
+    const { type, customType, locked } = before.activeTool;
+    const view = pick(before, SAVED_VIEW);
+    savedViewRef.current = view;
+    // the laser is the one tool that can't change the drawing; `laser` decides if it is reachable
+    api.setActiveTool({ type: "laser" });
+    api.updateScene({
+      appState: {
+        gridModeEnabled: false,
+        openMenu: null,
+        openPopup: null,
+        openSidebar: null,
+        contextMenu: null,
+        frameRendering: { ...before.frameRendering, enabled: true, name: false, outline: false },
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    if (state.slides.length > 0) moveTo(state.slides[state.index], { glide: false });
+
+    return () => {
+      window.cancelAnimationFrame(state.frame);
+      // choosing the image tool opens a file dialog
+      api.setActiveTool(type === "image" ? { type: "selection" } : { type, customType, locked });
+      api.updateScene({
+        appState: {
+          ...view,
+          ...restored,
+          openSidebar: before.openSidebar,
+          shouldCacheIgnoreZoom: false,
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      // Excalidraw reports once more with the presentation's grid and scroll before the lines above
+      // take effect, so saves keep to the old view until then
+      setTimeout(() => {
+        if (savedViewRef.current === view) savedViewRef.current = null;
+      });
+    };
+    // once per presentation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // the window changes size as it goes full screen, or moves to another display
+  useEffect(() => {
+    const observer = new window.ResizeObserver(() => {
+      api.refresh();
+      const { slides: deck, index: at } = live.current;
+      if (deck[at]) moveTo(deck[at], { glide: false });
+    });
+    observer.observe(rootRef.current);
+    return () => observer.disconnect();
+  }, [api, moveTo]);
+
+  // Claude can change the drawing meanwhile: follow the slide being shown
+  useEffect(
+    () =>
+      api.onChange((elements, appState) => {
+        setBackground(appState.viewBackgroundColor);
+        const state = live.current;
+        const deck = playableSlides(elements);
+        if (JSON.stringify(deck) === JSON.stringify(state.slides)) return;
+        const shown = state.slides[state.index];
+        const found = deck.findIndex((slide) => slide.id === shown?.id);
+        state.slides = deck;
+        state.index = found === -1 ? Math.max(0, Math.min(state.index, deck.length - 1)) : found;
+        setSlides(deck);
+        setIndex(state.index);
+        if (deck.length === 0) {
+          onEnd(null);
+          return;
+        }
+        const now = deck[state.index];
+        if (JSON.stringify(now) !== JSON.stringify(shown)) moveTo(now, { glide: false });
+      }),
+    [api, moveTo, onEnd],
+  );
+
+  // --- Controls that fade ---
+
+  const idleTimer = useRef(null);
+  const sleepLater = useCallback(() => {
+    clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(() => {
+      if (!barRef.current?.matches(":hover")) setAwake(false);
+    }, IDLE_MS);
+  }, []);
+  const wake = useCallback(() => {
+    setAwake(true);
+    sleepLater();
+  }, [sleepLater]);
+  // shown at the start too, so the controls are known to be there
+  useEffect(() => {
+    sleepLater();
+    return () => clearTimeout(idleTimer.current);
+  }, [sleepLater]);
+
+  const go = useCallback(
+    (step) => {
+      const moved = goTo(live.current.index + step);
+      setEnded(!moved && step > 0);
+      if (!moved) wake();
+    },
+    [goTo, wake],
+  );
+
+  // read by the key listener, so typing doesn't attach it again for every digit
+  const modeRef = useRef({ laser, blank, typed });
+  useLayoutEffect(() => {
+    modeRef.current = { laser, blank, typed };
+  });
+
+  // --- Input: nothing reaches the editor underneath except the laser ---
+
+  useEffect(() => {
+    const inBar = (event) => barRef.current?.contains(event.target);
+
+    const onKeyDown = (event) => {
+      event.stopImmediatePropagation();
+      if (event.metaKey || event.ctrlKey) {
+        // menu shortcuts still work
+        if (ZOOM_KEYS.has(event.key)) event.preventDefault();
+        return;
+      }
+      if (event.altKey || event.isComposing) return;
+      // Tab reaches the controls, and Space or Return presses the focused one
+      if (event.key === "Tab") {
+        wake();
+        return;
+      }
+      const mode = modeRef.current;
+      if (!mode.blank && inBar(event) && (event.key === " " || event.key === "Enter")) return;
+      event.preventDefault();
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      // any key brings the slide back, and does nothing else
+      if (mode.blank) {
+        if (!event.repeat && !["Shift", "Alt", "CapsLock"].includes(key)) setBlank(false);
+        return;
+      }
+      if (/^[0-9]$/.test(key)) {
+        setTyped((digits) => (digits + key).replace(/^0+/, "").slice(0, 4));
+        wake();
+        return;
+      }
+      if (mode.typed) {
+        if (key === "Backspace") {
+          setTyped((digits) => digits.slice(0, -1));
+          return;
+        }
+        if (key !== "Shift") setTyped("");
+        if (key === "Enter") {
+          setEnded(false);
+          goTo(Number(mode.typed) - 1);
+        }
+        if (key === "Enter" || key === "Escape") return;
+      }
+      if (key === "Home" || key === "End") setEnded(false);
+      // Esc backs out one step at a time
+      if (key === "Escape" && mode.laser) setLaser(false);
+      else if (key === "Escape") end();
+      else if ((key === "b" || key === ".") && !event.repeat) setBlank(true);
+      else if (key === " " && event.shiftKey) go(-1);
+      else if (NEXT_KEYS.has(key)) go(1);
+      else if (BACK_KEYS.has(key)) go(-1);
+      else if (key === "Home") goTo(0);
+      else if (key === "End") goTo(live.current.slides.length - 1);
+      else if (key === "l" && !event.repeat) setLaser((on) => !on);
+    };
+    const swallow = (event) => {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    };
+    const keepFromCanvas = (event) => {
+      if (!inBar(event) && event.button !== 0) swallow(event);
+    };
+    const listeners = [
+      ["keydown", onKeyDown],
+      ["keyup", (event) => event.stopImmediatePropagation()],
+      ["pointerdown", keepFromCanvas],
+      ...["wheel", "contextmenu", "dblclick", "copy", "cut", "paste", "dragover", "drop"].map(
+        (type) => [type, swallow],
+      ),
+    ];
+    const options = { capture: true, passive: false };
+    for (const [type, listener] of listeners) window.addEventListener(type, listener, options);
+    window.addEventListener("pointermove", wake, true);
+    return () => {
+      for (const [type, listener] of listeners) {
+        window.removeEventListener(type, listener, options);
+      }
+      window.removeEventListener("pointermove", wake, true);
+    };
+  }, [end, go, goTo, wake]);
+
+  const slide = slides[index];
+  const keepFocus = (event) => event.preventDefault();
+
+  return (
+    <div
+      ref={rootRef}
+      className="stage"
+      tabIndex={-1}
+      role="region"
+      aria-label="Presentation"
+      data-laser={laser || undefined}
+      data-awake={awake || undefined}
+      data-blank={blank || undefined}
+      onClick={(event) => {
+        if (blank) setBlank(false);
+        else if (!barRef.current.contains(event.target)) go(1);
+      }}
+    >
+      <div
+        ref={coverRef}
+        className="stage-cover"
+        data-theme={theme}
+        style={{
+          backgroundColor: !background || background === "transparent" ? "#ffffff" : background,
+        }}
+      />
+      <div ref={barRef} className="stage-bar" role="toolbar" aria-label="Presentation controls">
+        <button
+          type="button"
+          aria-label="Previous Slide"
+          title="Previous (←)"
+          disabled={index === 0}
+          onMouseDown={keepFocus}
+          onClick={() => go(-1)}
+        >
+          <Icon path="M12 4.5 6.5 10l5.5 5.5" />
+        </button>
+        <span className="stage-count">
+          {typed
+            ? `Go to ${typed} ⏎`
+            : ended
+              ? "End of slides · Esc to exit"
+              : `${index + 1} / ${slides.length}`}
+        </span>
+        <button
+          type="button"
+          aria-label="Next Slide"
+          title="Next (→)"
+          disabled={index >= slides.length - 1}
+          onMouseDown={keepFocus}
+          onClick={() => go(1)}
+        >
+          <Icon path="M8 4.5 13.5 10 8 15.5" />
+        </button>
+        <span className="stage-divider" />
+        <button
+          type="button"
+          aria-label="Laser Pointer"
+          aria-pressed={laser}
+          title="Laser Pointer (L): press and drag"
+          onMouseDown={keepFocus}
+          onClick={() => setLaser((on) => !on)}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M3.5 16.5 11 9" />
+            <circle cx="13.5" cy="6.5" r="2.6" className="stage-dot" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label="End Presentation"
+          title="End (Esc)"
+          onMouseDown={keepFocus}
+          onClick={end}
+        >
+          <Icon path="m5.5 5.5 9 9M14.5 5.5l-9 9" />
+        </button>
+      </div>
+      <div className="stage-announce" aria-live="polite">
+        {slide && `Slide ${index + 1} of ${slides.length}${slide.name ? `: ${slide.name}` : ""}`}
+      </div>
+    </div>
+  );
+}

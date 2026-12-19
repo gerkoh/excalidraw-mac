@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import useAutoSave from "../hooks/useAutoSave";
@@ -8,6 +8,10 @@ import { useLibraryBinding } from "../hooks/useLibrary";
 import { getSceneSnapshot, serializeScene } from "../utils/sceneUtils";
 import { createImageFileCache } from "../utils/imageFileCache";
 import useFormulaEditor from "../hooks/useFormulaEditor";
+import PresentationStage from "../slides/PresentationStage";
+import SlidesPanel from "../slides/SlidesPanel";
+import useSlides from "../slides/useSlides";
+import { playableSlides, selectedSlideId } from "../slides/slideModel";
 
 // The dialogs, and the renderers they preview with (MathJax, highlight.js, the plotter), load
 // the first time one opens rather than at launch.
@@ -16,8 +20,10 @@ const GraphDialog = lazy(() => import("./GraphDialog"));
 const CodeDialog = lazy(() => import("./CodeDialog"));
 import { LIBRARY_RETURN_URL } from "../../../shared/libraryUrl.mjs";
 
-// Excalidraw sizes itself to its parent; the formula dialog lays over it
-const fill = { position: "relative", width: "100%", height: "100%" };
+// the slides panel beside the canvas; Excalidraw sizes itself to its pane, and the dialogs and the
+// presentation lay over it
+const row = { display: "flex", width: "100%", height: "100%" };
+const fill = { position: "relative", flex: 1, minWidth: 0, height: "100%" };
 
 // One drawing. It stays mounted while hidden so undo, selection and pasted images survive a switch.
 // Memoized, and App's callbacks are stable, so a change to one tab doesn't re-render the others.
@@ -33,6 +39,10 @@ const TabCanvas = memo(function TabCanvas({
   onActiveApi,
   onApi,
   onThemeChange,
+  slidesShown = false,
+  presenting = false,
+  onPresent,
+  onEndPresentation,
 }) {
   const [excalidrawAPI, setExcalidrawAPI] = useState(null);
   const sceneElementsRef = useRef(null);
@@ -63,7 +73,7 @@ const TabCanvas = memo(function TabCanvas({
   });
 
   useLibraryBinding({ excalidrawAPI });
-  const formulas = useFormulaEditor({ api: excalidrawAPI, active });
+  const formulas = useFormulaEditor({ api: excalidrawAPI, active: active && !presenting });
   const containerRef = useRef(null);
   const canvases = useCanvasRelease({ api: excalidrawAPI, active, containerRef });
 
@@ -71,15 +81,106 @@ const TabCanvas = memo(function TabCanvas({
     if (active && excalidrawAPI) onActiveApi(excalidrawAPI);
   }, [active, excalidrawAPI, onActiveApi]);
 
+  // --- Slides ---
+
+  const { slides, currentId, canWrap, setCurrentId, actions } = useSlides({
+    api: excalidrawAPI,
+    enabled: slidesShown,
+  });
+  const [startId, setStartId] = useState(null);
+  // While presenting, the scroll, zoom and grid from before it: what saves write, so showing a
+  // drawing never changes its file. Null otherwise.
+  const savedViewRef = useRef(null);
+
+  // `from` is a slide to start at; without one, the panel's current slide (which follows the canvas
+  // selection), or with the panel hidden the slide being worked on, else the first
+  const present = useCallback(
+    (from) => {
+      if (!excalidrawAPI) return;
+      const elements = excalidrawAPI.getSceneElements();
+      // nothing to show: the panel says how to make a slide
+      if (playableSlides(elements).length === 0) {
+        window.electronAPI.setSlidesShown(true);
+        return;
+      }
+      const { selectedElementIds } = excalidrawAPI.getAppState();
+      setStartId(
+        from ?? (slidesShown ? currentId : null) ?? selectedSlideId(elements, selectedElementIds),
+      );
+      onPresent(tabId);
+    },
+    [excalidrawAPI, slidesShown, currentId, onPresent, tabId],
+  );
+
+  const presentFromStart = useCallback(
+    () => present(excalidrawAPI && playableSlides(excalidrawAPI.getSceneElements())[0]?.id),
+    [excalidrawAPI, present],
+  );
+
+  useEffect(() => {
+    if (!active || presenting) return undefined;
+    return window.electronAPI.onMenuPresent((_event, { fromStart } = {}) =>
+      fromStart ? presentFromStart() : present(),
+    );
+  }, [active, presenting, present, presentFromStart]);
+
+  const focusCanvas = useCallback(
+    () => containerRef.current?.querySelector(".excalidraw-container")?.focus(),
+    [],
+  );
+
+  const endPresentation = useCallback(
+    (slideId) => {
+      if (slideId) setCurrentId(slideId);
+      onEndPresentation();
+      focusCanvas();
+    },
+    [setCurrentId, onEndPresentation, focusCanvas],
+  );
+
+  // Excalidraw listens for keys on its own element, which doesn't hold the panel
+  const sendKeyToCanvas = useCallback(({ key, code, metaKey, shiftKey }) => {
+    containerRef.current?.querySelector(".excalidraw-container")?.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key,
+        code,
+        metaKey,
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, []);
+
+  // What Claude draws with. During a presentation it can still edit, but not move the camera or
+  // the selection under the presenter.
+  const claudeApi = useMemo(
+    () =>
+      excalidrawAPI && {
+        ...excalidrawAPI,
+        scrollToContent: (...args) => {
+          if (!savedViewRef.current) excalidrawAPI.scrollToContent(...args);
+        },
+        updateScene: ({ appState, ...scene }) =>
+          excalidrawAPI.updateScene(
+            appState && !savedViewRef.current ? { ...scene, appState } : scene,
+          ),
+      },
+    [excalidrawAPI],
+  );
+
   // Every tab's editor, active or hidden, so Claude can draw in any open drawing.
   useEffect(() => {
-    if (!excalidrawAPI || !onApi) return undefined;
-    onApi(excalidrawAPI, canvases.wake);
+    if (!claudeApi || !onApi) return undefined;
+    onApi(claudeApi, canvases.wake);
     return () => onApi(null);
-  }, [excalidrawAPI, onApi, canvases.wake]);
+  }, [claudeApi, onApi, canvases.wake]);
 
   const handleChange = useCallback(
-    (sceneElements, appState, files) => {
+    (sceneElements, liveAppState, files) => {
+      const appState = savedViewRef.current
+        ? { ...liveAppState, ...savedViewRef.current }
+        : liveAppState;
       appStateRef.current = appState;
       sceneElementsRef.current = sceneElements;
       imageFileCache.remember(files);
@@ -96,53 +197,86 @@ const TabCanvas = memo(function TabCanvas({
   if (initialData === undefined || theme === undefined) return null;
 
   return (
-    <div ref={containerRef} style={fill} onDoubleClickCapture={formulas.onDoubleClickCapture}>
-      <Excalidraw
-        tabKey={tabId}
-        excalidrawAPI={setExcalidrawAPI}
-        onChange={handleChange}
-        initialData={initialData}
-        theme={theme}
-        libraryReturnUrl={LIBRARY_RETURN_URL}
-        UIOptions={{
-          canvasActions: {
-            toggleTheme: true,
-            loadScene: false,
-            saveToActiveFile: false,
-            export: false,
-          },
-        }}
-      />
-      <Suspense fallback={null}>
-        {formulas.dialog?.kind === "graph" && (
-          <GraphDialog
-            key={formulas.dialog.id ?? "new-graph"}
+    <div style={row}>
+      {slidesShown && !presenting && (
+        <SlidesPanel
+          api={excalidrawAPI}
+          active={active}
+          theme={theme}
+          slides={slides}
+          currentId={currentId}
+          canWrap={canWrap}
+          actions={actions}
+          onPresent={present}
+          onPresentFromStart={presentFromStart}
+          onHide={() => window.electronAPI.setSlidesShown(false)}
+          onFocusCanvas={focusCanvas}
+          onCanvasKey={sendKeyToCanvas}
+        />
+      )}
+      <div
+        ref={containerRef}
+        className="canvas-pane"
+        style={fill}
+        data-presenting={presenting || undefined}
+        onDoubleClickCapture={formulas.onDoubleClickCapture}
+      >
+        <Excalidraw
+          tabKey={tabId}
+          excalidrawAPI={setExcalidrawAPI}
+          onChange={handleChange}
+          initialData={initialData}
+          theme={theme}
+          libraryReturnUrl={LIBRARY_RETURN_URL}
+          UIOptions={{
+            canvasActions: {
+              toggleTheme: true,
+              loadScene: false,
+              saveToActiveFile: false,
+              export: false,
+            },
+          }}
+        />
+        <Suspense fallback={null}>
+          {formulas.dialog?.kind === "graph" && (
+            <GraphDialog
+              key={formulas.dialog.id ?? "new-graph"}
+              theme={theme}
+              initialPlot={formulas.dialog.plot}
+              onSubmit={formulas.submit}
+              onCancel={formulas.cancel}
+            />
+          )}
+          {formulas.dialog?.kind === "code" && (
+            <CodeDialog
+              key={formulas.dialog.id ?? "new-code"}
+              theme={theme}
+              initialCode={formulas.dialog.code}
+              onSubmit={formulas.submit}
+              onCancel={formulas.cancel}
+            />
+          )}
+          {formulas.dialog?.kind === "formula" && (
+            <FormulaDialog
+              key={formulas.dialog.id ?? "new"}
+              theme={theme}
+              color={formulas.dialog.color}
+              initialLatex={formulas.dialog.initialLatex}
+              onSubmit={formulas.submit}
+              onCancel={formulas.cancel}
+            />
+          )}
+        </Suspense>
+        {presenting && excalidrawAPI && (
+          <PresentationStage
+            api={excalidrawAPI}
+            startId={startId}
             theme={theme}
-            initialPlot={formulas.dialog.plot}
-            onSubmit={formulas.submit}
-            onCancel={formulas.cancel}
+            savedViewRef={savedViewRef}
+            onEnd={endPresentation}
           />
         )}
-        {formulas.dialog?.kind === "code" && (
-          <CodeDialog
-            key={formulas.dialog.id ?? "new-code"}
-            theme={theme}
-            initialCode={formulas.dialog.code}
-            onSubmit={formulas.submit}
-            onCancel={formulas.cancel}
-          />
-        )}
-        {formulas.dialog?.kind === "formula" && (
-          <FormulaDialog
-            key={formulas.dialog.id ?? "new"}
-            theme={theme}
-            color={formulas.dialog.color}
-            initialLatex={formulas.dialog.initialLatex}
-            onSubmit={formulas.submit}
-            onCancel={formulas.cancel}
-          />
-        )}
-      </Suspense>
+      </div>
     </div>
   );
 });

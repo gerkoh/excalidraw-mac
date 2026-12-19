@@ -297,7 +297,7 @@ const checkBundle = async () => {
 
 const textOf = (file) => fs.readFileSync(file, "utf8");
 
-const checkFeatures = async (tabId) => {
+const checkFeatures = async (tabId, { evaluate }) => {
   await check("draws, and autosaves to the open file", async () => {
     await ask("add_elements", {
       tabId,
@@ -358,6 +358,27 @@ const checkFeatures = async (tabId) => {
       elements: [{ type: "text", x: 0, y: 0, text: "three" }],
     });
     await until("the autosave", () => /"three"/.test(textOf(second)));
+  });
+  await check("shows the slides panel, with a picture of each frame", async () => {
+    const tab = await ask("open_file", { filePath: second });
+    await ask("add_elements", {
+      tabId: tab.tabId,
+      elements: [
+        { type: "rectangle", id: "on-slide", x: 2000, y: 0, width: 200, height: 80 },
+        { type: "frame", label: "Smoke slide", children: ["on-slide"] },
+      ],
+    });
+    await evaluate("electronAPI.setSlidesShown(true)");
+    const name = await until("the slide's picture", () =>
+      evaluate(`
+        const panel = [...document.querySelectorAll(".slides-panel")].find(
+          (node) => !node.closest("[aria-hidden=true]"),
+        );
+        return panel?.querySelector(".slide-picture canvas") && panel.querySelector(".slide-name").textContent;
+      `),
+    );
+    await evaluate("electronAPI.setSlidesShown(false)");
+    assert(name === "Smoke slide", name);
   });
   await check("MCP bridge answers Claude", async () => {
     const replies = await askBridge(
@@ -471,7 +492,7 @@ const main = async () => {
   await check("restores the last open file", () => {
     assert(app.tabs.length === 1 && app.tabs[0].filePath === first, JSON.stringify(app.tabs));
   });
-  await checkFeatures(app.tabs[0].tabId);
+  await checkFeatures(app.tabs[0].tabId, page);
   await checkPage(page);
   page.close();
 

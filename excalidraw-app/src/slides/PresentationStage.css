@@ -1,0 +1,156 @@
+/* Lies over the canvas. Excalidraw's own toolbars and menus are hidden underneath. */
+.canvas-pane[data-presenting] .layer-ui__wrapper,
+.canvas-pane[data-presenting] .excalidraw .App-menu,
+.canvas-pane[data-presenting] .excalidraw .Toast {
+  display: none;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  outline: none;
+  cursor: none;
+  user-select: none;
+}
+
+.stage[data-awake] {
+  cursor: default;
+}
+
+/* The laser is Excalidraw's: presses go through to its canvas, and only the controls stay. */
+.stage[data-laser] {
+  pointer-events: none;
+}
+
+/* Everything but the slide, in the drawing's background colour; PresentationStage cuts the hole.
+   The filter is the one Excalidraw puts on its canvas in dark mode. */
+.stage-cover {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-cover[data-theme="dark"] {
+  filter: invert(93%) hue-rotate(180deg);
+}
+
+/* B: a black screen, to bring the attention back to the speaker */
+.stage[data-blank] {
+  background: #000;
+  cursor: none;
+  pointer-events: auto;
+}
+
+.stage[data-blank] > * {
+  visibility: hidden;
+}
+
+.stage-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgba(30, 30, 32, 0.82);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+    0 8px 28px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  color: #f2f2f7;
+  font:
+    500 13px/1 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  cursor: default;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 250ms ease;
+}
+
+.stage[data-awake] .stage-bar,
+.stage-bar:focus-within {
+  opacity: 1;
+  transition-duration: 100ms;
+}
+
+/* faded out, it must not catch the click meant for the slide */
+.stage:not([data-awake]) .stage-bar:not(:focus-within) {
+  pointer-events: none;
+}
+
+.stage-bar button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+}
+
+.stage-bar button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.stage-bar button:disabled {
+  opacity: 0.3;
+}
+
+.stage-bar button[aria-pressed="true"] {
+  background: #e03131;
+}
+
+.stage-bar button:focus-visible {
+  outline: 2px solid #a8a5ff;
+}
+
+.stage-bar svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage-bar .stage-dot {
+  fill: currentColor;
+  stroke: none;
+}
+
+.stage-count {
+  min-width: 56px;
+  white-space: nowrap;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.stage-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-bar {
+    transition: none;
+  }
+}

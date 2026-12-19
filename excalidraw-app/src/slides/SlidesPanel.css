@@ -1,0 +1,304 @@
+/* A macOS-style sidebar: quiet grey, system font, the app's violet for what is selected. */
+.slides-panel {
+  --panel-bg: #f3f3f5;
+  --panel-line: rgba(0, 0, 0, 0.1);
+  --panel-text: #1d1d1f;
+  --panel-soft: #6e6e73;
+  --panel-hover: rgba(0, 0, 0, 0.05);
+  --panel-accent: #6965db;
+  --panel-accent-strong: #5b57d1;
+  --picture-edge: rgba(0, 0, 0, 0.16);
+
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  /* at the smallest window (900pt) this leaves Excalidraw the 730pt its desktop layout needs */
+  width: clamp(168px, 14vw, 220px);
+  box-sizing: border-box;
+  border-right: 1px solid var(--panel-line);
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font:
+    400 12px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.slides-panel[data-theme="dark"] {
+  --panel-bg: #232326;
+  --panel-line: rgba(255, 255, 255, 0.1);
+  --panel-text: #f2f2f7;
+  --panel-soft: #a1a1a6;
+  --panel-hover: rgba(255, 255, 255, 0.07);
+  --panel-accent: #a8a5ff;
+  --panel-accent-strong: #6965db;
+  --picture-edge: rgba(255, 255, 255, 0.2);
+}
+
+.slides-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 6px 0 12px;
+  flex: none;
+}
+
+.slides-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.slides-header button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--panel-soft);
+}
+
+.slides-header button:hover {
+  background: var(--panel-hover);
+  color: var(--panel-text);
+}
+
+.slides-panel svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.slides-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 6px 8px;
+  overflow: hidden auto;
+  list-style: none;
+  outline: none;
+}
+
+.slide {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  padding: 6px 6px 6px 2px;
+  border-radius: 8px;
+}
+
+.slide:hover {
+  background: var(--panel-hover);
+}
+
+.slide-number {
+  flex: none;
+  width: 20px;
+  padding-top: 1px;
+  color: var(--panel-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.slide-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.slide-picture {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--panel-text) 6%, transparent);
+  box-shadow: 0 0 0 1px var(--picture-edge);
+}
+
+.slide-picture canvas {
+  /* sizes itself to the slide's shape inside the 16:9 box */
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.slide[aria-selected="true"] .slide-picture {
+  box-shadow: 0 0 0 2.5px var(--panel-accent);
+}
+
+.slide[aria-selected="true"] .slide-number {
+  color: var(--panel-accent);
+  font-weight: 600;
+}
+
+.slide-name {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--panel-soft);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slide-name-field {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 1px 4px;
+  border: 1px solid var(--panel-accent);
+  border-radius: 4px;
+  outline: none;
+  background: Canvas;
+  color: CanvasText;
+  color-scheme: light;
+  font: inherit;
+  font-size: 11px;
+  user-select: text;
+}
+
+.slides-panel[data-theme="dark"] .slide-name-field {
+  color-scheme: dark;
+}
+
+.slide[data-skipped] .slide-picture {
+  opacity: 0.35;
+}
+
+/* --- Dragging --- */
+
+.slide[data-lifted] {
+  z-index: 1;
+  background: var(--panel-bg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.slides-list[data-dragging] .slide:not([data-lifted]):hover {
+  background: transparent;
+}
+
+.slide[data-drop]::after {
+  content: "";
+  position: absolute;
+  left: 20px;
+  right: 2px;
+  top: -1.5px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--panel-accent);
+}
+
+.slide[data-drop="after"]::after {
+  top: auto;
+  bottom: -1.5px;
+}
+
+/* --- Nothing yet, and Present --- */
+
+.slides-empty {
+  padding: 24px 16px;
+  color: var(--panel-soft);
+  text-align: center;
+}
+
+.slides-empty p {
+  margin: 0 0 14px;
+}
+
+.slides-empty .slides-empty-title {
+  margin-bottom: 4px;
+  color: var(--panel-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.slides-empty kbd {
+  padding: 0 4px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--panel-line);
+  color: var(--panel-text);
+  font: inherit;
+}
+
+.slides-footer {
+  flex: none;
+  padding: 10px;
+  border-top: 1px solid var(--panel-line);
+}
+
+.slides-note {
+  margin: 0 0 8px;
+  color: var(--panel-soft);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* With the panel open in a small window, Excalidraw's Library button doesn't fit with its label. */
+@media (max-width: 960px) {
+  .slides-panel + .canvas-pane .excalidraw .default-sidebar-trigger .sidebar-trigger__label {
+    display: none;
+  }
+}
+
+.slides-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 30px;
+  border: none;
+  border-radius: 7px;
+  background: var(--panel-accent-strong);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.slides-button:hover {
+  filter: brightness(1.08);
+}
+
+.slides-button:active {
+  filter: brightness(0.92);
+}
+
+.slides-button:disabled {
+  filter: none;
+  opacity: 0.4;
+}
+
+.slides-button svg {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Keyboard focus shows on the current slide, as in a native list; on the list only without one. */
+.slides-list:focus .slide[aria-selected="true"] {
+  background: color-mix(in srgb, var(--panel-accent) 18%, transparent);
+}
+
+.slides-panel button:focus-visible,
+.slides-list:focus-visible:not(:has([aria-selected="true"])) {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: -2px;
+}

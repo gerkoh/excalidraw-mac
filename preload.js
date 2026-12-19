@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onMenuInsertGraph: subscribe("menu-insert-graph"),
   // Edit -> Insert Code Block…
   onMenuInsertCode: subscribe("menu-insert-code"),
+  // View -> Present Slides (⌥⌘P) and Present from Beginning (⌥⇧⌘P): { fromStart }
+  onMenuPresent: subscribe("menu-present"),
   // Window -> Show Next/Previous Tab ({ offset }) and ⌘1…⌘9 ({ number })
   onMenuSelectTab: subscribe("menu-select-tab"),
 
@@ -57,7 +59,18 @@ contextBridge.exposeInMainWorld("electronAPI", {
   setThemePreference: (preference) => ipcRenderer.send("set-theme-preference", preference),
   onThemeChanged: subscribe("theme-changed"),
 
-  // { fullScreen } so the tab strip can drop its traffic-light inset
+  // Slides panel (View -> Show Slides), remembered between launches
+  getSlidesShown: () => ipcRenderer.invoke("get-slides-shown"),
+  setSlidesShown: (shown) => ipcRenderer.send("set-slides-shown", shown),
+  onSlidesShownChanged: subscribe("slides-shown-changed"),
+  // Right-click menu of a slide: "present" | "add-after" | "duplicate" |
+  // "rename" | "toggle-skip" | "delete" | null
+  showSlideMenu: (slide) => ipcRenderer.invoke("show-slide-menu", slide),
+  // Full screen and an awake display while presenting
+  setPresenting: (presenting) => ipcRenderer.send("set-presenting", presenting),
+
+  // { fullScreen } so the tab strip can drop its traffic-light inset; endsPresentation when the
+  // user left full screen while presenting
   onWindowChrome: subscribe("window-chrome"),
 
   // Before-close event (main process asks renderer to save before closing)

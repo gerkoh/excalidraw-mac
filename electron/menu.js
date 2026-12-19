@@ -21,6 +21,8 @@ const buildMenuTemplate = ({
   setClaudeEditsAllowed = () => {},
   showTabLimit = () => {},
   showConnectToClaude = () => {},
+  slidesShown = false,
+  setSlidesShown = () => {},
 }) => {
   const sendToFocusedWindow = (channel, ...args) => {
     const win = getFocusedWindow();
@@ -185,6 +187,23 @@ const buildMenuTemplate = ({
         { role: "resetZoom" },
         { type: "separator" },
         buildAppearanceMenuItem({ themePreference, setThemePreference }),
+        { type: "separator" },
+        // ⌃⌘S is the macOS shortcut for showing a sidebar, ⌥⌘P is Keynote's for playing
+        {
+          label: slidesShown ? "Hide Slides" : "Show Slides",
+          accelerator: "Ctrl+Cmd+S",
+          click: () => setSlidesShown(!slidesShown),
+        },
+        {
+          label: "Present Slides",
+          accelerator: "Alt+Cmd+P",
+          click: () => sendToFocusedWindow("menu-present", { fromStart: false }),
+        },
+        {
+          label: "Present from Beginning",
+          accelerator: "Alt+Shift+Cmd+P",
+          click: () => sendToFocusedWindow("menu-present", { fromStart: true }),
+        },
         { type: "separator" },
         { role: "togglefullscreen" },
       ],

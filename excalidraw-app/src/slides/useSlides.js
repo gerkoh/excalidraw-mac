@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import {
+  addSlide,
+  deleteSlide,
+  duplicateSlide,
+  moveSlide,
+  renameSlide,
+  selectedSlideId,
+  selectionForSlide,
+  setSlideSkipped,
+  slidesOf,
+  withRoomForData,
+} from "./slideModel";
+import { reducedMotion } from "./camera";
+
+// Share of the window a slide takes when you go to it from the panel.
+const SLIDE_VIEW = 0.85;
+
+// The panel's view of one drawing: its slides, which one is current, and the edits, each of which
+// is one ⌘Z step. `current` follows clicks in the panel and what is selected on the canvas.
+export default function useSlides({ api, enabled }) {
+  const [slides, setSlides] = useState([]);
+  const [currentId, setCurrentId] = useState(null);
+  // something is selected that a new slide would go around
+  const [canWrap, setCanWrap] = useState(false);
+  const seen = useRef({ slides: "", selected: null });
+
+  useEffect(() => {
+    if (!api || !enabled) return undefined;
+    const read = () => {
+      const elements = api.getSceneElements();
+      const next = slidesOf(elements);
+      const key = JSON.stringify(next);
+      if (key !== seen.current.slides) {
+        seen.current.slides = key;
+        setSlides(next);
+      }
+      const { selectedElementIds } = api.getAppState();
+      setCanWrap(selectionForSlide(elements, selectedElementIds).length > 0);
+      const selected = selectedSlideId(elements, selectedElementIds);
+      if (selected !== seen.current.selected) {
+        seen.current.selected = selected;
+        if (selected) setCurrentId(selected);
+      }
+    };
+    read();
+    return api.onChange(read);
+  }, [api, enabled]);
+
+  const edit = useCallback(
+    (change) => {
+      const before = api.getSceneElementsIncludingDeleted();
+      if (change(before) === before) return;
+      // Excalidraw's undo can't take a property away again, so the first order or skip given to a
+      // frame couldn't be undone. An empty customData, set outside the history, gives undo
+      // something to go back to. It has to land before the edit does, hence the flush.
+      const ready = withRoomForData(before);
+      if (ready !== before) {
+        flushSync(() =>
+          api.updateScene({ elements: ready, captureUpdate: CaptureUpdateAction.NEVER }),
+        );
+      }
+      const elements = change(ready);
+      api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    },
+    [api],
+  );
+
+  const show = useCallback(
+    (id) => {
+      setCurrentId(id);
+      const frame = api.getSceneElements().find((element) => element.id === id);
+      if (!frame) return;
+      api.scrollToContent(frame, {
+        fitToViewport: true,
+        viewportZoomFactor: SLIDE_VIEW,
+        animate: !reducedMotion(),
+        duration: 250,
+      });
+    },
+    [api],
+  );
+
+  const actions = useMemo(
+    () => ({
+      show,
+      // after the given slide, or last
+      add: (afterId) => {
+        let added;
+        edit((elements) => {
+          added = addSlide(elements, api.getAppState(), afterId);
+          return added.elements;
+        });
+        show(added.id);
+      },
+      duplicate: (id) => {
+        let copy;
+        edit((elements) => {
+          copy = duplicateSlide(elements, id, api.getAppState());
+          return copy.elements;
+        });
+        if (copy.id) show(copy.id);
+      },
+      move: (id, index) => edit((elements) => moveSlide(elements, id, index)),
+      rename: (id, name) => edit((elements) => renameSlide(elements, id, name)),
+      setSkipped: (id, skipped) => edit((elements) => setSlideSkipped(elements, id, skipped)),
+      // the slide after it becomes current, or the new last one
+      remove: (id) => {
+        const ids = slidesOf(api.getSceneElements()).map((slide) => slide.id);
+        const index = ids.indexOf(id);
+        edit((elements) => deleteSlide(elements, id));
+        const next = ids[index + 1] ?? ids[index - 1];
+        if (next) show(next);
+        else setCurrentId(null);
+      },
+    }),
+    [api, edit, show],
+  );
+
+  return { slides, currentId, canWrap, setCurrentId, actions };
+}

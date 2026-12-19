@@ -319,6 +319,39 @@ describe("buildMenuTemplate", () => {
     });
   });
 
+  describe("View -> Slides", () => {
+    const viewItems = (options) => {
+      const focusedWindow = createFakeWindow();
+      const template = buildMenuTemplate({
+        appName: "excalidraw-mac",
+        getFocusedWindow: () => focusedWindow,
+        ...options,
+      });
+      return { focusedWindow, items: template.find((menu) => menu.label === "View").submenu };
+    };
+
+    it("is named after what it will do, and toggles the panel", () => {
+      const setSlidesShown = vi.fn();
+      const hidden = viewItems({ setSlidesShown }).items;
+      hidden.find((item) => item.label === "Show Slides").click();
+      expect(setSlidesShown).toHaveBeenLastCalledWith(true);
+      const shown = viewItems({ slidesShown: true, setSlidesShown }).items;
+      shown.find((item) => item.label === "Hide Slides").click();
+      expect(setSlidesShown).toHaveBeenLastCalledWith(false);
+    });
+
+    it.each([
+      ["Present Slides", "Alt+Cmd+P", false],
+      ["Present from Beginning", "Alt+Shift+Cmd+P", true],
+    ])("%s asks the window to present", (label, accelerator, fromStart) => {
+      const { items, focusedWindow } = viewItems();
+      const item = items.find((entry) => entry.label === label);
+      expect(item.accelerator).toBe(accelerator);
+      item.click();
+      expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-present", { fromStart });
+    });
+  });
+
   describe("View -> Appearance", () => {
     it("sits between Reset Zoom and Toggle Full Screen, fenced by separators", () => {
       const { findMenu } = setup();
@@ -327,6 +360,10 @@ describe("buildMenuTemplate", () => {
         "resetZoom",
         "separator",
         "Appearance",
+        "separator",
+        "Show Slides",
+        "Present Slides",
+        "Present from Beginning",
         "separator",
         "togglefullscreen",
       ]);

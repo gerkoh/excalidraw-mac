@@ -1,0 +1,226 @@
+import { describe, expect, it } from "vitest";
+import {
+  addSlide,
+  deleteSlide,
+  duplicateSlide,
+  moveSlide,
+  playableSlides,
+  renameSlide,
+  selectedSlideId,
+  setSlideSkipped,
+  slidesOf,
+  startIndex,
+  withRoomForData,
+} from "./slideModel";
+
+const frame = (id, x, y, extra = {}) => ({
+  id,
+  type: "frame",
+  x,
+  y,
+  width: 100,
+  height: 60,
+  angle: 0,
+  name: null,
+  version: 1,
+  versionNonce: 1,
+  isDeleted: false,
+  ...extra,
+});
+const box = (id, extra = {}) => ({ ...frame(id, 0, 0), type: "rectangle", ...extra });
+const ids = (elements) => slidesOf(elements).map((slide) => slide.id);
+const appState = { width: 1000, height: 800, scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+
+describe("slide order", () => {
+  it("reads rows left to right, even when a row isn't lined up", () => {
+    const elements = [
+      frame("d", 0, 200),
+      frame("b", 150, 12),
+      frame("c", 300, -8),
+      frame("a", 0, 0),
+    ];
+    expect(ids(elements)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("keeps the saved order when frames move, with new frames at the end", () => {
+    const moved = moveSlide([frame("a", 0, 0), frame("b", 150, 0), frame("c", 300, 0)], "c", 0);
+    expect(ids(moved)).toEqual(["c", "a", "b"]);
+    expect(ids([frame("new", -500, -500), ...moved])).toEqual(["c", "a", "b", "new"]);
+  });
+
+  it("puts a copied frame right after its original", () => {
+    const moved = moveSlide([frame("a", 0, 0), frame("b", 150, 0)], "b", 0);
+    const copy = { ...moved.find((e) => e.id === "b"), id: "b2", x: 160, y: 10 };
+    expect(ids([...moved, copy])).toEqual(["b", "b2", "a"]);
+  });
+
+  it("changes nothing when a slide is dropped where it was", () => {
+    const elements = [frame("a", 0, 0), frame("b", 150, 0)];
+    expect(moveSlide(elements, "a", 0)).toBe(elements);
+    expect(moveSlide(elements, "a", -1)).toBe(elements);
+  });
+
+  it("ignores broken order data, and keeps other custom data", () => {
+    const elements = [
+      frame("a", 0, 0, { customData: { slide: { order: "first" }, mine: 1 } }),
+      frame("b", 150, 0, { customData: { slide: null } }),
+    ];
+    expect(ids(elements)).toEqual(["a", "b"]);
+    const moved = moveSlide(elements, "b", 0);
+    expect(moved.find((e) => e.id === "a").customData.mine).toBe(1);
+  });
+
+  it("makes room for slide data without touching frames that have some", () => {
+    const has = frame("a", 0, 0, { customData: { mine: 1 } });
+    const [a, b] = withRoomForData([has, frame("b", 150, 0)]);
+    expect(a).toBe(has);
+    expect(b.customData).toEqual({});
+    const ready = [a, b];
+    expect(withRoomForData(ready)).toBe(ready);
+  });
+
+  it("ignores deleted frames", () => {
+    expect(ids([frame("a", 0, 0, { isDeleted: true })])).toEqual([]);
+  });
+});
+
+describe("skipping", () => {
+  it("leaves a never-ordered slide in its place", () => {
+    const elements = [frame("a", 0, 0), frame("b", 150, 0)];
+    const skipped = setSlideSkipped(elements, "b", true);
+    expect(ids(skipped)).toEqual(["a", "b"]);
+    expect(playableSlides(skipped).map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("starts at the chosen slide, or the next one that plays", () => {
+    const elements = setSlideSkipped(
+      [frame("a", 0, 0), frame("b", 150, 0), frame("c", 300, 0)],
+      "b",
+      true,
+    );
+    expect(startIndex(elements, "c")).toBe(1);
+    expect(startIndex(elements, "b")).toBe(1);
+    expect(startIndex(elements, null)).toBe(0);
+    expect(startIndex(setSlideSkipped(elements, "c", true), "c")).toBe(0);
+  });
+
+  it("doesn't play a frame with no size", () => {
+    expect(playableSlides([frame("a", 0, 0, { width: 0 })])).toEqual([]);
+  });
+});
+
+describe("selectedSlideId", () => {
+  const elements = [frame("a", 0, 0), box("in", { frameId: "a" }), box("out")];
+  it("finds the slide a selection is in", () => {
+    expect(selectedSlideId(elements, { a: true })).toBe("a");
+    expect(selectedSlideId(elements, { in: true })).toBe("a");
+  });
+  it("finds none for a selection outside slides, or across them", () => {
+    expect(selectedSlideId(elements, {})).toBe(null);
+    expect(selectedSlideId(elements, { in: true, out: true })).toBe(null);
+  });
+});
+
+describe("addSlide", () => {
+  it("makes a 16:9 slide in the middle of an empty canvas", () => {
+    const { elements, id } = addSlide([], appState);
+    const [slide] = slidesOf(elements);
+    expect(slide).toMatchObject({ id, x: 20, y: 130, width: 960, height: 540 });
+  });
+
+  it("goes last, the size of the last slide, clear of what is already there", () => {
+    const blocker = box("blocker", { x: 130, y: 0, width: 400, height: 60 });
+    const { elements, id } = addSlide([frame("a", 0, 0), blocker], appState);
+    const added = slidesOf(elements).at(-1);
+    expect(added).toMatchObject({ id, x: 540, y: 0, width: 100, height: 60 });
+  });
+});
+
+describe("addSlide after a slide, and around a selection", () => {
+  it("goes right after the given slide in the deck", () => {
+    const { elements, id } = addSlide([frame("a", 0, 0), frame("b", 150, 0)], appState, "a");
+    expect(ids(elements)).toEqual(["a", id, "b"]);
+  });
+
+  it("goes around the selected elements and their labels, leaving framed ones alone", () => {
+    const scene = [
+      frame("a", 5000, 0),
+      box("framed", { frameId: "a", x: 5000 }),
+      box("one", { x: 100, y: 100, width: 400, height: 200 }),
+      box("label", { type: "text", containerId: "one", x: 200, y: 150, width: 50, height: 20 }),
+    ];
+    const selected = { ...appState, selectedElementIds: { one: true, framed: true } };
+    const { elements, id } = addSlide(scene, selected);
+    const of = (name) => elements.find((e) => e.id === name);
+    expect(of(id)).toMatchObject({ x: 80, y: 80, width: 440, height: 240 });
+    expect([of("one").frameId, of("label").frameId, of("framed").frameId]).toEqual([id, id, "a"]);
+  });
+});
+
+describe("duplicateSlide", () => {
+  it("copies the slide into free space, next in the deck, linked only to itself", () => {
+    const scene = [
+      frame("a", 0, 0),
+      frame("b", 110, 0),
+      box("in", {
+        frameId: "a",
+        groupIds: ["g"],
+        boundElements: [
+          { id: "label", type: "text" },
+          { id: "arrow", type: "arrow" },
+        ],
+      }),
+      box("label", { type: "text", containerId: "in", frameId: "a", groupIds: ["g"] }),
+      box("arrow", {
+        type: "arrow",
+        points: [
+          [0, 0],
+          [50, 40],
+        ],
+        frameId: "a",
+        startBinding: { elementId: "in" },
+        endBinding: { elementId: "outside" },
+      }),
+      box("outside", { x: 900 }),
+    ];
+    const { elements, id } = duplicateSlide(scene, "a", appState);
+    expect(ids(elements)).toEqual(["a", id, "b"]);
+    const copies = elements.slice(scene.length);
+    expect(new Set(elements.map((e) => e.id)).size).toBe(elements.length);
+    const [slide, shape, label, arrow] = copies;
+    expect(slide).toMatchObject({ id, x: 220, y: 0 });
+    expect(shape).toMatchObject({ x: 220, frameId: id });
+    expect(shape.boundElements.map((bound) => bound.id)).toEqual([label.id, arrow.id]);
+    expect(label).toMatchObject({ containerId: shape.id, groupIds: shape.groupIds });
+    expect(shape.groupIds).not.toEqual(["g"]);
+    expect(arrow).toMatchObject({ startBinding: { elementId: shape.id }, endBinding: null });
+  });
+});
+
+describe("renameSlide and deleteSlide", () => {
+  it("trims the name, and clears an empty one", () => {
+    const named = renameSlide([frame("a", 0, 0)], "a", "  Intro ");
+    expect(slidesOf(named)[0].name).toBe("Intro");
+    expect(renameSlide(named, "a", " ")[0].name).toBe(null);
+  });
+
+  it("deletes the slide with its contents and labels, and releases arrows from outside", () => {
+    const elements = [
+      frame("a", 0, 0),
+      box("in", { frameId: "a" }),
+      box("label", { type: "text", containerId: "in" }),
+      box("out"),
+      box("arrow", {
+        type: "arrow",
+        startBinding: { elementId: "out" },
+        endBinding: { elementId: "in" },
+      }),
+    ];
+    const after = deleteSlide(elements, "a");
+    expect(after.filter((e) => e.isDeleted).map((e) => e.id)).toEqual(["a", "in", "label"]);
+    expect(after.find((e) => e.id === "arrow")).toMatchObject({
+      startBinding: { elementId: "out" },
+      endBinding: null,
+    });
+  });
+});

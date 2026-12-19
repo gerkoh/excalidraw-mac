@@ -25,6 +25,8 @@ vi.mock("@excalidraw/excalidraw", async () => {
         getFiles: () => ({}),
         updateLibrary: async () => {},
         getAppState: () => ({ isLoading: false }),
+        getSceneElements: () => [],
+        onChange: () => () => {},
       });
     }, [excalidrawAPI, tabKey]);
     return null;
@@ -32,6 +34,7 @@ vi.mock("@excalidraw/excalidraw", async () => {
   return {
     Excalidraw: FakeExcalidraw,
     serializeAsJSON: vi.fn(() => "{}"),
+    CaptureUpdateAction: {},
     // scene snapshots hash the elements; the value only has to be stable
     hashElementsVersion: () => "0",
     // the real hook needs a live editor; App's own tests cover the props, not the library
@@ -87,6 +90,11 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     onMenuInsertFormula: noopSubscribe,
     onMenuInsertGraph: noopSubscribe,
     onMenuInsertCode: noopSubscribe,
+    onMenuPresent: noopSubscribe,
+    getSlidesShown: vi.fn(() => Promise.resolve(false)),
+    setSlidesShown: vi.fn(),
+    onSlidesShownChanged: noopSubscribe,
+    setPresenting: vi.fn(),
     onMenuSelectTab: vi.fn((callback) => {
       selectTabHandler = callback;
       return () => {};

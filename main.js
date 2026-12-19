@@ -7,6 +7,7 @@ const {
   Menu,
   nativeTheme,
   net: electronNet,
+  powerSaveBlocker,
   protocol,
   screen,
   session: electronSession,
@@ -61,6 +62,7 @@ const {
   createBoundsPersister,
   resolveWindowBounds,
 } = require("./electron/windowBounds");
+const { buildSlideMenuTemplate, createPresenter } = require("./electron/presentation");
 const { getLibraryPath } = require("./electron/libraryStore");
 const { registerLibraryIpcHandlers } = require("./electron/libraryIpc");
 const {
@@ -114,6 +116,9 @@ const sessions = new Map();
 let isQuitting = false;
 // per-window launch flags (blank tab, or blank tab plus the open dialog). Consumed by get-open-tabs.
 const windowStartup = new WeakMap();
+
+// full screen + awake display while presenting, keyed the same way
+const presenters = new Map();
 
 const sessionFor = (webContents) => sessions.get(webContents.id);
 
@@ -253,6 +258,31 @@ const registerIpcHandlers = () => {
     sessionFor(event.sender)?.handleCloseAcknowledged();
   });
 
+  ipcMain.handle("get-slides-shown", () => slidesShown());
+  ipcMain.on("set-slides-shown", (_event, shown) => setSlidesShown(shown === true));
+
+  ipcMain.handle("show-slide-menu", (event, slide) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return null;
+    return new Promise((resolve) => {
+      const template = buildSlideMenuTemplate({
+        skipped: slide?.skipped === true,
+        choose: resolve,
+      });
+      // macOS reports the close before the click, so leave the click a moment to arrive
+      Menu.buildFromTemplate(template).popup({
+        window: win,
+        callback: () => setTimeout(() => resolve(null), 100),
+      });
+    });
+  });
+
+  ipcMain.on("set-presenting", (event, presenting) => {
+    const presenter = presenters.get(event.sender.id);
+    if (presenting === true) presenter?.start();
+    else presenter?.stop();
+  });
+
   ipcMain.handle("get-theme", () => theme.getEffectiveTheme());
 
   // a window's answer to a request relayed from the Claude MCP bridge
@@ -361,12 +391,19 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
   // the title tracks the current file, so ignore index.html's <title>
   win.on("page-title-updated", (e) => e.preventDefault());
 
+  const presenter = createPresenter({ win, powerSaveBlocker });
+
   // Full screen hides the traffic lights, so the tab strip drops its left inset.
-  const sendChrome = (fullScreen) => {
-    if (!win.isDestroyed()) win.webContents.send("window-chrome", { fullScreen });
+  const sendChrome = (chrome) => {
+    if (!win.isDestroyed()) win.webContents.send("window-chrome", chrome);
   };
-  win.on("enter-full-screen", () => sendChrome(true));
-  win.on("leave-full-screen", () => sendChrome(false));
+  win.on("enter-full-screen", () => {
+    presenter.entered();
+    sendChrome({ fullScreen: true });
+  });
+  win.on("leave-full-screen", () =>
+    sendChrome({ fullScreen: false, endsPresentation: presenter.left() }),
+  );
 
   // the id is unavailable once the window is destroyed, so capture it for cleanup
   const webContentsId = win.webContents.id;
@@ -381,6 +418,7 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
     persistOpenTabs,
   });
   sessions.set(webContentsId, session);
+  presenters.set(webContentsId, presenter);
 
   win.on("close", (event) => {
     // synchronous and independent of the close handshake, which may still cancel the close
@@ -392,13 +430,20 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
   win.on("closed", () => {
     boundsPersister.cancel();
     sessions.delete(webContentsId);
+    presenter.stop();
+    presenters.delete(webContentsId);
     mcpRouter?.forgetWindow(webContentsId);
   });
-  win.webContents.on("render-process-gone", () => session.handleRendererGone());
-  // A reload drops the renderer's listener until it says it is ready again. Only the page itself
-  // counts: an embedded video loads in a frame of its own.
+  win.webContents.on("render-process-gone", () => {
+    presenter.stop();
+    session.handleRendererGone();
+  });
+  // A reload drops the renderer's listener until it says it is ready again, and ends a
+  // presentation. Only the page itself counts: an embedded video loads in a frame of its own.
   win.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) mcpRouter?.markNotReady(webContentsId);
+    if (!isMainFrame || isSameDocument) return;
+    mcpRouter?.markNotReady(webContentsId);
+    presenter.stop();
   });
 
   attachNavigationGuard(win.webContents, {
@@ -428,8 +473,23 @@ const buildMenu = () => {
     claudeEditsAllowed: claudeEditsAllowed(),
     setClaudeEditsAllowed: (allowed) => setClaudeEditsAllowed(allowed),
     showConnectToClaude: () => showConnectToClaude(),
+    slidesShown: slidesShown(),
+    setSlidesShown: (shown) => setSlidesShown(shown),
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+};
+
+// --- Slides panel ---
+
+// off until the user shows it, then as they left it
+const slidesShown = () => store?.get("showSlides") === true;
+
+const setSlidesShown = (shown) => {
+  store.set("showSlides", shown);
+  buildMenu();
+  for (const win of BrowserWindow.getAllWindows()) {
+    win.webContents.send("slides-shown-changed", shown);
+  }
 };
 
 // --- Claude (MCP bridge) ---

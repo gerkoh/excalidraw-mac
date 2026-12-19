@@ -52,6 +52,10 @@ export default function App() {
   const [configLoaded, setConfigLoaded] = useState(false);
   const [session, setSession] = useState(null);
   const [fullScreen, setFullScreen] = useState(false);
+  // View -> Show Slides; null until main answers, so a panel doesn't pop in after the drawing
+  const [slidesShown, setSlidesShown] = useState(null);
+  // the tab whose slides are being presented. It stays on screen whatever else opens meanwhile.
+  const [presentingId, setPresentingId] = useState(null);
   const sessionRef = useRef(null);
   const actionsRef = useRef(new Map());
   const [activeApi, setActiveApi] = useState(null);
@@ -80,6 +84,19 @@ export default function App() {
     };
     loadConfig();
   }, []);
+
+  useEffect(() => {
+    window.electronAPI.getSlidesShown().then(setSlidesShown, () => setSlidesShown(false));
+    return window.electronAPI.onSlidesShownChanged((_event, shown) => setSlidesShown(shown));
+  }, []);
+
+  const endPresentation = useCallback(() => setPresentingId(null), []);
+  const presenting = presentingId !== null && session?.tabs.some((tab) => tab.id === presentingId);
+  useEffect(() => {
+    if (!presenting) return undefined;
+    window.electronAPI.setPresenting(true);
+    return () => window.electronAPI.setPresenting(false);
+  }, [presenting]);
 
   // config.json `keepTextEditingOnAppSwitch`: on unless set to false
   const keepTextEditing = config ? config.keepTextEditingOnAppSwitch !== false : false;
@@ -174,6 +191,8 @@ export default function App() {
   useEffect(() => {
     return window.electronAPI.onWindowChrome((_event, chrome) => {
       setFullScreen(Boolean(chrome?.fullScreen));
+      // leaving full screen from the menu bar or the green button ends the presentation
+      if (chrome?.endsPresentation) setPresentingId(null);
     });
   }, []);
 
@@ -182,12 +201,20 @@ export default function App() {
     if (!menusReady) return undefined;
     const api = window.electronAPI;
     const unsubs = [
-      api.onMenuNewTab(() => addTab()),
+      // a tab command from the menu ends a presentation first, so what it does can be seen
+      api.onMenuNewTab(() => {
+        endPresentation();
+        addTab();
+      }),
       api.onMenuCloseTab(() => {
+        endPresentation();
         const current = sessionRef.current;
         if (current?.activeId) closeTabById(current.activeId);
       }),
-      api.onMenuOpen(() => openFromDialog()),
+      api.onMenuOpen(() => {
+        endPresentation();
+        openFromDialog();
+      }),
       // ⌘S on an untitled tab has no file to write, so it asks where to save, like ⌘⇧S
       api.onMenuSave(() => {
         const actions = actionsRef.current.get(sessionRef.current?.activeId);
@@ -196,6 +223,7 @@ export default function App() {
       }),
       api.onMenuSaveAs(() => actionsRef.current.get(sessionRef.current?.activeId)?.saveAs()),
       api.onMenuSelectTab((_event, { offset, number } = {}) => {
+        endPresentation();
         const current = sessionRef.current;
         if (!current) return;
         const next =
@@ -206,9 +234,11 @@ export default function App() {
       }),
       // main checks for room first; the popup covers a tab added in the meantime
       api.onOpenFile((_event, filePath) => {
+        endPresentation();
         if (openPath(filePath) === "full") api.showTabLimit();
       }),
       api.onActivateTab((_event, tabId) => {
+        endPresentation();
         const current = sessionRef.current;
         if (!current?.tabs.some((tab) => tab.id === tabId)) return;
         commit({ ...current, activeId: tabId });
@@ -235,7 +265,7 @@ export default function App() {
     ];
     return () => unsubs.forEach((unsub) => unsub?.());
     // Menus read the live session through sessionRef, so tab edits must not resubscribe.
-  }, [menusReady, addTab, closeTabById, openFromDialog, openPath, commit]);
+  }, [menusReady, addTab, closeTabById, openFromDialog, openPath, commit, endPresentation]);
 
   const onTabState = useCallback(
     (tabId, state) => {
@@ -285,32 +315,40 @@ export default function App() {
     activeId: session?.activeId,
   });
 
-  if (!session || theme === undefined || !configLoaded) return null;
+  if (!session || theme === undefined || !configLoaded || slidesShown === null) return null;
+
+  const shownId = presenting ? presentingId : session.activeId;
 
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
-      <TabBar
-        theme={theme}
-        tabs={session.tabs}
-        activeId={session.activeId}
-        claudeTabs={claude.claudeTabs}
-        trafficLights={!fullScreen}
-        onSelect={selectTab}
-        onClose={closeTabById}
-        onNew={addTab}
-      />
+      {!presenting && (
+        <TabBar
+          theme={theme}
+          tabs={session.tabs}
+          activeId={session.activeId}
+          claudeTabs={claude.claudeTabs}
+          trafficLights={!fullScreen}
+          onSelect={selectTab}
+          onClose={closeTabById}
+          onNew={addTab}
+        />
+      )}
       <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
         {session.tabs
           .filter((tab) => tab.loaded)
           .map((tab) => (
-            <CanvasLayer key={tab.id} active={tab.id === session.activeId}>
+            <CanvasLayer key={tab.id} active={tab.id === shownId}>
               <TabCanvas
                 tabId={tab.id}
                 startupPath={tab.initialFilePath}
                 config={config}
                 newDrawingAppState={newDrawing}
                 theme={theme}
-                active={tab.id === session.activeId}
+                active={tab.id === shownId}
+                slidesShown={slidesShown}
+                presenting={presenting && tab.id === presentingId}
+                onPresent={setPresentingId}
+                onEndPresentation={endPresentation}
                 onState={onTabState}
                 onReady={onReady}
                 onActiveApi={onActiveApi}
@@ -319,7 +357,7 @@ export default function App() {
               />
             </CanvasLayer>
           ))}
-        {claude.flash?.tabId === session.activeId && (
+        {!presenting && claude.flash?.tabId === session.activeId && (
           <EditHighlight
             key={claude.flash.key}
             flash={claude.flash}

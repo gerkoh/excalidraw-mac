@@ -54,6 +54,12 @@ describe("preload", () => {
     expect(Object.keys(api).sort()).toEqual(
       [
         "getConfig",
+        "getSlidesShown",
+        "setSlidesShown",
+        "onSlidesShownChanged",
+        "showSlideMenu",
+        "setPresenting",
+        "onMenuPresent",
         "readFile",
         "writeFile",
         "getOpenTabs",
