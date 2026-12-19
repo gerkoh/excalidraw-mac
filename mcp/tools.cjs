@@ -16,6 +16,11 @@ const fontFamily = z
   .describe('Font of text and labels: "hand-drawn" (default), "normal" or "code".');
 const textAlign = z.enum(["left", "center", "right"]);
 
+const slideImage = z
+  .boolean()
+  .optional()
+  .describe("The reply includes a picture of the slide; false leaves it out.");
+
 const elementSpec = z.object({
   id: z.string().optional().describe("Your own id for this element, so arrows can point at it."),
   type: z.enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line", "frame"]),
@@ -141,7 +146,9 @@ const TOOLS = [
       '"here" ("explain this", "expand this part"), they mean `selection`; if nothing is ' +
       'selected, they mean what is in `view` (its inView is "all", the ids in view, or a ' +
       "count). A large drawing comes back as an outline: its slides (frames) with their " +
-      "ids, titles and how much each holds. Read one slide by passing its id in `ids`.",
+      "ids, titles and how much each holds. Read one slide by passing its id in `ids`, or " +
+      "find elements by their words with `find`. To see how a slide looks, use view_drawing: " +
+      "a picture shows layout that a list of elements doesn't.",
     inputSchema: z.object({
       tabId,
       scope: z
@@ -156,6 +163,13 @@ const TOOLS = [
         .array(z.string())
         .optional()
         .describe("Only these elements; a frame id lists that slide with everything in it."),
+      find: z
+        .string()
+        .optional()
+        .describe(
+          "Only elements whose text or label contains this (case ignored), in a drawing of any " +
+            "size; each one's frameId is the slide it is on.",
+        ),
     }),
   },
   {
@@ -171,7 +185,6 @@ const TOOLS = [
         .optional()
         .describe("Only these elements; a frame id shows that slide with everything in it."),
     }),
-    image: true,
   },
   {
     name: "fit_view",
@@ -226,8 +239,8 @@ const TOOLS = [
       "change a slide, send the whole diagram again with `replace`: it is redrawn in the same " +
       "place, so never patch coordinates by hand. Write for a reader who glances: a label names " +
       "the step in 2 to 5 words, a slide has 5 to 9 boxes, and one slide makes one point. " +
-      "Detail and reasoning belong in your reply, not in the boxes. The reply carries `advice` " +
-      "when a slide is wordy or crowded: act on it.",
+      "Detail and reasoning belong in your reply, not in the boxes. The reply shows the slide " +
+      "as a picture, and carries `advice` when it is wordy or crowded: act on it.",
     inputSchema: z.object({
       tabId,
       nodes: z
@@ -319,6 +332,7 @@ const TOOLS = [
           "Id of a slide (frame) to redraw with this diagram. Everything in it is replaced; the " +
             "slide keeps its place, its order and its title unless you give a new one.",
         ),
+      image: slideImage,
     }),
   },
   {
@@ -347,6 +361,7 @@ const TOOLS = [
         .max(14)
         .describe('Rows of cells, left to right; "" leaves a cell empty.'),
       replace: z.string().optional().describe("Id of a slide (frame) to redraw with this table."),
+      image: slideImage,
     }),
   },
   {
@@ -533,7 +548,7 @@ const toToolResult = (tool, result) => {
       ],
     };
   }
-  if (tool.image) {
+  if (result.image) {
     const { image, mimeType, ...rest } = result;
     return {
       content: [

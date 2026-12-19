@@ -96,6 +96,8 @@ const resolveTab = (ctx, tabId) => {
 
 // The longest side of view_drawing's preview, which Claude reads as an image.
 const PREVIEW_MAX_SIDE = 1600;
+// One slide, sent back with every draw: enough to read its labels, at half the cost.
+const SLIDE_PREVIEW_MAX_SIDE = 1100;
 // The longest side of an exported PNG: sharp in a README or on a slide, without a wide
 // diagram at scale 2 becoming an 8000-pixel file.
 const EXPORT_MAX_SIDE = 4096;
@@ -219,12 +221,29 @@ const idsOf = (added) => added.filter((element) => !element.containerId).map((e)
 
 // What a drawn slide says back: its frame id (to look at it or redraw it), how its parts are
 // named, and advice when it is wordy or crowded.
-const slideReply = (tab, frameId, part, advice) => ({
-  tabId: tab.id,
-  slide: frameId,
-  ids: `${frameId}:${part}`,
-  ...(advice.length && { advice, fix: `Redraw with replace: "${frameId}".` }),
-});
+// It comes with a picture of the slide, so what was drawn is seen without another call.
+const slideReply = async (ctx, api, tab, frameId, part, advice, image) => {
+  const reply = {
+    tabId: tab.id,
+    slide: frameId,
+    ids: `${frameId}:${part}`,
+    ...(advice.length && { advice, fix: `Redraw with replace: "${frameId}".` }),
+  };
+  if (image === false) return reply;
+  try {
+    const { data } = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
+      format: "png",
+      scale: 2,
+      maxSide: SLIDE_PREVIEW_MAX_SIDE,
+      elements: withContents(api.getSceneElements(), [frameId]),
+    });
+    return { ...reply, image: data, mimeType: "image/png" };
+  } catch (err) {
+    // the slide is drawn either way
+    console.warn("[mcp] Could not render the slide:", err);
+    return reply;
+  }
+};
 
 const READ_SCOPES = ["all", "outline", "selection", "view"];
 // Past this many elements a full listing is tens of thousands of tokens, most of it unread.
@@ -258,7 +277,7 @@ const handlers = {
 
   // The elements, plus what the user has selected and what the window shows, so "explain
   // this" needs no ids. scope "selection" or "view" reads just that part of a big drawing.
-  read_drawing: async (ctx, { tabId, scope = "all", ids } = {}) => {
+  read_drawing: async (ctx, { tabId, scope = "all", ids, find } = {}) => {
     if (!READ_SCOPES.includes(scope)) {
       throw new Error(`Unknown scope "${scope}": use ${READ_SCOPES.join(", ")}.`);
     }
@@ -276,6 +295,14 @@ const handlers = {
       const wanted = new Set(withContents(api.getSceneElements(), ids).map((e) => e.id));
       if (wanted.size === 0) throw new Error("None of those ids are in the drawing.");
       return { ...about, ids, elements: summaries.filter((summary) => wanted.has(summary.id)) };
+    }
+    // Finding something by its words, in a drawing of any size; frameId says which slide.
+    if (typeof find === "string" && find.trim()) {
+      const needle = find.trim().toLowerCase();
+      const found = summaries.filter((summary) =>
+        (summary.text ?? summary.label ?? "").toLowerCase().includes(needle),
+      );
+      return { ...about, find, elements: found };
     }
     // A big drawing is read slide by slide: the outline first, then the slide that matters.
     const tooMany = scope === "all" && summaries.length > READ_ALL_LIMIT;
@@ -370,7 +397,10 @@ const handlers = {
 
   // With a title the diagram is one slide; the reply names its frame, which is what to pass
   // as `replace` to redraw it and as `ids` to look at it.
-  draw_diagram: async (ctx, { tabId, nodes, edges, direction, groups, title, replace } = {}) => {
+  draw_diagram: async (
+    ctx,
+    { tabId, nodes, edges, direction, groups, title, replace, image } = {},
+  ) => {
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
@@ -380,11 +410,13 @@ const handlers = {
     );
     showAdded(api, result.added);
     const advice = reviewDiagram({ nodes, edges });
-    if (result.frameId) return slideReply(tab, result.frameId, "<node id>", advice);
+    if (result.frameId) {
+      return slideReply(ctx, api, tab, result.frameId, "<node id>", advice, image);
+    }
     return { tabId: tab.id, addedIds: idsOf(result.added), ...(advice.length && { advice }) };
   },
 
-  draw_table: async (ctx, { tabId, columns, rows, title, replace } = {}) => {
+  draw_table: async (ctx, { tabId, columns, rows, title, replace, image } = {}) => {
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
@@ -393,7 +425,8 @@ const handlers = {
       (done) => idsOf(done.added),
     );
     showAdded(api, result.added);
-    return slideReply(tab, result.frameId, "r<row>c<column>", reviewTable({ columns, rows }));
+    const advice = reviewTable({ columns, rows });
+    return slideReply(ctx, api, tab, result.frameId, "r<row>c<column>", advice, image);
   },
 
   update_elements: async (ctx, { tabId, updates } = {}) => {

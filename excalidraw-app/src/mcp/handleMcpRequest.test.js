@@ -558,7 +558,12 @@ describe("handleMcpRequest", () => {
         tabId: "tab-1",
         slide: "slide-1",
         ids: "slide-1:<node id>",
+        // the slide as a picture, so it is seen without another call
+        image: "iVBORw0KGgo=",
+        mimeType: "image/png",
       });
+      expect(ctx.renderDrawing.mock.lastCall[1]).toMatchObject({ maxSide: 1100 });
+      expect(ctx.renderDrawing.mock.lastCall[1].elements).toHaveLength(6);
       expect(apis["tab-1"].updates).toHaveLength(1);
       const wordy = { ...flow, replace: "slide-1" };
       wordy.nodes = [{ id: "a", label: "One two three four five six seven" }];
@@ -576,11 +581,12 @@ describe("handleMcpRequest", () => {
         columns: ["", "Reply A", "Reply B"],
         rows: [["Cause", "Other account", "Preview only"]],
       };
-      expect(await handleMcpRequest(ctx, "draw_table", table)).toEqual({
+      expect(await handleMcpRequest(ctx, "draw_table", { ...table, image: false })).toEqual({
         tabId: "tab-1",
         slide: "slide-1",
         ids: "slide-1:r<row>c<column>",
       });
+      expect(ctx.renderDrawing).not.toHaveBeenCalled();
       const wordy = {
         replace: "slide-1",
         rows: [["One two three four five six seven eight nine"]],
@@ -633,6 +639,11 @@ describe("handleMcpRequest", () => {
         "slide-2:a",
         "slide-2:b",
         "slide-2:a-to-b-0",
+      ]);
+      const found = await handleMcpRequest(ctx, "read_drawing", { find: "REPORT" });
+      expect(found.elements.map((e) => [e.id, e.frameId])).toEqual([
+        ["slide-1:b", "slide-1"],
+        ["slide-2:b", "slide-2"],
       ]);
       const outline = await handleMcpRequest(ctx, "read_drawing", { scope: "outline" });
       expect(outline.elements).toBeUndefined();

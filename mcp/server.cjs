@@ -32,8 +32,8 @@ const createServer = ({ socketPath = defaultSocketPath(), call = callApp } = {})
         "slide and you redraw it with replace when it changes; rows and columns (a comparison, " +
         "steps with results, a timeline) with draw_table. add_elements is for notes on top. " +
         "Check your work through these tools, not by reading the file, which is saved a few " +
-        "seconds later. After drawing, look at that slide with view_drawing " +
-        "(ids: [the slide's id]) and act on any advice in the reply before you tell the user. " +
+        "seconds later. A slide tool's reply shows the slide: look at it, and act on any advice " +
+        "before you tell the user; view_drawing (ids: [a slide's id]) shows any other slide. " +
         "A slide is a titled frame: the user presents them (View > Present Slides) in reading " +
         "order (row by row, left to right) unless they reordered them, so frames shouldn't " +
         "overlap. To frame what is already drawn, pass its ids as a frame's children; never " +

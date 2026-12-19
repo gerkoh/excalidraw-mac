@@ -209,6 +209,11 @@ describe("tools", () => {
       note: "small",
     });
     expect(JSON.parse(far.content[1].text)).toEqual({ tabId: "t", note: "small" });
+    // a drawn slide comes back with its picture
+    const draw = TOOLS.find((tool) => tool.name === "draw_table");
+    const drawn = toToolResult(draw, { slide: "slide-1", image: "C", mimeType: "image/png" });
+    expect(drawn.content[0]).toEqual({ type: "image", data: "C", mimeType: "image/png" });
+    expect(JSON.parse(drawn.content[1].text)).toEqual({ slide: "slide-1" });
     const exportTool = TOOLS.find((tool) => tool.name === "export_image");
     const exported = toToolResult(exportTool, { path: "/d/plan.png", image: "BBB" });
     expect(JSON.parse(exported.content[0].text)).toEqual({ path: "/d/plan.png" });
