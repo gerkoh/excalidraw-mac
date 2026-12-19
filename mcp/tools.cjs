@@ -257,7 +257,8 @@ const TOOLS = [
               .max(100)
               .optional()
               .describe(
-                "One short line beside the box, for the one thing its label can't say " +
+                "One short line beside the box (to its right when the flow runs down, under it " +
+                  "when it runs across), for the one thing its label can't say " +
                   '("12-hour preview, not logged"). Most boxes need none.',
               ),
             kind: z
@@ -273,7 +274,15 @@ const TOOLS = [
               .optional()
               .describe(
                 'Who does this step ("Customer", "Agent", "Database"). Each actor gets its own ' +
-                  "colour and a key is drawn, so don't pick colours yourself.",
+                  "colour, on a node of any kind, and a key is drawn, so don't pick colours " +
+                  "yourself. A node without an actor is left uncoloured.",
+              ),
+            highlight: z
+              .boolean()
+              .optional()
+              .describe(
+                "Draws the box with a thick red outline: the one box the slide is about (the " +
+                  "contradiction, the step that fails). One a slide.",
               ),
             shape: z
               .enum(["rectangle", "ellipse", "diamond"])
@@ -291,7 +300,13 @@ const TOOLS = [
             to: z.string(),
             label: z.string().max(40).optional().describe('A word or two: "yes", "on error".'),
             style: z.enum(["solid", "dashed", "dotted"]).optional(),
-            twoWay: z.boolean().optional().describe("Arrowheads at both ends."),
+            twoWay: z
+              .boolean()
+              .optional()
+              .describe(
+                "One arrow with a head at each end. For a there-and-back with a label each " +
+                  "way, give two edges instead.",
+              ),
           }),
         )
         .max(160)
@@ -354,7 +369,7 @@ const TOOLS = [
         .array(z.string().max(40))
         .max(6)
         .optional()
-        .describe("Column headings, drawn as a coloured row."),
+        .describe('Column headings, drawn as a coloured row; "" leaves one out.'),
       rows: z
         .array(z.array(z.string().max(120)).max(6))
         .min(1)

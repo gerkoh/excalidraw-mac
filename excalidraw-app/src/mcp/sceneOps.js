@@ -7,7 +7,7 @@ import {
   getNonDeletedElements,
   newElementWith,
 } from "@excalidraw/excalidraw";
-import { NEW_SLIDE, slidesOf } from "../slides/slideModel";
+import { NEW_SLIDE, moveSlide, slidesOf } from "../slides/slideModel";
 
 // Scene edits Claude asks for over MCP, kept free of React and Electron so they can be tested.
 // Each function takes the current scene elements and returns the elements to set.
@@ -665,6 +665,8 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
       ...(fill && { backgroundColor: fill, fillStyle: "solid" }),
       // stored data (a file, a table, a saved run) rather than something that happens
       ...(node.kind === "data" && { strokeStyle: "dashed" }),
+      // the one box the slide is about
+      ...(node.highlight && { strokeColor: "#e03131", strokeWidth: 4 }),
     };
   });
 
@@ -941,6 +943,10 @@ export const reviewDiagram = ({ nodes, edges = [] }) => {
         'An arrow label is a word or two ("yes", "on error").',
     );
   }
+  const highlighted = nodes.filter((node) => node.highlight).length;
+  if (highlighted > 2) {
+    advice.push(`${highlighted} boxes are highlighted, so none stands out. Keep it to one.`);
+  }
   if (nodes.length > MAX_SLIDE_BOXES) {
     advice.push(
       `${nodes.length} boxes is more than a reader follows at once. Show the main path in 5 to ` +
@@ -1013,7 +1019,16 @@ export const drawTable = (existing, { title, replace, ...table }) => {
 const drawSlide = (existing, { title, replace }, layout) => {
   if (replace === undefined) {
     const slide = { id: slideIdFor(existing), title };
-    return { ...addElements(existing, layout(slide)), frameId: slide.id };
+    const { elements, added } = addElements(existing, layout(slide));
+    // Last in the deck, like a slide the user adds. Reading order alone would put a tall
+    // slide after shorter ones drawn later, since it reaches into the "row" below them.
+    const ordered = moveSlide(elements, slide.id, Infinity);
+    const addedIds = new Set(added.map((element) => element.id));
+    return {
+      elements: ordered,
+      added: ordered.filter((element) => addedIds.has(element.id)),
+      frameId: slide.id,
+    };
   }
   const before = new Map(existing.map((element) => [element.id, element]));
   const frame = before.get(replace);

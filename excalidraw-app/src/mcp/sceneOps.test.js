@@ -762,12 +762,34 @@ describe("a diagram as a slide", () => {
     expect(arrow.startBinding.elementId).toBe("slide-1:sure");
   });
 
+  it("outlines the one highlighted box in red, and objects to several", () => {
+    const nodes = [{ id: "a", highlight: true }, { id: "b" }];
+    const all = byId(drawDiagram([], { title: "T", nodes }).elements);
+    expect(all.get("slide-1:a")).toMatchObject({ strokeColor: "#e03131", strokeWidth: 4 });
+    expect(all.get("slide-1:b").strokeColor).toBe("#1e1e1e");
+    expect(reviewDiagram({ nodes })).toEqual([]);
+    const many = ["a", "b", "c"].map((id) => ({ id, highlight: true }));
+    expect(reviewDiagram({ nodes: many })[0]).toMatch(/3 boxes are highlighted/);
+  });
+
   it("draws a second slide beside the first, with the same node ids", () => {
     const first = drawDiagram([], flow).elements;
     const { elements, frameId } = drawDiagram(first, flow);
     expect(frameId).toBe("slide-2");
     const all = byId(elements);
     expect(all.get("slide-2").x).toBeGreaterThan(all.get("slide-1").x + all.get("slide-1").width);
+  });
+
+  it("keeps slides in the order they were drawn, whatever their heights", () => {
+    const short = { title: "Short", nodes: [{ id: "a" }] };
+    let elements = drawDiagram([], short).elements;
+    elements = drawDiagram(elements, flow).elements;
+    elements = drawDiagram(elements, short).elements;
+    expect(outlineDrawing(elements).slides.map((slide) => slide.id)).toEqual([
+      "slide-1",
+      "slide-2",
+      "slide-3",
+    ]);
   });
 
   it("redraws a slide in place, keeping the frame and dropping what was in it", () => {
