@@ -8,18 +8,27 @@ description: Test a change to the MCP tools by prompting another agent in Herdr 
 Calling a tool yourself doesn't show that an agent will pick it when the user asks in their own words. So play the
 user, and let another agent work out which tools to use.
 
-If `$HERDR_ENV` isn't 1, ask the user to open this session in Herdr so that the agents can talk to each other.
+`herdr agent list` works from any terminal on this Mac, also outside Herdr. If it lists no agents, ask the user to
+open one in Herdr.
 
-1. **Protect the user's drawings.** If the test needs content, copy a drawing to a temporary folder and open the
+Before installing the build, check that no other session is using the app: `herdr agent list` and `rex block ls`
+show who else is working, and `pgrep -fl excalidraw-mac.app/Contents/MacOS/excalidraw-mac$` shows a test copy
+running. Another session's test app has the same bundle id as the user's, so a quit sent by bundle id can close the
+wrong one. If someone is testing, ask them first, and leave `/Applications` alone until they are done.
+
+1. **Try the tools on a throwaway copy of the app first**, before the build goes to `/Applications`: start the
+   built binary with `--user-data-dir=<temp folder>` and call the tools over `<temp folder>/mcp.sock` with
+   `callApp` from `mcp/socketClient.cjs`. Stop it by the process id you started, never by bundle id.
+2. **Protect the user's drawings.** If the test needs content, copy a drawing to a temporary folder and open the
    copy with `open_file`. Keep a second copy to compare with afterwards.
-2. **Connect an idle agent to the new build.** An open session keeps the old tools until it reconnects.
+3. **Connect an idle agent to the new build.** An open session keeps the old tools until it reconnects.
 
    ```bash
    herdr agent list   # pane_id, agent_status and session id; yours is $HERDR_PANE_ID
    herdr agent prompt <pane> "/mcp reconnect excalidraw-mac"
    ```
 
-3. **Prompt it like the user:** short, casual, only the result they want. Don't name the tool or explain the
+4. **Prompt it like the user:** short, casual, only the result they want. Don't name the tool or explain the
    feature. Then send a follow-up that should use the feature without asking for it.
 
    ```bash
@@ -29,7 +38,10 @@ If `$HERDR_ENV` isn't 1, ask the user to open this session in Herdr so that the 
 
    For example, to test `new_tab`: "draw how DNS works, keep it separate from what i have open".
 
-4. **Check the result yourself**, not just the agent's report: the app with `list_tabs`, `read_drawing` and
+   Also ask the agent what it lacked: "what did you have to guess or work around?". Its answer names missing
+   inputs and unclear replies that the tool calls alone don't show.
+
+5. **Check the result yourself**, not just the agent's report: the app with `list_tabs`, `read_drawing` and
    `view_drawing`, the copy against the one you kept, and which tools the agent called.
 
    ```bash
@@ -38,5 +50,5 @@ If `$HERDR_ENV` isn't 1, ask the user to open this session in Herdr so that the 
      ~/.claude/projects/*/<session id>.jsonl | tail -20
    ```
 
-5. **If it picked the wrong tool, took a detour or needed a hint**, fix the tool descriptions in `mcp/tools.cjs` or
+6. **If it picked the wrong tool, took a detour or needed a hint**, fix the tool descriptions in `mcp/tools.cjs` or
    the instructions in `mcp/server.cjs`, rebuild, and test again. Use an agent that hasn't seen the hint.
