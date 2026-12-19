@@ -117,6 +117,8 @@ to. Don't build or test a temporary copy first.
    originals. Do the testing yourself instead of handing over a list of things to check.
 4. Reopen the app.
 
+If the MCP tools changed, also follow `.claude/skills/test-mcp/SKILL.md` after step 4.
+
 If the security policy blocks a feature, fix the feature or allow the one thing it needs. Don't add
 `unsafe-eval` or inline scripts, or turn a fuse back on (see Security in `README.md`).
 
