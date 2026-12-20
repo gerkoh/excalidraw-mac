@@ -409,6 +409,30 @@ describe("handleMcpRequest", () => {
     });
   });
 
+  it("puts code blocks on a slide, one under the other", async () => {
+    const { slide } = await handleMcpRequest(ctx, "draw_table", {
+      rows: [["a", "b"]],
+      title: "Fields",
+      image: false,
+    });
+    const read = async () =>
+      (await handleMcpRequest(ctx, "read_drawing_json", { ids: [slide] })).elements;
+    const frameBefore = (await read()).find((element) => element.id === slide);
+    const first = await handleMcpRequest(ctx, "insert_code", { code: "a: 1", frameId: slide });
+    const second = await handleMcpRequest(ctx, "insert_code", { code: "b: 2", frameId: slide });
+    const after = await read();
+    const find = (id) => after.find((element) => element.id === id);
+    const frame = find(slide);
+    // both are on the slide, the second under the first, and the slide grew to hold them
+    expect(find(first.id).y).toBeGreaterThan(find(`${slide}:r1c1`).y);
+    expect(find(second.id).y).toBeGreaterThan(find(first.id).y + find(first.id).height);
+    expect(frame.height).toBeGreaterThan(frameBefore.height);
+    expect(find(second.id).y + find(second.id).height).toBeLessThanOrEqual(frame.y + frame.height);
+    await expect(
+      handleMcpRequest(ctx, "insert_code", { code: "c: 3", frameId: "nope" }),
+    ).rejects.toThrow(/not a frame/);
+  });
+
   describe("insert_math", () => {
     it("puts a LaTeX formula at the given spot as one undo step, and read_drawing_json shows its LaTeX", async () => {
       const result = await handleMcpRequest(ctx, "insert_math", {

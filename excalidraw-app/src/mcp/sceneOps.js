@@ -1045,6 +1045,28 @@ const drawSlide = (existing, { title, replace, continues }, layout) => {
   };
 };
 
+// Puts an element that is already in the scene on a slide. With `below` it goes under what the
+// slide holds, at its left edge; otherwise it stays where it was put. The slide grows to hold it.
+const SLIDE_ROW_GAP = 24;
+export const putOnSlide = (existing, id, frameId, below) => {
+  const frame = existing.find((element) => element.id === frameId);
+  if (frame?.type !== "frame" || frame.isDeleted) {
+    throw new Error(`"${frameId}" is not a frame in this drawing.`);
+  }
+  const members = existing.filter((element) => element.frameId === frameId && !element.isDeleted);
+  const top = members.length
+    ? getCommonBounds(members)[3] + SLIDE_ROW_GAP
+    : frame.y + FRAME_PADDING;
+  const placed = below
+    ? existing.map((element) =>
+        element.id === id
+          ? newElementWith(element, { x: frame.x + FRAME_PADDING, y: top })
+          : element,
+      )
+    : existing;
+  return fitFrame(setFrame(placed, [id], frameId), frameId, frame);
+};
+
 // The other slides these slides lie over. A slide that grew (redrawn with more in it, or
 // holding longer text) keeps its corner, so it can reach into its neighbours.
 export const overlappedSlides = (elements, frameIds) => {

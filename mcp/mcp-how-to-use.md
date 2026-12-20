@@ -32,7 +32,7 @@ Every tool reads, writes or shows. A chain is usually read → write → show.
 | "this slide is too wordy", "simplify this"                               | `read_drawing_json` ids `[slide]` → `draw_diagram` or `draw_table` `replace` → `fit_view`                    | Redrawn in place; what was added by hand stays                                                                    |
 | "change this label", "make that box red"                                 | `read_drawing_json` selection → `update_elements`                                                            | One element: don't redraw the slide                                                                               |
 | "reword these boxes"                                                     | `update_elements` with `label` only                                                                          | The box and slide grow to fit: no height, no picture to check                                                     |
-| "show the fields / config / code on this slide"                          | `insert_code` per block → `update_elements` `frameId`                                                        | Two steps today: `insert_code` can't name the slide                                                               |
+| "show the fields / config / code on this slide"                          | `insert_code` with `frameId`, once per block                                                                 | Each goes under what the slide holds; the slide grows                                                             |
 | "combine these two slides"                                               | `read_drawing_json` ids `[both]` → `draw_*` `replace` one → `delete_elements` the other → `arrange_slides`   | Merging beats adding: ask before deleting what the user drew by hand                                              |
 | "update the slides to match what changed"                                | `read_drawing_json` find `X` → `draw_*` `replace` or `update_elements` per hit                               | `find` gives each hit's slide, so no outline is needed first                                                      |
 | "add a note here"                                                        | `read_drawing_json` ids `[slide]` → `add_elements` with `frameId`                                            | Coordinates are kept as given                                                                                     |
@@ -64,16 +64,16 @@ Every tool reads, writes or shows. A chain is usually read → write → show.
 
 From one long real session (428 calls over three days, the last 181 with the tools as they are now).
 
-| What the numbers say                                                                       | What follows                                                                    |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| A request took 3.8 calls on average                                                        | The chains above are the cost: shortening one saves more than shrinking a reply |
-| A new slide was 4 calls every time: draw → `update_slides` → `arrange_slides` → `fit_view` | Fixed: `draw_*` takes `after` and `section` and arranges                        |
-| 8 of 31 rewordings also sent a height or width, and half were followed by a picture        | Fixed: a reworded box grows; `overflow` replaces the check                      |
-| 12 of 21 `arrange_slides` calls had no arguments, sent in case a slide had grown           | Fixed: `overlaps` in a reply says when it is needed                             |
-| 29 pictures of the whole drawing early on, too small to read                               | Fixed: one slide at a time; a draw's reply is already a picture                 |
-| Reads returned the most text, about 5 KB each, mostly to learn ids and current words       | Candidate: a read that returns only ids and words                               |
-| `insert_code` ran three times in a row, then `update_elements` to frame the blocks         | Candidate: `insert_code` takes `frameId`                                        |
-| Half the requests that changed something ended without `fit_view`                          | When `inView` is true there is nothing to show                                  |
+| What the numbers say                                                                                   | What follows                                                                    |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| A request took 3.8 calls on average                                                                    | The chains above are the cost: shortening one saves more than shrinking a reply |
+| A new slide was 4 calls every time: draw → `update_slides` → `arrange_slides` → `fit_view`             | Fixed: `draw_*` takes `after` and `section` and arranges                        |
+| 8 of 31 rewordings also sent a height or width, and half were followed by a picture                    | Fixed: a reworded box grows; `overflow` replaces the check                      |
+| 12 of 21 `arrange_slides` calls had no arguments, sent in case a slide had grown                       | Fixed: `overlaps` in a reply says when it is needed                             |
+| 29 pictures of the whole drawing early on, too small to read                                           | Fixed: one slide at a time; a draw's reply is already a picture                 |
+| Reads returned the most text, about 5 KB each, mostly to learn ids and current words                   | Candidate: a read that returns only ids and words                               |
+| `insert_code` ran three times in a row, each placed by x/y, then `update_elements` to frame the blocks | Fixed: `insert_code` takes `frameId` and places itself                          |
+| Half the requests that changed something ended without `fit_view`                                      | When `inView` is true there is nothing to show                                  |
 
 ## Seen going wrong
 

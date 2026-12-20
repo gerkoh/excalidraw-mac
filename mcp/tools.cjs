@@ -42,6 +42,15 @@ const slidePlace = {
   skip: z.boolean().optional().describe("true leaves the slide out when presenting."),
 };
 
+// For a formula, graph or code block: the slide it belongs on.
+const onSlideId = z
+  .string()
+  .optional()
+  .describe(
+    "Id of the slide (frame) to put it on. Without x/y it goes under what the slide already " +
+      "holds, and the slide grows to hold it. New ones only.",
+  );
+
 const elementSpec = z.object({
   id: z.string().optional().describe("Your own id for this element, so arrows can point at it."),
   type: z.enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line", "frame"]),
@@ -594,6 +603,7 @@ const TOOLS = [
         .optional()
         .describe("Text size in px, default 20 (Excalidraw's normal text). New formulas only."),
       replace: z.string().optional().describe("Id of a formula to redraw with this LaTeX."),
+      frameId: onSlideId,
     }),
   },
   {
@@ -631,6 +641,7 @@ const TOOLS = [
       width: z.number().min(160).max(1600).optional().describe("Default 480 (new graphs)."),
       height: z.number().min(120).max(1200).optional().describe("Default 320 (new graphs)."),
       replace: z.string().optional().describe("Id of a graph to redraw with these functions."),
+      frameId: onSlideId,
     }),
   },
   {
@@ -641,7 +652,7 @@ const TOOLS = [
       "is a picture that keeps its code: read_drawing_json lists it as an image with `code`, and " +
       "the user can double-click it to edit. Languages: cpp, python, markdown, c, javascript, " +
       "typescript, bash, json, yaml, sql, plaintext (aliases such as c++ or md work). Without " +
-      "x/y it goes in the middle of the user's view. To change a block, pass its id as " +
+      "x/y it goes in the middle of the user's view, or with `frameId` under what that slide holds. To change a block, pass its id as " +
       "`replace` with the full new code; it is redrawn in place, at the size the user gave it. " +
       "Each call is one undo step.",
     inputSchema: z.object({
@@ -660,6 +671,7 @@ const TOOLS = [
         .optional()
         .describe("Text size in px, default 16. New blocks only."),
       replace: z.string().optional().describe("Id of a code block to redraw with this code."),
+      frameId: onSlideId,
     }),
   },
   {

@@ -31,6 +31,7 @@ import {
   drawTable,
   outlineDrawing,
   overlappedSlides,
+  putOnSlide,
   summarizeElements,
   updateElements,
 } from "./sceneOps";
@@ -70,10 +71,23 @@ const describeTab = (tab, activeId) => ({
 const round = (value) => Math.round(value * 100) / 100;
 const drawingPath = (filePath) => (/\.(png|svg)$/i.test(filePath ?? "") ? null : filePath);
 
+// Where a new formula, graph or code block goes when a slide is named for it. One that is
+// redrawn stays where it is.
+const onSlide = ({ frameId, replace, x, y }) =>
+  frameId === undefined || replace !== undefined
+    ? undefined
+    : { frameId, below: x === undefined && y === undefined };
+
 // Puts a new or redrawn formula, graph or code block into the scene as one undo step.
-const placeMathImage = (ctx, api, tab, result) => {
+// With `on`, a new one goes on that slide: where x/y say, or else under what the slide holds.
+const placeMathImage = (ctx, api, tab, result, on) => {
   api.addFiles([result.file]);
-  applyScene(api, result.elements);
+  applyScene(
+    api,
+    on?.frameId === undefined
+      ? result.elements
+      : putOnSlide(result.elements, result.element.id, on.frameId, on.below),
+  );
   ctx.markClaudeEdit(tab.id, [result.element.id]);
   const { id, width, height } = result.element;
   return {
@@ -82,6 +96,7 @@ const placeMathImage = (ctx, api, tab, result) => {
     width: round(width),
     height: round(height),
     ...inViewOf(api, [id]),
+    ...overlapsOf(api, [id]),
   };
 };
 
@@ -627,7 +642,7 @@ const handlers = {
   },
 
   // Renders first, so LaTeX that can't be read fails before anything changes.
-  insert_math: async (ctx, { tabId, latex, x, y, color, fontSize, replace } = {}) => {
+  insert_math: async (ctx, { tabId, latex, x, y, color, fontSize, replace, frameId } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
     const scene = api.getSceneElementsIncludingDeleted();
@@ -650,13 +665,13 @@ const handlers = {
         y,
       });
     }
-    return placeMathImage(ctx, api, tab, result);
+    return placeMathImage(ctx, api, tab, result, onSlide({ frameId, replace, x, y }));
   },
 
   // Plots before anything changes, so a function that can't be read fails cleanly.
   plot_graph: async (
     ctx,
-    { tabId, functions, xRange = [-10, 10], yRange, x, y, width, height, replace } = {},
+    { tabId, functions, xRange = [-10, 10], yRange, x, y, width, height, replace, frameId } = {},
   ) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
@@ -677,11 +692,11 @@ const handlers = {
       const rendered = renderPlot({ ...plot, width, height });
       result = insertGraph(scene, api.getAppState(), plot, rendered, { x, y });
     }
-    return placeMathImage(ctx, api, tab, result);
+    return placeMathImage(ctx, api, tab, result, onSlide({ frameId, replace, x, y }));
   },
 
   // Highlights first, so a language it doesn't know fails before anything changes.
-  insert_code: async (ctx, { tabId, code, language, x, y, fontSize, replace } = {}) => {
+  insert_code: async (ctx, { tabId, code, language, x, y, fontSize, replace, frameId } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
     const scene = api.getSceneElementsIncludingDeleted();
@@ -703,7 +718,7 @@ const handlers = {
       const block = { source: code, language: language ?? "plaintext" };
       result = insertCode(scene, api.getAppState(), block, rendered, { x, y });
     }
-    return placeMathImage(ctx, api, tab, result);
+    return placeMathImage(ctx, api, tab, result, onSlide({ frameId, replace, x, y }));
   },
 
   delete_elements: async (ctx, { tabId, ids } = {}) => {
