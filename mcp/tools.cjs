@@ -252,9 +252,9 @@ const TOOLS = [
       "the drawing. Give a `title` and it is one slide: a titled frame whose id comes back as " +
       "`slide`, last in the deck. To change a slide, send the whole diagram again with " +
       "`replace`: what this tool drew is redrawn in the same place, and anything added to the " +
-      "slide by hand is kept. To build a diagram up over several slides, draw each stage as " +
-      "its own slide and reuse the node ids: when presented, a node with the same id on the " +
-      "next slide moves to its new place and the new ones fade in. The reply shows the slide as a picture, and `inView` says whether " +
+      "slide by hand is kept. Slides are separate unless you say otherwise: only when the user " +
+      "wants one diagram built up or walked through over several slides, draw each stage as " +
+      "its own slide with `continues` set to the slide before it and the same node ids. The reply shows the slide as a picture, and `inView` says whether " +
       "the user can see it.",
     inputSchema: z.object({
       tabId,
@@ -359,6 +359,16 @@ const TOOLS = [
         .describe(
           "Id of a slide (frame) to redraw with this diagram. Everything in it is replaced; the " +
             "slide keeps its place, its order and its title unless you give a new one.",
+        ),
+      continues: z
+        .string()
+        .optional()
+        .describe(
+          "Id of the slide this one is the next stage of. A node with the same id on both is " +
+            "then the same thing: presented one after the other, it moves to its new place " +
+            "while new nodes fade in, and read_drawing_json shows the pair with the same " +
+            "`sameAs`. The two slides must be next to each other in the deck. Leave it out for " +
+            "a diagram of its own; redrawing with `replace` and no `continues` removes the link.",
         ),
       image: slideImage,
     }),

@@ -460,12 +460,12 @@ const handlers = {
   // as `replace` to redraw it and as `ids` to look at it.
   draw_diagram: async (
     ctx,
-    { tabId, nodes, edges, direction, groups, title, replace, image } = {},
+    { tabId, nodes, edges, direction, groups, title, replace, continues, image } = {},
   ) => {
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
-      (scene) => drawDiagram(scene, { nodes, edges, direction, groups, title, replace }),
+      (scene) => drawDiagram(scene, { nodes, edges, direction, groups, title, replace, continues }),
       { nodes, edges, groups, title },
       (done) => idsOf(done.added),
     );

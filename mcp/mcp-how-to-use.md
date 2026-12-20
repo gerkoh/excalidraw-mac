@@ -22,15 +22,15 @@ Every tool reads, writes or shows. A chain is usually read → write → show.
 
 ## Drawing
 
-| The user asks                                                | Calls, in order                                                                           | Notes                                                                |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| "draw how X works" (a flow, steps, a tree)                   | `list_tabs` → `draw_diagram` with a title → `fit_view` ids `[slide]`                      | The reply already shows the slide; no second look needed             |
-| "compare A and B", "list the steps and results"              | `draw_table` with a title → `fit_view` ids `[slide]`                                      | Rows and columns, not boxes                                          |
-| "build this up step by step", "reveal it one part at a time" | `draw_diagram` once per stage, each with a title and the same node ids                    | Presented, shared nodes move to their new place and new ones fade in |
-| "this slide is too wordy", "simplify this"                   | `read_drawing_json` ids `[slide]` → `draw_diagram` or `draw_table` `replace` → `fit_view` | Redrawn in place; what was added by hand stays                       |
-| "change this label", "make that box red"                     | `read_drawing_json` selection → `update_elements`                                         | One element: don't redraw the slide                                  |
-| "add a note here"                                            | `read_drawing_json` ids `[slide]` → `add_elements` with `frameId`                         | Coordinates are kept as given                                        |
-| "keep it separate from what I have open"                     | `new_tab` → draw → `save_as`                                                              |                                                                      |
+| The user asks                                                            | Calls, in order                                                                                              | Notes                                                                                                             |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| "draw how X works" (a flow, steps, a tree)                               | `list_tabs` → `draw_diagram` with a title → `fit_view` ids `[slide]`                                         | The reply already shows the slide; no second look needed                                                          |
+| "compare A and B", "list the steps and results"                          | `draw_table` with a title → `fit_view` ids `[slide]`                                                         | Rows and columns, not boxes                                                                                       |
+| "build this up step by step", "walk me through this system part by part" | `draw_diagram` once per stage, each with a title, the same node ids, and `continues` set to the stage before | Presented, shared nodes move to their new place and new ones fade in. Without `continues` slides are never linked |
+| "this slide is too wordy", "simplify this"                               | `read_drawing_json` ids `[slide]` → `draw_diagram` or `draw_table` `replace` → `fit_view`                    | Redrawn in place; what was added by hand stays                                                                    |
+| "change this label", "make that box red"                                 | `read_drawing_json` selection → `update_elements`                                                            | One element: don't redraw the slide                                                                               |
+| "add a note here"                                                        | `read_drawing_json` ids `[slide]` → `add_elements` with `frameId`                                            | Coordinates are kept as given                                                                                     |
+| "keep it separate from what I have open"                                 | `new_tab` → draw → `save_as`                                                                                 |                                                                                                                   |
 
 ## The deck
 
@@ -65,3 +65,4 @@ Kept so the same detour isn't designed back in.
 | An agent mid-session never saw the preferences     | They come with the next reply, not only with `list_tabs`         |
 | A call in an older shape succeeded and did nothing | Unknown arguments are refused                                    |
 | Slides came out wordy and snaking                  | The user's preferences file, not rules inside the tools          |
+| Two tables drawn one after the other were linked   | Links only with `continues`; they show as `sameAs` in the read   |

@@ -402,7 +402,14 @@ const newId = () => window.crypto.randomUUID().replaceAll("-", "").slice(0, 21);
 // between the copied elements point at the copies; arrows to things outside let go.
 // What ties an element to its copies on other slides: the id of the one first copied. While
 // presenting, an element carried over from the slide before moves to its new place.
-export const carryKey = (element) => element.customData?.carry ?? element.id;
+export const carryKey = (element) => {
+  const carry = element.customData?.carry;
+  // For a few builds the slide tools linked every node to the node with its id on any other
+  // slide, asked or not, which tied unrelated tables and diagrams together. Those links are a
+  // drawn element carrying its own id's ending, and no longer count.
+  if (!carry || (element.customData.drawn && element.id.endsWith(`:${carry}`))) return element.id;
+  return carry;
+};
 
 // Copies of elements, moved by (dx, dy), linked to each other and not to the originals: ids,
 // groups, labels and arrows all point at the copies. Each copy is carried over from its original.

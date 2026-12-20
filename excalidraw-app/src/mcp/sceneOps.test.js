@@ -845,18 +845,36 @@ describe("a diagram as a slide", () => {
     );
   });
 
-  it("marks a node as the same thing as the node with its id on another slide", () => {
+  it("links a node to the node with its id on the slide it continues, and only then", () => {
     const one = drawDiagram([], flow).elements;
-    const two = drawDiagram(one, { ...flow, title: "Next" }).elements;
+    const apart = drawDiagram(one, { ...flow, title: "Another" }).elements;
+    expect(byId(apart).get("slide-2:ticket").customData).toEqual({ drawn: true });
+    const two = drawDiagram(apart, { ...flow, title: "Next", continues: "slide-1" }).elements;
     const all = byId(two);
-    expect(all.get("slide-1:ticket").customData.carry).toBe("ticket");
-    expect(all.get("slide-2:ticket").customData.carry).toBe("ticket");
-    // and still after the slide is redrawn
-    const again = drawDiagram(two, { replace: "slide-2", nodes: [{ id: "ticket" }] }).elements;
-    expect(byId(again).get("slide-2:ticket").customData).toMatchObject({
-      drawn: true,
-      carry: "ticket",
-    });
+    expect(all.get("slide-1:ticket").customData.carry).toBeUndefined();
+    expect(all.get("slide-3:ticket").customData.carry).toBe("slide-1:ticket");
+    // a third stage follows the same thing on, and the read shows which are which
+    const three = drawDiagram(two, { ...flow, title: "Last", continues: "slide-3" }).elements;
+    expect(byId(three).get("slide-4:ticket").customData.carry).toBe("slide-1:ticket");
+    const read = new Map(summarizeElements(three).map((element) => [element.id, element.sameAs]));
+    expect(read.get("slide-3:ticket")).toBe("slide-1:ticket");
+    expect(read.get("slide-4:ticket")).toBe("slide-1:ticket");
+    expect(read.get("slide-2:ticket")).toBeUndefined();
+    // redrawn without it, the slide is on its own again
+    const again = drawDiagram(three, { replace: "slide-3", nodes: [{ id: "ticket" }] }).elements;
+    expect(byId(again).get("slide-3:ticket").customData).toEqual({ drawn: true });
+    expect(() => drawDiagram(one, { ...flow, title: "x", continues: "nope" })).toThrow(
+      /not a slide/,
+    );
+    expect(() => drawDiagram(one, { ...flow, replace: "slide-1", continues: "slide-1" })).toThrow(
+      /continue itself/,
+    );
+  });
+
+  it("never links two tables", () => {
+    const table = { title: "T", columns: ["a", "b"], rows: [["1", "2"]] };
+    const two = drawTable(drawTable([], table).elements, table).elements;
+    expect(two.filter((element) => element.customData?.carry)).toEqual([]);
   });
 
   it("redraws a slide in place, keeping the frame and dropping what was in it", () => {

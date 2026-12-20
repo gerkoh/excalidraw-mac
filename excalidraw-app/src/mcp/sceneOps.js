@@ -20,6 +20,7 @@ import {
   setSectionSkipped,
   setSlideSection,
   setSlideSkipped,
+  carryKey,
   slidesOf,
   withOrder,
 } from "../slides/slideModel";
@@ -55,6 +56,9 @@ export const summarizeElements = (elements) => {
           height: round(element.height),
         };
         if (element.type === "text") summary.text = element.text;
+        // linked to its copy on a neighbouring slide: the two share this, and move as one thing
+        // when presented
+        if (carryKey(element) !== element.id) summary.sameAs = carryKey(element);
         // a LaTeX formula (an image that keeps its source), from insert_math or the dialog
         if (element.type === "image" && typeof element.customData?.latex === "string") {
           summary.latex = element.customData.latex;
@@ -915,9 +919,11 @@ const slideIdFor = (existing) => {
 
 // Draws a diagram from nodes and edges. With a title it is one slide (a titled frame), and
 // with `replace` it takes the place of a slide that is already there.
-export const drawDiagram = (existing, { title, replace, ...diagram }) => {
+export const drawDiagram = (existing, { title, replace, continues, ...diagram }) => {
   if (replace === undefined && !title) return addElements(existing, layoutDiagram(diagram));
-  return drawSlide(existing, { title, replace }, (slide) => layoutDiagram({ ...diagram, slide }));
+  return drawSlide(existing, { title, replace, continues }, (slide) =>
+    layoutDiagram({ ...diagram, slide }),
+  );
 };
 
 // A table is always a slide.
@@ -930,18 +936,37 @@ export const drawTable = (existing, { title, replace, ...table }) => {
 // of a slide that is already there: the frame stays, with its id and place among the slides,
 // and what was in it goes.
 // What a slide tool drew is marked as its own, so that a redraw replaces these and nothing
-// else, and as the same thing as the node with that id on other slides: a deck that builds a
-// diagram up slide by slide moves each box to its new place when presented (see carryKey).
-const asDrawn = (element, slideId) => {
-  const own = element.id.startsWith(`${slideId}:`) ? element.id.slice(slideId.length + 1) : null;
-  const carry = element.customData?.carry ?? own;
+// else. Only when the slide `continues` another is a node the same thing as the node with its
+// id there, which is what moves it to its new place when the two are presented (see carryKey):
+// two diagrams or tables that happen to sit next to each other share nothing.
+const asDrawn = (element, slideId, earlier) => {
+  const data = { ...element.customData };
+  delete data.carry;
+  const twin = earlier?.get(element.id.slice(slideId.length + 1));
   return {
     ...element,
-    customData: { ...element.customData, drawn: true, ...(carry && { carry }) },
+    customData: { ...data, drawn: true, ...(twin && { carry: carryKey(twin) }) },
   };
 };
 
-const drawSlide = (existing, { title, replace }, layout) => {
+// What is on the slide this one continues, by the id each was drawn under.
+const earlierOn = (existing, continues) => {
+  if (continues === undefined) return null;
+  const live = getNonDeletedElements(existing);
+  if (!slidesOf(live).some((slide) => slide.id === continues))
+    throw new Error(NOT_A_SLIDE(continues));
+  return new Map(
+    live
+      .filter((element) => element.frameId === continues && element.id.startsWith(`${continues}:`))
+      .map((element) => [element.id.slice(continues.length + 1), element]),
+  );
+};
+
+const drawSlide = (existing, { title, replace, continues }, layout) => {
+  const earlier = earlierOn(existing, continues);
+  if (continues !== undefined && continues === replace) {
+    throw new Error(`Slide "${replace}" can't continue itself.`);
+  }
   if (replace === undefined) {
     const slide = { id: slideIdFor(existing), title };
     const { elements, added } = addElements(existing, layout(slide));
@@ -950,7 +975,9 @@ const drawSlide = (existing, { title, replace }, layout) => {
     const addedIds = new Set(added.map((element) => element.id));
     const deck = slidesOf(getNonDeletedElements(existing)).map((other) => other.id);
     const ordered = withOrder(elements, [...deck, slide.id]).map((element) =>
-      addedIds.has(element.id) && element.id !== slide.id ? asDrawn(element, slide.id) : element,
+      addedIds.has(element.id) && element.id !== slide.id
+        ? asDrawn(element, slide.id, earlier)
+        : element,
     );
     return {
       elements: ordered,
@@ -1004,7 +1031,7 @@ const drawSlide = (existing, { title, replace }, layout) => {
     // look older than the one it replaces
     if (!addedIds.has(element.id)) return element;
     const previous = before.get(element.id);
-    const drawn = asDrawn(element, replace);
+    const drawn = asDrawn(element, replace, earlier);
     return previous ? { ...drawn, version: previous.version + 2 } : drawn;
   });
   return {

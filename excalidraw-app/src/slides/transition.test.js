@@ -69,6 +69,16 @@ describe("planTransition", () => {
     expect(carryLinks([frame("a", 0), el("box", "a")])).toEqual([]);
   });
 
+  it("doesn't count the links the slide tools once made without being asked", () => {
+    const old = (id, frameId, name) =>
+      el(id, frameId, { customData: { drawn: true, carry: name } });
+    const elements = [
+      old("slide-1:r1c1", "slide-1", "r1c1"),
+      old("slide-2:r1c1", "slide-2", "r1c1"),
+    ];
+    expect(planTransition(elements, "slide-1", "slide-2")).toBeNull();
+  });
+
   it("is nothing when the slides share nothing", () => {
     expect(planTransition([el("x", "a"), el("y", "b")], "a", "b")).toBeNull();
   });
