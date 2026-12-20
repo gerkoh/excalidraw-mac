@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import "../test/excalidrawTextStubs";
+
+const { planTransition } = await import("./transition");
+
+const el = (id, frameId, more = {}) => ({ id, type: "rectangle", frameId, x: 0, y: 0, ...more });
+const carried = (id, frameId, from, more = {}) =>
+  el(id, frameId, { customData: { carry: from }, ...more });
+const ids = (parts) => parts.map((part) => part.id);
+
+describe("planTransition", () => {
+  it("pairs what was carried over, with its label, and leaves the rest to fade", () => {
+    const elements = [
+      el("box", "a"),
+      el("box-label", "a", { type: "text", containerId: "box" }),
+      el("old", "a"),
+      carried("box2", "b", "box"),
+      carried("box2-label", "b", "box-label", { type: "text", containerId: "box2" }),
+      el("new", "b"),
+      el("new-label", "b", { type: "text", containerId: "new" }),
+      el("gone", "b", { isDeleted: true }),
+      el("elsewhere", "c"),
+    ];
+    const plan = planTransition(elements, "a", "b");
+    expect(plan.pairs).toHaveLength(1);
+    expect(ids(plan.pairs[0].from)).toEqual(["box", "box-label"]);
+    expect(ids(plan.pairs[0].to)).toEqual(["box2", "box2-label"]);
+    expect(ids(plan.restFrom)).toEqual(["old"]);
+    expect(ids(plan.restTo)).toEqual(["new", "new-label"]);
+    // and the same pair on the way back
+    const back = planTransition(elements, "b", "a");
+    expect(ids(back.pairs[0].from)).toEqual(["box2", "box2-label"]);
+    expect(ids(back.restTo)).toEqual(["old"]);
+  });
+
+  it("follows a thing through copies of copies", () => {
+    const elements = [carried("second", "b", "first"), carried("third", "c", "first")];
+    expect(planTransition(elements, "b", "c").pairs).toHaveLength(1);
+  });
+
+  it("leaves arrows and lines to fade, as a picture of one can't change shape", () => {
+    const elements = [
+      el("box", "a"),
+      el("arrow", "a", { type: "arrow" }),
+      carried("box2", "b", "box"),
+      carried("arrow2", "b", "arrow", { type: "arrow" }),
+    ];
+    const plan = planTransition(elements, "a", "b");
+    expect(plan.pairs).toHaveLength(1);
+    expect(ids(plan.restFrom)).toEqual(["arrow"]);
+    expect(ids(plan.restTo)).toEqual(["arrow2"]);
+  });
+
+  it("is nothing when the slides share nothing", () => {
+    expect(planTransition([el("x", "a"), el("y", "b")], "a", "b")).toBeNull();
+  });
+
+  it("doesn't guess between two copies of one thing on the same slide", () => {
+    const elements = [
+      el("box", "a"),
+      el("solo", "a"),
+      carried("left", "b", "box"),
+      carried("right", "b", "box"),
+      carried("solo2", "b", "solo"),
+    ];
+    const plan = planTransition(elements, "a", "b");
+    expect(plan.pairs.map((pair) => ids(pair.from))).toEqual([["solo"]]);
+    expect(ids(plan.restFrom)).toEqual(["box"]);
+    expect(ids(plan.restTo)).toEqual(["left", "right"]);
+  });
+});

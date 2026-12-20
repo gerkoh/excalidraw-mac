@@ -40,6 +40,25 @@
   filter: invert(93%) hue-rotate(180deg);
 }
 
+/* The move between two slides that share elements: pictures of both, over the canvas and under
+   the controls, coloured like the canvas. */
+.stage-sprites {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage-sprites[data-theme="dark"] {
+  filter: invert(93%) hue-rotate(180deg);
+}
+
+.stage-sprite {
+  position: absolute;
+  display: block;
+  will-change: left, top, width, height, opacity;
+}
+
 /* B: a black screen, to bring the attention back to the speaker */
 .stage[data-blank] {
   background: #000;

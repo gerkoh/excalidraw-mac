@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CaptureUpdateAction, hashElementsVersion } from "@excalidraw/excalidraw";
 import { playableSlides, startIndex } from "./slideModel";
+import { drawTransition, planTransition, playTransition } from "./transition";
 import {
   GLIDE_MS,
   between,
@@ -59,6 +60,7 @@ export default function PresentationStage({
 }) {
   const rootRef = useRef(null);
   const coverRef = useRef(null);
+  const spritesRef = useRef(null);
   const barRef = useRef(null);
   const [slides, setSlides] = useState(() => playableSlides(api.getSceneElements()));
   const [index, setIndex] = useState(() => startIndex(api.getSceneElements(), startId));
@@ -71,6 +73,10 @@ export default function PresentationStage({
   const [background, setBackground] = useState(() => api.getAppState().viewBackgroundColor);
   // how far into the slide the view is zoomed: 1 is the whole slide
   const [zoom, setZoom] = useState(1);
+  // counts the drawing's changes, so the pictures for the next move are drawn again
+  const [edits, setEdits] = useState(0);
+  // the moves to the slides either side, drawn ahead of time, and the one playing now
+  const moves = useRef({ ready: new Map(), stop: null });
   // what the callbacks below read, always current. `base` is the camera of the whole slide.
   const live = useRef({ slides, index, camera: null, base: null, frame: 0, pointer: null });
 
@@ -99,6 +105,7 @@ export default function PresentationStage({
   const glideTo = useCallback(
     (to, { glide }) => {
       window.cancelAnimationFrame(live.current.frame);
+      moves.current.stop?.();
       const from = live.current.camera;
       if (!glide || !from || reducedMotion()) {
         live.current.arriving = false;
@@ -118,14 +125,41 @@ export default function PresentationStage({
   );
 
   // a slide is always arrived at whole: zooming is within the slide being shown
+  const zoomedIn = useCallback(() => {
+    const { camera, base, arriving } = live.current;
+    return Boolean(camera && base && !arriving && zoomOf(camera, base) > 1.001);
+  }, []);
+
+  // Between two slides that share elements (see transition.js) the camera cuts, under pictures
+  // of both slides in which what they share travels to its new place.
   const moveTo = useCallback(
     (slide, options) => {
-      const to = cameraFor(slide, size());
+      const view = size();
+      const to = cameraFor(slide, view);
+      const from = live.current.base;
+      const fromId = live.current.shownId;
+      // asked before the new slide becomes what "zoomed in" is measured against
+      const zoomed = zoomedIn();
       live.current.base = to;
-      live.current.arriving = true;
-      glideTo(to, options);
+      live.current.shownId = slide.id;
+      const drawn = options.glide && moves.current.ready.get(`${fromId}>${slide.id}`);
+      if (!drawn || !from || reducedMotion() || zoomed) {
+        live.current.arriving = true;
+        glideTo(to, options);
+        return;
+      }
+      glideTo(to, { glide: false });
+      moves.current.stop = playTransition(spritesRef.current, drawn, {
+        from,
+        to,
+        view,
+        duration: GLIDE_MS,
+        onDone: () => {
+          moves.current.stop = null;
+        },
+      });
     },
-    [glideTo, size],
+    [glideTo, size, zoomedIn],
   );
 
   // --- Zooming into the slide, to show a detail ---
@@ -137,6 +171,7 @@ export default function PresentationStage({
       const view = size();
       const at = pointer ?? live.current.pointer ?? { x: view.width / 2, y: view.height / 2 };
       window.cancelAnimationFrame(live.current.frame);
+      moves.current.stop?.();
       live.current.arriving = false;
       point(zoomAt(camera, base, view, at, factor), false);
     },
@@ -151,10 +186,6 @@ export default function PresentationStage({
     },
     [point, size],
   );
-  const zoomedIn = useCallback(() => {
-    const { camera, base, arriving } = live.current;
-    return Boolean(camera && base && !arriving && zoomOf(camera, base) > 1.001);
-  }, []);
   // To the box or group under the pointer, so "this part" fills the window. Where the slide is
   // empty, it zooms in on the spot instead.
   const zoomToPart = useCallback(
@@ -220,8 +251,10 @@ export default function PresentationStage({
     });
     if (state.slides.length > 0) moveTo(state.slides[state.index], { glide: false });
 
+    const playing = moves.current;
     return () => {
       window.cancelAnimationFrame(state.frame);
+      playing.stop?.();
       // choosing the image tool opens a file dialog
       api.setActiveTool(type === "image" ? { type: "selection" } : { type, customType, locked });
       api.updateScene({
@@ -263,6 +296,7 @@ export default function PresentationStage({
       const now = `${elements.length}:${hashElementsVersion(elements)}`;
       if (now === version) return;
       version = now;
+      setEdits((count) => count + 1);
       const state = live.current;
       const deck = playableSlides(elements);
       if (JSON.stringify(deck) === JSON.stringify(state.slides)) return;
@@ -280,6 +314,29 @@ export default function PresentationStage({
       if (JSON.stringify(current) !== JSON.stringify(shown)) moveTo(current, { glide: false });
     });
   }, [api, moveTo, onEnd]);
+
+  // The pictures for the moves to the next and the previous slide, drawn while this one is shown.
+  useEffect(() => {
+    const state = moves.current;
+    state.ready = new Map();
+    if (reducedMotion()) return undefined;
+    let current = true;
+    const here = slides[index];
+    const elements = api.getSceneElements();
+    for (const there of [slides[index + 1], slides[index - 1]]) {
+      const plan = here && there && planTransition(elements, here.id, there.id);
+      if (!plan) continue;
+      drawTransition(api, plan)
+        .then((drawn) => {
+          if (current) state.ready.set(`${here.id}>${there.id}`, drawn);
+        })
+        // without pictures the camera glides, as it always did
+        .catch((error) => console.warn("[slides] Could not draw the transition:", error));
+    }
+    return () => {
+      current = false;
+    };
+  }, [api, slides, index, edits]);
 
   // --- Controls that fade ---
 
@@ -498,6 +555,15 @@ export default function PresentationStage({
         ref={coverRef}
         className="stage-cover"
         data-theme={theme}
+        style={{
+          backgroundColor: !background || background === "transparent" ? "#ffffff" : background,
+        }}
+      />
+      <div
+        ref={spritesRef}
+        className="stage-sprites"
+        data-theme={theme}
+        hidden
         style={{
           backgroundColor: !background || background === "transparent" ? "#ffffff" : background,
         }}

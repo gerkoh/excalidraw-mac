@@ -148,7 +148,9 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
   with its contents. ⌘Z undoes each of these.
 - **Carry over**: select part of a slide and choose **Edit → Duplicate into Next Slide** (⌃⌘D). It lands in the
   same place on the next slide, linked to the original, for a diagram that builds up from slide to slide.
-  **Duplicate Slide** links everything on the copy the same way.
+  **Duplicate Slide** links everything on the copy the same way. While presenting, what two neighbouring slides
+  share moves to its new place and changes into its new self, and the rest fades; slides that share nothing are
+  glided between as before.
 - **Present**: click **Present** or press ⌥⌘P. It starts at the current slide, full screen;
   ⌥⇧⌘P, or ⌥-clicking Present, starts from the first. **View → Present in Window** (⌃⌥⌘P) presents in the
   window as it is, so the slides can sit beside your notes; F swaps between the two at any time.
