@@ -22,11 +22,16 @@ import {
   updateTabState,
 } from "./tabs/tabModel";
 
-const shownLayer = { position: "absolute", inset: 0 };
+// A layer of its own to paint in, on top: parts of a hidden tab's Excalidraw are stacked above
+// its canvas and say they are visible again, so they showed through the shown tab's drawing.
+const shownLayer = { position: "absolute", inset: 0, zIndex: 1, isolation: "isolate" };
 const hiddenLayer = {
   position: "absolute",
   inset: 0,
+  zIndex: 0,
+  isolation: "isolate",
   visibility: "hidden",
+  opacity: 0,
   pointerEvents: "none",
 };
 
