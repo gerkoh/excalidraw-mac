@@ -625,6 +625,53 @@ describe("text in frames", () => {
     expect(after.filter((element) => element.frameId === "node")).toHaveLength(3);
   });
 
+  it("stretches a line's points when it is given a new size", () => {
+    const { elements } = addElements(
+      [],
+      [
+        {
+          id: "l",
+          type: "line",
+          x: 0,
+          y: 0,
+          points: [
+            [0, 0],
+            [300, 0],
+            [600, 0],
+          ],
+        },
+        {
+          id: "d",
+          type: "line",
+          x: 0,
+          y: 100,
+          points: [
+            [0, 0],
+            [100, 50],
+          ],
+        },
+      ],
+    );
+    const after = updateElements(elements, [
+      { id: "l", width: 900 },
+      { id: "d", width: 200, height: 25 },
+    ]);
+    const find = (id) => after.find((element) => element.id === id);
+    expect(find("l").points).toEqual([
+      [0, 0],
+      [450, 0],
+      [900, 0],
+    ]);
+    expect(find("l").width).toBe(900);
+    expect(find("d").points).toEqual([
+      [0, 0],
+      [200, 25],
+    ]);
+    // a flat line given a height: its far end moves
+    const lifted = updateElements(elements, [{ id: "l", height: 40 }]);
+    expect(lifted.find((element) => element.id === "l").points.at(-1)).toEqual([600, 40]);
+  });
+
   it("grows a box and its frame to hold longer words", () => {
     const { elements } = addElements(
       [],

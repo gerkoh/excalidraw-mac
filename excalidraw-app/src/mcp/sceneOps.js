@@ -1344,6 +1344,11 @@ export const updateElements = (existing, updates) => {
       if (patch[end] === "none") patch[end] = null;
     }
     if (fields.fontFamily !== undefined) patch.fontFamily = fontFamilyId(fields.fontFamily);
+    // A line or arrow is drawn from its points, so a new size stretches those: its width and
+    // height alone are only what its points span.
+    if (isLinear(element) && (patch.width !== undefined || patch.height !== undefined)) {
+      patch.points = stretchPoints(element, patch.width, patch.height);
+    }
 
     // On a labelled shape, text styling belongs to its label (a separate text element).
     const boundLabel = element.boundElements?.find((entry) => entry.type === "text");
@@ -1433,6 +1438,21 @@ export const updateElements = (existing, updates) => {
 };
 
 const isLinear = (element) => element?.type === "arrow" || element?.type === "line";
+
+// A line's points stretched to a new width and height, from its first point. A flat line has
+// no height to stretch (or an upright one no width), so its far end moves out instead.
+const stretchPoints = (line, width, height) => {
+  const stretch = (size, old) =>
+    size === undefined
+      ? (value) => value
+      : old > 0
+        ? (value) => (value * size) / old
+        : (value, last) => (last ? size : value);
+  const along = stretch(width, line.width);
+  const down = stretch(height, line.height);
+  const end = line.points.length - 1;
+  return line.points.map(([x, y], i) => [along(x, i === end), down(y, i === end)]);
+};
 
 // Where Excalidraw draws an arrow's label: the middle point, or the middle of the middle segment.
 const arrowMidpoint = (arrow) => {
