@@ -82,7 +82,9 @@ const createServer = ({
       tool.name,
       {
         description: tool.description,
-        inputSchema: tool.inputSchema,
+        // an argument a tool doesn't take is refused, not dropped: a caller with an old
+        // idea of a tool is told, instead of seeing a call that did nothing succeed
+        inputSchema: tool.inputSchema.strict(),
         ...(tool.annotations && { annotations: tool.annotations }),
       },
       async (args) => {

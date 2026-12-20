@@ -257,6 +257,14 @@ describe("tools", () => {
     expect(give(list, { tabs: [] })).toEqual({ tabs: [] });
   });
 
+  it("refuses an argument a tool doesn't take", () => {
+    const arrange = TOOLS.find((tool) => tool.name === "arrange_slides").inputSchema.strict();
+    expect(arrange.safeParse({ order: ["a"] }).success).toBe(true);
+    const old = arrange.safeParse({ sections: [{ title: "Story", slides: ["a"] }] });
+    expect(old.success).toBe(false);
+    expect(JSON.stringify(old.error.issues)).toMatch(/sections/);
+  });
+
   it("builds an MCP server that registers every tool", () => {
     const call = vi.fn();
     expect(() => createServer({ socketPath: "/tmp/none.sock", call })).not.toThrow();
