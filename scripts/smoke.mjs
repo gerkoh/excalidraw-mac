@@ -74,12 +74,13 @@ const drawing = (elements = []) =>
 
 const first = path.join(drawings, "first.excalidraw");
 const second = path.join(drawings, "second.excalidraw");
+const deck = path.join(drawings, "deck.excalidraw");
 const secret = path.join(drawings, "never-opened.excalidraw");
 
 const setUp = () => {
   execFileSync("cp", ["-cR", sourceApp, appPath]);
   for (const folder of [userData, drawings, saves]) fs.mkdirSync(folder);
-  for (const file of [first, second, secret]) fs.writeFileSync(file, drawing());
+  for (const file of [first, second, deck, secret]) fs.writeFileSync(file, drawing());
   // the installed app's config.json is meant to be edited, so the clone's is too
   fs.writeFileSync(
     path.join(resources, "config.json"),
@@ -404,6 +405,165 @@ const checkFeatures = async (tabId, { evaluate }) => {
   });
 };
 
+// A deck built and changed the way Claude does it for the requests in mcp/mcp-how-to-use.md,
+// each in the fewest calls that entry gives, checked through the app's own outline. This is
+// the place to try a change to a tool end to end, instead of a script written for the occasion.
+const checkDeck = async ({ evaluate }) => {
+  const { tabId } = await ask("open_file", { filePath: deck });
+  const outline = () => ask("read_drawing_json", { tabId, scope: "outline" });
+  const read = async (ids) => (await ask("read_drawing_json", { tabId, ids })).elements;
+  const titles = async () => (await outline()).slides.map((slide) => slide.title);
+  const chain = (n) => ({
+    direction: "LR",
+    nodes: Array.from({ length: n }, (_, i) => ({ id: `n${i}`, label: `Step ${i}` })),
+    edges: Array.from({ length: n - 1 }, (_, i) => ({ from: `n${i}`, to: `n${i + 1}` })),
+  });
+  const table = { columns: ["A", "B"], rows: [["one", "two"]], image: false };
+  const within = (inner, outer) =>
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height;
+  let story;
+
+  await check("deck: slides drawn into their place, sections and hidden slides", async () => {
+    const one = await ask("draw_diagram", { tabId, title: "One", ...chain(2), image: false });
+    const two = await ask("draw_table", { tabId, title: "Two", ...table });
+    await ask("update_slides", {
+      tabId,
+      sections: [{ title: "Story", slides: [one.slide, two.slide] }],
+    });
+    const between = await ask("draw_table", {
+      tabId,
+      title: "Between",
+      after: one.slide,
+      ...table,
+    });
+    assert(between.after === one.slide && between.section === "Story", JSON.stringify(between));
+    const hidden = await ask("draw_table", {
+      tabId,
+      title: "Hidden",
+      section: "Reference",
+      skip: true,
+      ...table,
+    });
+    const last = await ask("draw_table", {
+      tabId,
+      title: "Last of story",
+      section: "Story",
+      ...table,
+    });
+    assert(last.after === two.slide, `a named section puts it after ${last.after}`);
+    const order = (await titles()).join(", ");
+    assert(order === "One, Between, Two, Last of story, Hidden", order);
+    const [frame] = await read([hidden.slide]);
+    assert(frame.skipped === true && frame.section === "Reference", JSON.stringify(frame));
+    assert((await outline()).overlaps.length === 0, "slides overlap");
+    story = { one: one.slide, two: two.slide, hidden: hidden.slide };
+  });
+
+  await check("deck: a slide that grows moves its neighbours in the same step", async () => {
+    const grown = await ask("draw_diagram", {
+      tabId,
+      replace: story.one,
+      ...chain(12),
+      image: false,
+    });
+    assert(grown.arranged === true, JSON.stringify(grown));
+    const longer = await ask("update_elements", {
+      tabId,
+      updates: [{ id: `${story.one}:n0`, label: "A step with a name\nthat runs\nto four\nlines" }],
+    });
+    const state = await outline();
+    assert(state.overlaps.length === 0 && state.overflow.length === 0, JSON.stringify(state));
+    return longer.arranged ? "reworded, arranged" : "reworded";
+  });
+
+  await check("deck: code on a slide, and a line resized", async () => {
+    const a = await ask("insert_code", {
+      tabId,
+      code: "a: 1",
+      language: "yaml",
+      frameId: story.two,
+    });
+    const b = await ask("insert_code", {
+      tabId,
+      code: "b: 2",
+      language: "yaml",
+      frameId: story.two,
+    });
+    const elements = await read([story.two]);
+    const find = (id) => elements.find((element) => element.id === id);
+    const frame = find(story.two);
+    assert(within(find(a.id), frame) && within(find(b.id), frame), "a code block left the slide");
+    assert(find(b.id).y >= find(a.id).y + find(a.id).height, "the blocks overlap");
+    await ask("add_elements", {
+      tabId,
+      elements: [
+        {
+          id: "rule",
+          type: "line",
+          x: frame.x + 30,
+          y: frame.y + frame.height - 12,
+          points: [
+            [0, 0],
+            [100, 0],
+          ],
+          frameId: story.two,
+        },
+      ],
+    });
+    await ask("update_elements", { tabId, updates: [{ id: "rule", width: 160 }] });
+    await until("the longer line, saved", () => {
+      const saved = JSON.parse(textOf(deck)).elements.find((element) => element.id === "rule");
+      return saved?.points.at(-1)[0] === 160;
+    });
+  });
+
+  await check("deck: one call tidies what is loose", async () => {
+    const [frame] = await read([story.hidden]);
+    await ask("add_elements", {
+      tabId,
+      elements: [{ id: "caption", type: "text", x: frame.x + 20, y: frame.y + 20, text: "Loose" }],
+    });
+    assert((await outline()).unframed.ids?.includes("caption"), "the outline missed it");
+    const tidied = await ask("arrange_slides", { tabId });
+    assert(tidied.framed?.includes("caption"), JSON.stringify(tidied));
+    const state = await outline();
+    assert(!state.unframed.ids && state.overlaps.length === 0, JSON.stringify(state.unframed));
+  });
+
+  await check("deck: the Slides panel shows it, with a line between linked slides", async () => {
+    const next = await ask("draw_diagram", {
+      tabId,
+      title: "One, continued",
+      continues: story.one,
+      after: story.one,
+      ...chain(3),
+      image: false,
+    });
+    await ask("fit_view", { tabId, ids: [story.one, next.slide] });
+    await evaluate("electronAPI.setSlidesShown(true)");
+    const shown = await until("the panel and the link lines", () =>
+      evaluate(`
+        const visible = (node) => !node.closest("[aria-hidden=true]");
+        const panel = [...document.querySelectorAll(".slides-panel")].find(visible);
+        // the drawing of the lines is itself hidden from screen readers, so ask its parent
+        const links = [...document.querySelectorAll(".carry-links")]
+          .filter((svg) => visible(svg.parentElement))
+          .flatMap((svg) => [...svg.querySelectorAll("path")]);
+        const slides = panel ? [...panel.querySelectorAll(".slide")] : [];
+        return links.length > 0 && slides.length === 6
+          ? slides.filter((slide) => slide.dataset.skipped).length + " skipped, " + links.length + " links"
+          : null;
+      `),
+    );
+    await evaluate("electronAPI.setSlidesShown(false)");
+    assert(shown.startsWith("1 skipped"), shown);
+    return shown;
+  });
+};
+
 const checkPage = async ({ evaluate, errors }) => {
   await check("bundled fonts load", async () => {
     const loaded = await evaluate(`
@@ -493,6 +653,7 @@ const main = async () => {
     assert(app.tabs.length === 1 && app.tabs[0].filePath === first, JSON.stringify(app.tabs));
   });
   await checkFeatures(app.tabs[0].tabId, page);
+  await checkDeck(page);
   await checkPage(page);
   page.close();
 

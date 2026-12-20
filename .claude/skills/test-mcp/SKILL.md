@@ -16,6 +16,9 @@ show who else is working, and `pgrep -fl excalidraw-mac.app/Contents/MacOS/excal
 running. Another session's test app has the same bundle id as the user's, so a quit sent by bundle id can close the
 wrong one. If someone is testing, ask them first, and leave `/Applications` alone until they are done.
 
+0. **Add the change to the deck scenario in `scripts/smoke.mjs` (`checkDeck`)**, in the fewest calls its entry
+   in `mcp/mcp-how-to-use.md` gives, and run `npm run smoke`. It is kept, so the next change is tested against
+   it too. Write a one-off script only for what a kept check can't cover.
 1. **Try the tools on a throwaway copy of the app first**, before the build goes to `/Applications`: start the
    built binary with `--user-data-dir=<temp folder>` and call the tools over `<temp folder>/mcp.sock` with
    `callApp` from `mcp/socketClient.cjs`. Stop it by the process id you started, never by bundle id.
