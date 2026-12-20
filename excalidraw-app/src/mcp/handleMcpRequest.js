@@ -265,6 +265,19 @@ const followSlide = (api, anchor) => {
 // Ids Claude can use: shapes, text and arrows, not the label text Excalidraw binds to them.
 const idsOf = (added) => added.filter((element) => !element.containerId).map((e) => e.id);
 
+// Where a slide is in the deck: the slide before it, its section, and whether it is skipped.
+const placeOf = (api, frameId) => {
+  const { slides } = outlineDrawing(api.getSceneElements());
+  const at = slides.findIndex((slide) => slide.id === frameId);
+  if (at < 0) return {};
+  const { section, skipped } = slides[at];
+  return {
+    after: slides[at - 1]?.id ?? null,
+    ...(section && { section }),
+    ...(skipped && { skipped }),
+  };
+};
+
 // What a drawn slide says back: its frame id (to look at it or redraw it), how its parts are
 // named.
 // It comes with a picture of the slide, so what was drawn is seen without another call.
@@ -273,6 +286,7 @@ const slideReply = async (ctx, api, tab, frameId, part, image) => {
     tabId: tab.id,
     slide: frameId,
     ids: `${frameId}:${part}`,
+    ...placeOf(api, frameId),
     ...inViewOf(api, [frameId]),
     ...overlapsOf(api, [frameId]),
   };
@@ -290,6 +304,36 @@ const slideReply = async (ctx, api, tab, frameId, part, image) => {
     console.warn("[mcp] Could not render the slide:", err);
     return reply;
   }
+};
+
+// A slide drawn straight into its place in the deck: after a slide or in a section, with the
+// deck arranged around it, all in the one undo step. Without either it is drawn last, beside
+// what is there, and nothing else moves.
+const drawInDeck = async (ctx, tabId, { after, section, skip }, draw, params) => {
+  const placing = after !== undefined || section !== undefined || skip !== undefined;
+  if (placing) await makeRoomForSlideData(ctx, tabId);
+  const { tab: target } = resolveTab(ctx, tabId);
+  const anchor = placing ? slideInView(await ctx.waitForApi(target.id)) : null;
+  const done = await editTab(
+    ctx,
+    tabId,
+    (scene) => {
+      const drawn = draw(scene);
+      if (!placing) return drawn;
+      if (!drawn.frameId) throw new Error("Only a slide has a place in the deck: give a title.");
+      // in a section that is already there, it goes after that section's last slide
+      const others = outlineDrawing(scene).slides.filter((slide) => slide.id !== drawn.frameId);
+      const lastOf = others.findLast((slide) => section !== undefined && slide.section === section);
+      const placed = updateSlides(drawn.elements, {
+        slides: [{ id: drawn.frameId, after: after ?? lastOf?.id, section, skip }],
+      });
+      return { ...drawn, elements: arrangeSlides(placed.elements).elements };
+    },
+    params,
+    (result) => idsOf(result.added),
+  );
+  if (placing) followSlide(done.api, anchor);
+  return done;
 };
 
 const sectionOfSlide = (elements, id) => {
@@ -484,14 +528,27 @@ const handlers = {
   // as `replace` to redraw it and as `ids` to look at it.
   draw_diagram: async (
     ctx,
-    { tabId, nodes, edges, direction, groups, title, replace, continues, image } = {},
+    {
+      tabId,
+      nodes,
+      edges,
+      direction,
+      groups,
+      title,
+      replace,
+      continues,
+      after,
+      section,
+      skip,
+      image,
+    } = {},
   ) => {
-    const { api, tab, result } = await editTab(
+    const { api, tab, result } = await drawInDeck(
       ctx,
       tabId,
+      { after, section, skip },
       (scene) => drawDiagram(scene, { nodes, edges, direction, groups, title, replace, continues }),
       { nodes, edges, groups, title },
-      (done) => idsOf(done.added),
     );
     if (result.frameId) return slideReply(ctx, api, tab, result.frameId, "<node id>", image);
     const addedIds = idsOf(result.added);
@@ -537,13 +594,16 @@ const handlers = {
     };
   },
 
-  draw_table: async (ctx, { tabId, columns, rows, title, replace, image } = {}) => {
-    const { api, tab, result } = await editTab(
+  draw_table: async (
+    ctx,
+    { tabId, columns, rows, title, replace, after, section, skip, image } = {},
+  ) => {
+    const { api, tab, result } = await drawInDeck(
       ctx,
       tabId,
+      { after, section, skip },
       (scene) => drawTable(scene, { columns, rows, title, replace }),
       { columns, rows, title },
-      (done) => idsOf(done.added),
     );
     return slideReply(ctx, api, tab, result.frameId, "r<row>c<column>", image);
   },

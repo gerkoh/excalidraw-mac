@@ -134,6 +134,50 @@ describe("handleMcpRequest", () => {
     expect((await handleMcpRequest(ctx, "read_drawing_json")).elements).toEqual([]);
   });
 
+  it("draws a slide straight into its place in the deck", async () => {
+    const draw = (title, extra) =>
+      handleMcpRequest(ctx, "draw_table", { rows: [["a", "b"]], title, image: false, ...extra });
+    const one = await draw("One");
+    const two = await draw("Two");
+    await handleMcpRequest(ctx, "update_slides", {
+      sections: [{ title: "Story", slides: [one.slide, two.slide] }],
+    });
+    const undoSteps = apis["tab-1"].updates.filter((u) => u.captureUpdate === "IMMEDIATELY").length;
+    const between = await draw("Between", { after: one.slide });
+    // one undo step for the drawing, its place and the arranging
+    expect(apis["tab-1"].updates.filter((u) => u.captureUpdate === "IMMEDIATELY").length).toBe(
+      undoSteps + 1,
+    );
+    const { slides } = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
+    expect(slides.map((slide) => [slide.title, slide.section])).toEqual([
+      ["One", "Story"],
+      ["Between", "Story"],
+      ["Two", "Story"],
+    ]);
+    // arranged: in a row in that order, none over another
+    expect(slides[0].x + slides[0].width).toBeLessThan(slides[1].x);
+    expect(slides[1].x + slides[1].width).toBeLessThan(slides[2].x);
+    expect(between.overlaps).toBeUndefined();
+    expect(between).toMatchObject({ after: one.slide, section: "Story" });
+    const aside = await draw("Aside", { section: "Reference" });
+    expect(aside).toMatchObject({ after: two.slide, section: "Reference" });
+    // a section that is already there: after its last slide, not at the end of the deck,
+    // and hidden in the same call
+    const hidden = await draw("Hidden", { section: "Story", skip: true });
+    expect(hidden).toMatchObject({ after: two.slide, section: "Story", skipped: true });
+    const after = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
+    expect(after.slides.map((slide) => slide.title)).toEqual([
+      "One",
+      "Between",
+      "Two",
+      "Hidden",
+      "Aside",
+    ]);
+    await expect(
+      handleMcpRequest(ctx, "draw_diagram", { nodes: [{ id: "a" }], edges: [], after: one.slide }),
+    ).rejects.toThrow(/give a title/);
+  });
+
   it("says when a redrawn slide has grown over its neighbour", async () => {
     const nodes = (count) =>
       Array.from({ length: count }, (_, i) => ({ id: `n${i}`, label: `Step ${i}` }));
@@ -583,6 +627,8 @@ describe("handleMcpRequest", () => {
         tabId: "tab-1",
         slide: "slide-1",
         ids: "slide-1:<node id>",
+        // where it is in the deck: first here
+        after: null,
         inView: true,
         // the slide as a picture, so it is seen without another call
         image: "iVBORw0KGgo=",
@@ -611,6 +657,8 @@ describe("handleMcpRequest", () => {
         tabId: "tab-1",
         slide: "slide-1",
         ids: "slide-1:r<row>c<column>",
+        // where it is in the deck: first here
+        after: null,
         inView: true,
       });
       expect(ctx.renderDrawing).not.toHaveBeenCalled();

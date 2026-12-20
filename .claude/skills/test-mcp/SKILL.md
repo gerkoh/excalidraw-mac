@@ -22,6 +22,8 @@ wrong one. If someone is testing, ask them first, and leave `/Applications` alon
 2. **Protect the user's drawings.** If the test needs content, copy a drawing to a temporary folder and open the
    copy with `open_file`. Keep a second copy to compare with afterwards.
 3. **Connect an idle agent to the new build.** An open session keeps the old tools until it reconnects.
+   A reconnect brings new replies but not always new arguments: an open session can keep the old tool
+   descriptions. To test that an agent finds a new argument on its own, use a session started after the install.
 
    ```bash
    herdr agent list   # pane_id, agent_status and session id; yours is $HERDR_PANE_ID

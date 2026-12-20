@@ -40,17 +40,17 @@ Every tool reads, writes or shows. A chain is usually read → write → show.
 
 ## The deck
 
-| The user asks                                      | Calls, in order                                                                      | Notes                                              |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| "add a slide after Y"                              | `draw_*` → `update_slides` slides `[{id, after: Y}]` → `arrange_slides` → `fit_view` | It joins Y's section; arrange puts it in that row  |
-| "move this slide to the end of section S"          | `update_slides` slides `[{id, after: last of S}]` → `arrange_slides` → `fit_view`    | One slide named, never the whole deck              |
-| "this belongs in section S", "keep it but hide it" | `update_slides` slides `[{id, section, skip}]` → `arrange_slides`                    | Order, section and skip in one call                |
-| "group these into sections"                        | `read_drawing_json` outline → `update_slides` sections → `arrange_slides`            | One row per section                                |
-| "give each section a title slide"                  | `update_slides` sections `[{title, titleSlide: true}]` → `arrange_slides`            |                                                    |
-| "don't present the reference slides"               | `update_slides` sections `[{title, skip: true}]`                                     | They stay in the drawing; nothing moves            |
-| "rename this section"                              | `update_slides` sections `[{title, rename}]`                                         | Its label and title slide follow                   |
-| "these slides overlap", "tidy the deck"            | `arrange_slides` with no arguments                                                   | Keeps order and sections; run twice, nothing moves |
-| "delete this slide"                                | `delete_elements` ids `[slide]` → `arrange_slides`                                   | A frame's id is the slide and everything in it     |
+| The user asks                                                                | Calls, in order                                                                   | Notes                                                           |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| "add a slide after Y", "put it in section S", "add a hidden reference slide" | `draw_*` with `after`, `section` or `skip` → `fit_view` if not in view            | Placed and arranged in the one call; the reply says where it is |
+| "move this slide to the end of section S"                                    | `update_slides` slides `[{id, after: last of S}]` → `arrange_slides` → `fit_view` | One slide named, never the whole deck                           |
+| "this belongs in section S", "keep it but hide it"                           | `update_slides` slides `[{id, section, skip}]` → `arrange_slides`                 | Order, section and skip in one call                             |
+| "group these into sections"                                                  | `read_drawing_json` outline → `update_slides` sections → `arrange_slides`         | One row per section                                             |
+| "give each section a title slide"                                            | `update_slides` sections `[{title, titleSlide: true}]` → `arrange_slides`         |                                                                 |
+| "don't present the reference slides"                                         | `update_slides` sections `[{title, skip: true}]`                                  | They stay in the drawing; nothing moves                         |
+| "rename this section"                                                        | `update_slides` sections `[{title, rename}]`                                      | Its label and title slide follow                                |
+| "these slides overlap", "tidy the deck"                                      | `arrange_slides` with no arguments                                                | Keeps order and sections; run twice, nothing moves              |
+| "delete this slide"                                                          | `delete_elements` ids `[slide]` → `arrange_slides`                                | A frame's id is the slide and everything in it                  |
 
 ## Showing and keeping
 
@@ -67,7 +67,7 @@ From one long real session (428 calls over three days, the last 181 with the too
 | What the numbers say                                                                       | What follows                                                                    |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | A request took 3.8 calls on average                                                        | The chains above are the cost: shortening one saves more than shrinking a reply |
-| A new slide was 4 calls every time: draw → `update_slides` → `arrange_slides` → `fit_view` | Candidate: `draw_*` takes `after` and `section` and arranges                    |
+| A new slide was 4 calls every time: draw → `update_slides` → `arrange_slides` → `fit_view` | Fixed: `draw_*` takes `after` and `section` and arranges                        |
 | 8 of 31 rewordings also sent a height or width, and half were followed by a picture        | Fixed: a reworded box grows; `overflow` replaces the check                      |
 | 12 of 21 `arrange_slides` calls had no arguments, sent in case a slide had grown           | Fixed: `overlaps` in a reply says when it is needed                             |
 | 29 pictures of the whole drawing early on, too small to read                               | Fixed: one slide at a time; a draw's reply is already a picture                 |

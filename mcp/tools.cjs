@@ -21,6 +21,27 @@ const slideImage = z
   .optional()
   .describe("The reply includes a picture of the slide; false leaves it out.");
 
+// Where a drawn slide goes in the deck. Given any, the deck is arranged around it in the
+// same step, so no update_slides or arrange_slides call is needed after.
+const slidePlace = {
+  after: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      "Put the slide right after this slide in the deck (null: first) and arrange the deck. " +
+        "It joins that slide's section unless you give one. Left out, a new slide is last.",
+    ),
+  section: z
+    .string()
+    .optional()
+    .describe(
+      "The section to put the slide in: after its last slide unless `after` says where. The " +
+        "deck is then arranged.",
+    ),
+  skip: z.boolean().optional().describe("true leaves the slide out when presenting."),
+};
+
 const elementSpec = z.object({
   id: z.string().optional().describe("Your own id for this element, so arrows can point at it."),
   type: z.enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line", "frame"]),
@@ -251,7 +272,7 @@ const TOOLS = [
       "architecture) from nodes and edges. You give the structure; the app does the layout, in " +
       "one direction with no crossing back and forth, and places it beside what is already in " +
       "the drawing. Give a `title` and it is one slide: a titled frame whose id comes back as " +
-      "`slide`, last in the deck. To change a slide, send the whole diagram again with " +
+      "`slide`, last in the deck unless you say where with `after` or `section` (the reply says where it is). To change a slide, send the whole diagram again with " +
       "`replace`: what this tool drew is redrawn in the same place, and anything added to the " +
       "slide by hand is kept. Slides are separate unless you say otherwise: only when the user " +
       "wants one diagram built up or walked through over several slides, draw each stage as " +
@@ -371,6 +392,7 @@ const TOOLS = [
             "`sameAs`. The two slides must be next to each other in the deck. Leave it out for " +
             "a diagram of its own; redrawing with `replace` and no `continues` removes the link.",
         ),
+      ...slidePlace,
       image: slideImage,
     }),
   },
@@ -398,6 +420,7 @@ const TOOLS = [
         .max(60)
         .describe('Rows of cells, left to right; "" leaves a cell empty.'),
       replace: z.string().optional().describe("Id of a slide (frame) to redraw with this table."),
+      ...slidePlace,
       image: slideImage,
     }),
   },
