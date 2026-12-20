@@ -38,6 +38,9 @@ wrong one. If someone is testing, ask them first, and leave `/Applications` alon
 
    For example, to test `new_tab`: "draw how DNS works, keep it separate from what i have open".
 
+   The agent's folder decides its taste: `excalidraw.preferences.md` there is handed to it by `list_tabs`.
+   Test in a folder without one to see the tools alone, and with one to see that it is followed.
+
    Also ask the agent what it lacked: "what did you have to guess or work around?". Its answer names missing
    inputs and unclear replies that the tool calls alone don't show.
 
