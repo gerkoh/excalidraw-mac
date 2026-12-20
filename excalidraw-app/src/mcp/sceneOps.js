@@ -929,6 +929,18 @@ export const drawTable = (existing, { title, replace, ...table }) => {
 // Draws what `layout` returns for a slide as a new titled frame, or with `replace` in the place
 // of a slide that is already there: the frame stays, with its id and place among the slides,
 // and what was in it goes.
+// What a slide tool drew is marked as its own, so that a redraw replaces these and nothing
+// else, and as the same thing as the node with that id on other slides: a deck that builds a
+// diagram up slide by slide moves each box to its new place when presented (see carryKey).
+const asDrawn = (element, slideId) => {
+  const own = element.id.startsWith(`${slideId}:`) ? element.id.slice(slideId.length + 1) : null;
+  const carry = element.customData?.carry ?? own;
+  return {
+    ...element,
+    customData: { ...element.customData, drawn: true, ...(carry && { carry }) },
+  };
+};
+
 const drawSlide = (existing, { title, replace }, layout) => {
   if (replace === undefined) {
     const slide = { id: slideIdFor(existing), title };
@@ -936,12 +948,9 @@ const drawSlide = (existing, { title, replace }, layout) => {
     // Last in the deck, like a slide the user adds. Every slide's place is written down, as
     // reading order alone would put a tall slide after shorter ones drawn later.
     const addedIds = new Set(added.map((element) => element.id));
-    // marked as the tool's own, so that a redraw replaces these and nothing else
     const deck = slidesOf(getNonDeletedElements(existing)).map((other) => other.id);
     const ordered = withOrder(elements, [...deck, slide.id]).map((element) =>
-      addedIds.has(element.id) && element.id !== slide.id
-        ? { ...element, customData: { ...element.customData, drawn: true } }
-        : element,
+      addedIds.has(element.id) && element.id !== slide.id ? asDrawn(element, slide.id) : element,
     );
     return {
       elements: ordered,
@@ -995,7 +1004,7 @@ const drawSlide = (existing, { title, replace }, layout) => {
     // look older than the one it replaces
     if (!addedIds.has(element.id)) return element;
     const previous = before.get(element.id);
-    const drawn = { ...element, customData: { ...element.customData, drawn: true } };
+    const drawn = asDrawn(element, replace);
     return previous ? { ...drawn, version: previous.version + 2 } : drawn;
   });
   return {

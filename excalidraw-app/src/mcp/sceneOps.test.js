@@ -845,6 +845,20 @@ describe("a diagram as a slide", () => {
     );
   });
 
+  it("marks a node as the same thing as the node with its id on another slide", () => {
+    const one = drawDiagram([], flow).elements;
+    const two = drawDiagram(one, { ...flow, title: "Next" }).elements;
+    const all = byId(two);
+    expect(all.get("slide-1:ticket").customData.carry).toBe("ticket");
+    expect(all.get("slide-2:ticket").customData.carry).toBe("ticket");
+    // and still after the slide is redrawn
+    const again = drawDiagram(two, { replace: "slide-2", nodes: [{ id: "ticket" }] }).elements;
+    expect(byId(again).get("slide-2:ticket").customData).toMatchObject({
+      drawn: true,
+      carry: "ticket",
+    });
+  });
+
   it("redraws a slide in place, keeping the frame and dropping what was in it", () => {
     const first = drawDiagram([], flow).elements;
     const frame = byId(first).get("slide-1");

@@ -252,7 +252,9 @@ const TOOLS = [
       "the drawing. Give a `title` and it is one slide: a titled frame whose id comes back as " +
       "`slide`, last in the deck. To change a slide, send the whole diagram again with " +
       "`replace`: what this tool drew is redrawn in the same place, and anything added to the " +
-      "slide by hand is kept. The reply shows the slide as a picture, and `inView` says whether " +
+      "slide by hand is kept. To build a diagram up over several slides, draw each stage as " +
+      "its own slide and reuse the node ids: when presented, a node with the same id on the " +
+      "next slide moves to its new place and the new ones fade in. The reply shows the slide as a picture, and `inView` says whether " +
       "the user can see it.",
     inputSchema: z.object({
       tabId,
