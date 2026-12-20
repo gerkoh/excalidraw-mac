@@ -42,6 +42,7 @@ const TabCanvas = memo(function TabCanvas({
   onApi,
   onThemeChange,
   slidesShown = false,
+  slideLinksShown = true,
   presenting = false,
   onPresent,
   presentingWindowed = false,
@@ -303,7 +304,9 @@ const TabCanvas = memo(function TabCanvas({
             />
           )}
         </Suspense>
-        {slidesShown && !presenting && excalidrawAPI && <CarryLinks api={excalidrawAPI} />}
+        {slidesShown && slideLinksShown && !presenting && excalidrawAPI && (
+          <CarryLinks api={excalidrawAPI} />
+        )}
         {presenting && excalidrawAPI && (
           <PresentationStage
             api={excalidrawAPI}

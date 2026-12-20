@@ -264,6 +264,7 @@ const registerIpcHandlers = () => {
 
   ipcMain.handle("get-slides-shown", () => slidesShown());
   ipcMain.on("set-slides-shown", (_event, shown) => setSlidesShown(shown === true));
+  ipcMain.handle("get-slide-links-shown", () => slideLinksShown());
 
   ipcMain.handle("show-slide-menu", (event, slide) => {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -483,6 +484,8 @@ const buildMenu = () => {
     showConnectToClaude: () => showConnectToClaude(),
     slidesShown: slidesShown(),
     setSlidesShown: (shown) => setSlidesShown(shown),
+    slideLinksShown: slideLinksShown(),
+    setSlideLinksShown: (shown) => setSlideLinksShown(shown),
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 };
@@ -497,6 +500,17 @@ const setSlidesShown = (shown) => {
   buildMenu();
   for (const win of BrowserWindow.getAllWindows()) {
     win.webContents.send("slides-shown-changed", shown);
+  }
+};
+
+// The lines from an element to its copy on the next slide: on until the user hides them.
+const slideLinksShown = () => store?.get("showSlideLinks") !== false;
+
+const setSlideLinksShown = (shown) => {
+  store.set("showSlideLinks", shown);
+  buildMenu();
+  for (const win of BrowserWindow.getAllWindows()) {
+    win.webContents.send("slide-links-shown-changed", shown);
   }
 };
 

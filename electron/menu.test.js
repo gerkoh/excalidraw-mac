@@ -340,6 +340,21 @@ describe("buildMenuTemplate", () => {
       return { focusedWindow, items: template.find((menu) => menu.label === "View").submenu };
     };
 
+    it("ticks Show Slide Links while they are shown, and only offers it with the panel", () => {
+      const setSlideLinksShown = vi.fn();
+      const links = (options) =>
+        viewItems({ setSlideLinksShown, ...options }).items.find(
+          (item) => item.label === "Show Slide Links",
+        );
+      expect(links({})).toMatchObject({ type: "checkbox", checked: true, enabled: false });
+      links({ slidesShown: true }).click();
+      expect(setSlideLinksShown).toHaveBeenLastCalledWith(false);
+      const hidden = links({ slidesShown: true, slideLinksShown: false });
+      expect(hidden).toMatchObject({ checked: false, enabled: true });
+      hidden.click();
+      expect(setSlideLinksShown).toHaveBeenLastCalledWith(true);
+    });
+
     it("is named after what it will do, and toggles the panel", () => {
       const setSlidesShown = vi.fn();
       const hidden = viewItems({ setSlidesShown }).items;
@@ -373,6 +388,7 @@ describe("buildMenuTemplate", () => {
         "Appearance",
         "separator",
         "Show Slides",
+        "Show Slide Links",
         "Present Slides",
         "Present from Beginning",
         "Present in Window",

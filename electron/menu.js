@@ -23,6 +23,8 @@ const buildMenuTemplate = ({
   showConnectToClaude = () => {},
   slidesShown = false,
   setSlidesShown = () => {},
+  slideLinksShown = true,
+  setSlideLinksShown = () => {},
 }) => {
   const sendToFocusedWindow = (channel, ...args) => {
     const win = getFocusedWindow();
@@ -200,6 +202,14 @@ const buildMenuTemplate = ({
           label: slidesShown ? "Hide Slides" : "Show Slides",
           accelerator: "Ctrl+Cmd+S",
           click: () => setSlidesShown(!slidesShown),
+        },
+        // the lines are drawn beside the panel, so there is nothing to show without it
+        {
+          label: "Show Slide Links",
+          type: "checkbox",
+          checked: slideLinksShown,
+          enabled: slidesShown,
+          click: () => setSlideLinksShown(!slideLinksShown),
         },
         {
           label: "Present Slides",

@@ -95,6 +95,8 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     getSlidesShown: vi.fn(() => Promise.resolve(false)),
     setSlidesShown: vi.fn(),
     onSlidesShownChanged: noopSubscribe,
+    getSlideLinksShown: vi.fn(() => Promise.resolve(true)),
+    onSlideLinksShownChanged: noopSubscribe,
     setPresenting: vi.fn(),
     onMenuSelectTab: vi.fn((callback) => {
       selectTabHandler = callback;

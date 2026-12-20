@@ -59,6 +59,7 @@ export default function App() {
   const [fullScreen, setFullScreen] = useState(false);
   // View -> Show Slides; null until main answers, so a panel doesn't pop in after the drawing
   const [slidesShown, setSlidesShown] = useState(null);
+  const [slideLinksShown, setSlideLinksShown] = useState(true);
   // the tab whose slides are being presented. It stays on screen whatever else opens meanwhile.
   const [presentingId, setPresentingId] = useState(null);
   // presenting in the window as it is, not full screen
@@ -99,7 +100,17 @@ export default function App() {
 
   useEffect(() => {
     window.electronAPI.getSlidesShown().then(setSlidesShown, () => setSlidesShown(false));
-    return window.electronAPI.onSlidesShownChanged((_event, shown) => setSlidesShown(shown));
+    window.electronAPI.getSlideLinksShown().then(setSlideLinksShown, () => {});
+    const stopLinks = window.electronAPI.onSlideLinksShownChanged((_event, shown) =>
+      setSlideLinksShown(shown),
+    );
+    const stopSlides = window.electronAPI.onSlidesShownChanged((_event, shown) =>
+      setSlidesShown(shown),
+    );
+    return () => {
+      stopLinks();
+      stopSlides();
+    };
   }, []);
 
   const endPresentation = useCallback(() => setPresentingId(null), []);
@@ -361,6 +372,7 @@ export default function App() {
                 theme={theme}
                 active={tab.id === shownId}
                 slidesShown={slidesShown}
+                slideLinksShown={slideLinksShown}
                 presenting={presenting && tab.id === presentingId}
                 onPresent={startPresenting}
                 presentingWindowed={windowed}
