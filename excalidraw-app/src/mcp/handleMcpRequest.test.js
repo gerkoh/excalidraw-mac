@@ -178,7 +178,7 @@ describe("handleMcpRequest", () => {
     ).rejects.toThrow(/give a title/);
   });
 
-  it("says when a redrawn slide has grown over its neighbour", async () => {
+  it("arranges the deck in the same step when a redrawn slide grows over its neighbour", async () => {
     const nodes = (count) =>
       Array.from({ length: count }, (_, i) => ({ id: `n${i}`, label: `Step ${i}` }));
     const first = await handleMcpRequest(ctx, "draw_diagram", {
@@ -196,7 +196,10 @@ describe("handleMcpRequest", () => {
       image: false,
     });
     await handleMcpRequest(ctx, "arrange_slides", { rows: [[first.slide, second.slide]] });
-    expect(first.overlaps).toBeUndefined();
+    expect(first.arranged).toBeUndefined();
+    const undoSteps = () =>
+      apis["tab-1"].updates.filter((update) => update.captureUpdate === "IMMEDIATELY").length;
+    const before = undoSteps();
     const grown = await handleMcpRequest(ctx, "draw_diagram", {
       nodes: nodes(12),
       edges: Array.from({ length: 11 }, (_, i) => ({ from: `n${i}`, to: `n${i + 1}` })),
@@ -204,8 +207,73 @@ describe("handleMcpRequest", () => {
       direction: "LR",
       image: false,
     });
-    expect(grown.overlaps).toEqual([second.slide]);
-    expect(grown.hint).toMatch(/arrange_slides/);
+    // the neighbour has moved out of the way, as part of the redraw's one undo step
+    expect(grown.arranged).toBe(true);
+    expect(undoSteps()).toBe(before + 1);
+    const outline = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
+    expect(outline.overlaps).toEqual([]);
+    const [one, two] = outline.slides;
+    expect(two.x).toBeGreaterThan(one.x + one.width);
+    // an edit that leaves the slides clear arranges nothing
+    const same = await handleMcpRequest(ctx, "update_elements", {
+      updates: [{ id: `${first.slide}:n0`, label: "Step zero" }],
+    });
+    expect(same.arranged).toBeUndefined();
+  });
+
+  it("tidies in one call: spilling labels, loose captions and the layout", async () => {
+    const { slide } = await handleMcpRequest(ctx, "draw_table", {
+      rows: [["a", "b"]],
+      title: "Table",
+      image: false,
+    });
+    const frame = (
+      await handleMcpRequest(ctx, "read_drawing_json", { ids: [slide] })
+    ).elements.find((element) => element.id === slide);
+    await handleMcpRequest(ctx, "add_elements", {
+      elements: [{ id: "caption", type: "text", x: frame.x + 30, y: frame.y + 30, text: "Loose" }],
+    });
+    // a label left hanging out of its cell, as by an older build or a resize by hand
+    const api = apis["tab-1"];
+    api.updateScene({
+      elements: api
+        .getSceneElementsIncludingDeleted()
+        .map((element) =>
+          element.containerId === `${slide}:r1c1` ? { ...element, y: element.y + 60 } : element,
+        ),
+    });
+    const before = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
+    expect(before).toMatchObject({ overflow: [`${slide}:r1c1`], unframed: { ids: ["caption"] } });
+    const tidied = await handleMcpRequest(ctx, "arrange_slides");
+    expect(tidied).toMatchObject({ refit: [`${slide}:r1c1`], framed: ["caption"] });
+    const after = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
+    expect(after.overflow).toEqual([]);
+    expect(after.unframed.ids).toBeUndefined();
+  });
+
+  it("tidies a drawing that has no slides", async () => {
+    await handleMcpRequest(ctx, "add_elements", {
+      elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 120, height: 60, label: "Hi" }],
+    });
+    const api = apis["tab-1"];
+    api.updateScene({
+      elements: api
+        .getSceneElementsIncludingDeleted()
+        .map((element) =>
+          element.containerId === "box" ? { ...element, y: element.y + 60 } : element,
+        ),
+    });
+    expect(await handleMcpRequest(ctx, "arrange_slides")).toMatchObject({
+      order: [],
+      refit: ["box"],
+    });
+    expect(
+      (await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" })).overflow,
+    ).toEqual([]);
+    // asked to lay out slides that aren't there, it still says so
+    await expect(handleMcpRequest(ctx, "arrange_slides", { order: ["nope"] })).rejects.toThrow(
+      /no slides/,
+    );
   });
 
   it("opens tabs and files through the app, and exports a PNG", async () => {

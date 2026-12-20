@@ -40,17 +40,17 @@ Every tool reads, writes or shows. A chain is usually read → write → show.
 
 ## The deck
 
-| The user asks                                                                | Calls, in order                                                                   | Notes                                                           |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| "add a slide after Y", "put it in section S", "add a hidden reference slide" | `draw_*` with `after`, `section` or `skip` → `fit_view` if not in view            | Placed and arranged in the one call; the reply says where it is |
-| "move this slide to the end of section S"                                    | `update_slides` slides `[{id, after: last of S}]` → `arrange_slides` → `fit_view` | One slide named, never the whole deck                           |
-| "this belongs in section S", "keep it but hide it"                           | `update_slides` slides `[{id, section, skip}]` → `arrange_slides`                 | Order, section and skip in one call                             |
-| "group these into sections"                                                  | `read_drawing_json` outline → `update_slides` sections → `arrange_slides`         | One row per section                                             |
-| "give each section a title slide"                                            | `update_slides` sections `[{title, titleSlide: true}]` → `arrange_slides`         |                                                                 |
-| "don't present the reference slides"                                         | `update_slides` sections `[{title, skip: true}]`                                  | They stay in the drawing; nothing moves                         |
-| "rename this section"                                                        | `update_slides` sections `[{title, rename}]`                                      | Its label and title slide follow                                |
-| "these slides overlap", "tidy the deck"                                      | `arrange_slides` with no arguments                                                | Keeps order and sections; run twice, nothing moves              |
-| "delete this slide"                                                          | `delete_elements` ids `[slide]` → `arrange_slides`                                | A frame's id is the slide and everything in it                  |
+| The user asks                                                                | Calls, in order                                                                   | Notes                                                                                      |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| "add a slide after Y", "put it in section S", "add a hidden reference slide" | `draw_*` with `after`, `section` or `skip` → `fit_view` if not in view            | Placed and arranged in the one call; the reply says where it is                            |
+| "move this slide to the end of section S"                                    | `update_slides` slides `[{id, after: last of S}]` → `arrange_slides` → `fit_view` | One slide named, never the whole deck                                                      |
+| "this belongs in section S", "keep it but hide it"                           | `update_slides` slides `[{id, section, skip}]` → `arrange_slides`                 | Order, section and skip in one call                                                        |
+| "group these into sections"                                                  | `read_drawing_json` outline → `update_slides` sections → `arrange_slides`         | One row per section                                                                        |
+| "give each section a title slide"                                            | `update_slides` sections `[{title, titleSlide: true}]` → `arrange_slides`         |                                                                                            |
+| "don't present the reference slides"                                         | `update_slides` sections `[{title, skip: true}]`                                  | They stay in the drawing; nothing moves                                                    |
+| "rename this section"                                                        | `update_slides` sections `[{title, rename}]`                                      | Its label and title slide follow                                                           |
+| "these slides overlap", "tidy the deck", "fix what's spilling or loose"      | `arrange_slides` with no arguments                                                | One call: re-fits labels, frames loose captions, lays slides out; works without slides too |
+| "delete this slide"                                                          | `delete_elements` ids `[slide]` → `arrange_slides`                                | A frame's id is the slide and everything in it                                             |
 
 ## Showing and keeping
 
@@ -69,7 +69,7 @@ From one long real session (428 calls over three days, the last 181 with the too
 | A request took 3.8 calls on average                                                                    | The chains above are the cost: shortening one saves more than shrinking a reply |
 | A new slide was 4 calls every time: draw → `update_slides` → `arrange_slides` → `fit_view`             | Fixed: `draw_*` takes `after` and `section` and arranges                        |
 | 8 of 31 rewordings also sent a height or width, and half were followed by a picture                    | Fixed: a reworded box grows; `overflow` replaces the check                      |
-| 12 of 21 `arrange_slides` calls had no arguments, sent in case a slide had grown                       | Fixed: `overlaps` in a reply says when it is needed                             |
+| 12 of 21 `arrange_slides` calls had no arguments, sent in case a slide had grown                       | Fixed: an edit that needs it arranges in the same step                          |
 | 29 pictures of the whole drawing early on, too small to read                                           | Fixed: one slide at a time; a draw's reply is already a picture                 |
 | Reads returned the most text, about 5 KB each, mostly to learn ids and current words                   | Candidate: a read that returns only ids and words                               |
 | `insert_code` ran three times in a row, each placed by x/y, then `update_elements` to frame the blocks | Fixed: `insert_code` takes `frameId` and places itself                          |
@@ -88,7 +88,7 @@ Kept so the same detour isn't designed back in.
 | A call in an older shape succeeded and did nothing                 | Unknown arguments are refused                                          |
 | Slides came out wordy and snaking                                  | The user's preferences file, not rules inside the tools                |
 | Two tables drawn one after the other were linked                   | Links only with `continues`; they show as `sameAs` in the read         |
-| A redrawn slide grew over the row below, unnoticed                 | The reply names them in `overlaps`; then `arrange_slides`              |
+| A redrawn slide grew over the row below, unnoticed                 | The edit arranges the deck itself and says `arranged`                  |
 | Longer words ran out of their box and their slide                  | `update_elements` grows the box and the slide to fit                   |
 | A skipped slide read by id looked not skipped                      | A frame read by id says `skipped` and `section`                        |
 | Old labels spilling out of boxes went unnoticed                    | The outline lists them under `overflow`                                |
@@ -96,3 +96,4 @@ Kept so the same detour isn't designed back in.
 | A label that fit but sat off-centre hung out, unlisted             | `overflow` goes by where the label is, not only its size               |
 | A caption lying on a slide stayed behind when slides were arranged | `arrange_slides` takes it along; the outline names what is in no frame |
 | A named section alone put a new slide at the end of the deck       | It goes after that section's last slide                                |
+| Fixing what the outline reported took four calls                   | `arrange_slides` re-fits, frames and arranges in one                   |

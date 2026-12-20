@@ -30,9 +30,10 @@ import {
   drawDiagram,
   drawTable,
   outlineDrawing,
-  overlappedSlides,
+  keepSlidesClear,
   putOnSlide,
   summarizeElements,
+  tidyDrawing,
   updateElements,
 } from "./sceneOps";
 import { describeSelection, describeView, idsInView, selectionScopeIds } from "./selection";
@@ -82,12 +83,15 @@ const onSlide = ({ frameId, replace, x, y }) =>
 // With `on`, a new one goes on that slide: where x/y say, or else under what the slide holds.
 const placeMathImage = (ctx, api, tab, result, on) => {
   api.addFiles([result.file]);
-  applyScene(
-    api,
+  const placed =
     on?.frameId === undefined
       ? result.elements
-      : putOnSlide(result.elements, result.element.id, on.frameId, on.below),
-  );
+      : putOnSlide(result.elements, result.element.id, on.frameId, on.below);
+  // a slide that grew to hold it doesn't stay lying over the next one
+  const anchor = slideInView(api);
+  const clear = keepSlidesClear(placed, [result.element.id]);
+  applyScene(api, clear.elements);
+  if (clear.arranged) followSlide(api, anchor);
   ctx.markClaudeEdit(tab.id, [result.element.id]);
   const { id, width, height } = result.element;
   return {
@@ -96,7 +100,7 @@ const placeMathImage = (ctx, api, tab, result, on) => {
     width: round(width),
     height: round(height),
     ...inViewOf(api, [id]),
-    ...overlapsOf(api, [id]),
+    ...(clear.arranged && { arranged: true }),
   };
 };
 
@@ -105,23 +109,6 @@ const placeMathImage = (ctx, api, tab, result, on) => {
 const inViewOf = (api, ids) => {
   const seen = new Set(idsInView(api.getSceneElements(), api.getAppState()));
   return { inView: ids.some((id) => seen.has(id)) };
-};
-
-// The slides these elements are on (or are), when they now lie over other slides: an edit
-// never moves other slides out of the way, so this is how Claude knows to arrange them.
-const overlapsOf = (api, ids) => {
-  const elements = api.getSceneElements();
-  const touched = new Set(ids);
-  const frames = new Set();
-  for (const element of elements) {
-    if (!touched.has(element.id)) continue;
-    if (element.type === "frame") frames.add(element.id);
-    else if (element.frameId) frames.add(element.frameId);
-  }
-  const overlaps = overlappedSlides(elements, [...frames]);
-  return overlaps.length
-    ? { overlaps, hint: "This slide now lies over those slides: call arrange_slides." }
-    : {};
 };
 
 const resolveTab = (ctx, tabId) => {
@@ -296,14 +283,14 @@ const placeOf = (api, frameId) => {
 // What a drawn slide says back: its frame id (to look at it or redraw it), how its parts are
 // named.
 // It comes with a picture of the slide, so what was drawn is seen without another call.
-const slideReply = async (ctx, api, tab, frameId, part, image) => {
+const slideReply = async (ctx, { api, tab, arranged }, frameId, part, image) => {
   const reply = {
     tabId: tab.id,
     slide: frameId,
     ids: `${frameId}:${part}`,
     ...placeOf(api, frameId),
     ...inViewOf(api, [frameId]),
-    ...overlapsOf(api, [frameId]),
+    ...(arranged && { arranged: true }),
   };
   if (image === false) return reply;
   try {
@@ -326,10 +313,7 @@ const slideReply = async (ctx, api, tab, frameId, part, image) => {
 // what is there, and nothing else moves.
 const drawInDeck = async (ctx, tabId, { after, section, skip }, draw, params) => {
   const placing = after !== undefined || section !== undefined || skip !== undefined;
-  if (placing) await makeRoomForSlideData(ctx, tabId);
-  const { tab: target } = resolveTab(ctx, tabId);
-  const anchor = placing ? slideInView(await ctx.waitForApi(target.id)) : null;
-  const done = await editTab(
+  return editDeck(
     ctx,
     tabId,
     (scene) => {
@@ -342,13 +326,35 @@ const drawInDeck = async (ctx, tabId, { after, section, skip }, draw, params) =>
       const placed = updateSlides(drawn.elements, {
         slides: [{ id: drawn.frameId, after: after ?? lastOf?.id, section, skip }],
       });
-      return { ...drawn, elements: arrangeSlides(placed.elements).elements };
+      return { ...drawn, elements: arrangeSlides(placed.elements).elements, arranged: true };
     },
     params,
     (result) => idsOf(result.added),
   );
-  if (placing) followSlide(done.api, anchor);
-  return done;
+};
+
+// An edit to a deck, as one undo step. If it leaves a slide lying over another (a slide that
+// grew, or was drawn where one is), the deck is arranged in the same step and `arranged` says
+// so: other slides have moved, and the view has gone along with the slide the user was on.
+const editDeck = async (ctx, tabId, edit, params, changed) => {
+  await makeRoomForSlideData(ctx, tabId);
+  const { tab: target } = resolveTab(ctx, tabId);
+  const anchor = slideInView(await ctx.waitForApi(target.id));
+  let arranged = false;
+  const done = await editTab(
+    ctx,
+    tabId,
+    (scene) => {
+      const result = edit(scene);
+      const clear = keepSlidesClear(result.elements, changed(result));
+      arranged = clear.arranged || result.arranged === true;
+      return { ...result, elements: clear.elements };
+    },
+    params,
+    changed,
+  );
+  if (arranged) followSlide(done.api, anchor);
+  return { ...done, arranged };
 };
 
 const sectionOfSlide = (elements, id) => {
@@ -522,7 +528,7 @@ const handlers = {
   },
 
   add_elements: async (ctx, { tabId, elements, placement } = {}) => {
-    const { api, tab, result } = await editTab(
+    const { api, tab, result, arranged } = await editDeck(
       ctx,
       tabId,
       // where the caller said: only "auto" moves a drawing clear of what is already there
@@ -535,7 +541,7 @@ const handlers = {
       tabId: tab.id,
       addedIds,
       ...inViewOf(api, addedIds),
-      ...overlapsOf(api, addedIds),
+      ...(arranged && { arranged: true }),
     };
   },
 
@@ -558,19 +564,22 @@ const handlers = {
       image,
     } = {},
   ) => {
-    const { api, tab, result } = await drawInDeck(
+    const done = await drawInDeck(
       ctx,
       tabId,
       { after, section, skip },
       (scene) => drawDiagram(scene, { nodes, edges, direction, groups, title, replace, continues }),
       { nodes, edges, groups, title },
     );
-    if (result.frameId) return slideReply(ctx, api, tab, result.frameId, "<node id>", image);
+    const { api, tab, result } = done;
+    if (result.frameId) return slideReply(ctx, done, result.frameId, "<node id>", image);
     const addedIds = idsOf(result.added);
     return { tabId: tab.id, addedIds, ...inViewOf(api, addedIds) };
   },
 
   // Moves whole slides, so it is one undo step like any edit.
+  // Arranging is also tidying: labels that stick out are placed again and what lies loose on a
+  // slide is put in its frame, in the same undo step. A drawing without slides is tidied too.
   arrange_slides: async (ctx, { tabId, order, rows, perRow, gap } = {}) => {
     await makeRoomForSlideData(ctx, tabId);
     const { tab: target } = resolveTab(ctx, tabId);
@@ -578,12 +587,22 @@ const handlers = {
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
-      (scene) => arrangeSlides(scene, { order, rows, perRow, gap }),
+      (scene) => {
+        const tidy = tidyDrawing(scene);
+        const asked = order !== undefined || rows !== undefined;
+        if (tidy.slides === 0 && !asked) return { ...tidy, ids: [] };
+        return { ...tidy, ...arrangeSlides(tidy.elements, { order, rows, perRow, gap }) };
+      },
       null,
-      (done) => done.ids,
+      (done) => [...done.ids, ...done.refit, ...done.framed],
     );
     followSlide(api, anchor);
-    return { tabId: tab.id, order: result.ids };
+    return {
+      tabId: tab.id,
+      order: result.ids,
+      ...(result.refit.length && { refit: result.refit }),
+      ...(result.framed.length && { framed: result.framed }),
+    };
   },
 
   update_slides: async (ctx, { tabId, slides, sections } = {}) => {
@@ -613,20 +632,20 @@ const handlers = {
     ctx,
     { tabId, columns, rows, title, replace, after, section, skip, image } = {},
   ) => {
-    const { api, tab, result } = await drawInDeck(
+    const done = await drawInDeck(
       ctx,
       tabId,
       { after, section, skip },
       (scene) => drawTable(scene, { columns, rows, title, replace }),
       { columns, rows, title },
     );
-    return slideReply(ctx, api, tab, result.frameId, "r<row>c<column>", image);
+    return slideReply(ctx, done, done.result.frameId, "r<row>c<column>", image);
   },
 
   update_elements: async (ctx, { tabId, updates } = {}) => {
     if (!Array.isArray(updates) || updates.length === 0) throw new Error("No updates given.");
     const updatedIds = updates.map((update) => update.id);
-    const { api, tab } = await editTab(
+    const { api, tab, arranged } = await editDeck(
       ctx,
       tabId,
       (scene) => ({ elements: updateElements(scene, updates) }),
@@ -637,7 +656,7 @@ const handlers = {
       tabId: tab.id,
       updatedIds,
       ...inViewOf(api, updatedIds),
-      ...overlapsOf(api, updatedIds),
+      ...(arranged && { arranged: true }),
     };
   },
 
@@ -645,6 +664,7 @@ const handlers = {
   insert_math: async (ctx, { tabId, latex, x, y, color, fontSize, replace, frameId } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
+    if (frameId !== undefined) await makeRoomForSlideData(ctx, tab.id);
     const scene = api.getSceneElementsIncludingDeleted();
     let result;
     if (replace !== undefined) {
@@ -675,6 +695,7 @@ const handlers = {
   ) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
+    if (frameId !== undefined) await makeRoomForSlideData(ctx, tab.id);
     const scene = api.getSceneElementsIncludingDeleted();
     const plot = { functions, xRange, ...(yRange && { yRange }) };
     let result;
@@ -699,6 +720,7 @@ const handlers = {
   insert_code: async (ctx, { tabId, code, language, x, y, fontSize, replace, frameId } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
+    if (frameId !== undefined) await makeRoomForSlideData(ctx, tab.id);
     const scene = api.getSceneElementsIncludingDeleted();
     let result;
     if (replace !== undefined) {

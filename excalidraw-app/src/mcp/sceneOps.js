@@ -1079,6 +1079,57 @@ export const overlappedSlides = (elements, frameIds) => {
     .map((frame) => frame.id);
 };
 
+// An edit never leaves a slide lying over another: when one of the slides these elements are
+// on (or are) now does, the deck is arranged, keeping its order and sections.
+export const keepSlidesClear = (elements, ids) => {
+  const touched = new Set(ids);
+  const frames = new Set();
+  for (const element of getNonDeletedElements(elements)) {
+    if (!touched.has(element.id)) continue;
+    if (element.type === "frame") frames.add(element.id);
+    else if (element.frameId) frames.add(element.frameId);
+  }
+  if (overlappedSlides(elements, [...frames]).length === 0) return { elements, arranged: false };
+  return { elements: arrangeSlides(elements).elements, arranged: true };
+};
+
+// Puts right what the outline reports, in one step: labels that stick out of their shape are
+// placed again (the shape grows to hold them), and what lies on a slide without being in its
+// frame is put in it. Says which it changed.
+export const tidyDrawing = (existing) => {
+  const live = getNonDeletedElements(existing);
+  const byId = new Map(live.map((element) => [element.id, element]));
+  const refit = overflowing(live);
+  const frames = live.filter((element) => element.type === "frame");
+  const framed = [];
+  const updates = refit.map((id) => {
+    const bound = byId.get(id).boundElements.find((entry) => entry.type === "text");
+    const label = byId.get(bound.id);
+    return { id, label: label.originalText ?? label.text };
+  });
+  for (const element of live) {
+    if (element.frameId || element.containerId || element.type === "frame") continue;
+    if (isSectionLabel(element)) continue;
+    const middle = centerOf(element);
+    const home = frames.find(
+      (frame) =>
+        middle.x >= frame.x &&
+        middle.x <= frame.x + frame.width &&
+        middle.y >= frame.y &&
+        middle.y <= frame.y + frame.height,
+    );
+    if (!home) continue;
+    framed.push(element.id);
+    updates.push({ id: element.id, frameId: home.id });
+  }
+  return {
+    elements: updates.length ? updateElements(existing, updates) : existing,
+    refit,
+    framed,
+    slides: frames.length,
+  };
+};
+
 const NOT_A_SLIDE = (id) =>
   `"${id}" is not a slide in this drawing. read_drawing_json with scope "outline" lists them.`;
 

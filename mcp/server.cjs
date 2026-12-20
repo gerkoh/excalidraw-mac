@@ -68,8 +68,8 @@ const createServer = ({
         "arrange_slides lays the slides out in rows. Show: no write moves the user's view, " +
         "so they may not be looking at what you changed (`inView` in a reply says). Call " +
         "fit_view on what you changed or are explaining, with the ids that belong together. " +
-        "A slide that grows keeps its corner and can cover its neighbours (`overlaps` in a " +
-        "reply names them): call arrange_slides. " +
+        "An edit that makes a slide grow over its neighbour arranges the deck in the same " +
+        "step (`arranged` in the reply): don't call arrange_slides after it. " +
         "To check a deck, read its outline: `overlaps`, `overflow` and `unframed` there are " +
         "measured from the drawing and complete, so an empty list means none; don't render " +
         "every slide to look for them. " +

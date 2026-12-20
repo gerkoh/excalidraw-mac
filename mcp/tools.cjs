@@ -187,9 +187,9 @@ const TOOLS = [
       'means, and scope "selection" lists its contents when nothing on the canvas is selected. ' +
       "A large drawing comes back as an outline: its slides (frames) with their ids, titles, " +
       "sections and how much each holds. It also says what looks wrong, so no picture is " +
-      "needed to check a deck: `overlaps` (pairs of slides lying over each other; call " +
-      "arrange_slides), `overflow` (shapes whose label sticks out; send the label again) and " +
-      "`unframed.ids` (what is on no slide). Read one slide by passing its id in `ids`, or find " +
+      "needed to check a deck: `overlaps` (pairs of slides lying over each other; " +
+      "`overflow` (shapes whose label sticks out) and `unframed.ids` (what is on no slide); " +
+      "one arrange_slides call puts all three right. Read one slide by passing its id in `ids`, or find " +
       "elements by their words with `find`. For how something looks, use view_drawing_image.",
     inputSchema: z.object({
       tabId,
@@ -438,9 +438,13 @@ const TOOLS = [
   {
     name: "arrange_slides",
     description:
-      "Lay the deck's slides out in rows so none overlap: after slides were added, removed or " +
-      "resized, or to change how the deck is set out. It only moves slides. Each slide moves " +
-      "with everything in it, nothing in a slide changes, no slide changes section, and the " +
+      "Tidy a drawing in one step, and lay its slides out in rows: use it to change how the " +
+      "deck is set out, or to put right what the outline reports. Labels that stick out of " +
+      "their shape are placed again (`refit` in the reply), what lies on a slide without being " +
+      "in its frame is put in it (`framed`), and the slides are laid out so none overlap; a " +
+      "drawing without slides is tidied too. You rarely need it after an edit: a draw or edit " +
+      "that leaves a slide over another arranges the deck itself and says `arranged`. Each slide moves " +
+      "with everything in it, no slide changes section, and the " +
       "user's view stays on the slide they were looking at. With no arguments each section is a " +
       "row of its own (named by its title slide, or else by a label above the row) and slides " +
       "in no section fill rows evenly; arranged the same way twice, nothing moves. `order` also " +
