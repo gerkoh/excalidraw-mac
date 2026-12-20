@@ -15,7 +15,9 @@ const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
 
 // How the user wants drawings made, in their own words: a file in the folder the agent works
 // in (where Claude Code starts this server). Taste lives there, not in the tools, and it is
-// read on every list_tabs so an edit to it counts at once.
+// read on every call so an edit to it counts at once. list_tabs always carries it; any other
+// reply carries it when the agent has not been given it as it now stands, so an agent that
+// is already at work (and has no reason to list the tabs again) still gets it.
 const PREFERENCES_FILE = "excalidraw.preferences.md";
 const MAX_PREFERENCES_CHARS = 8000;
 const readPreferences = (folder = process.cwd()) => {
@@ -28,6 +30,16 @@ const readPreferences = (folder = process.cwd()) => {
   } catch {
     return null;
   }
+};
+
+const preferencesGiver = (read = readPreferences) => {
+  let given = null;
+  return (tool, result) => {
+    const mine = read();
+    const news = mine && (tool.name === "list_tabs" || mine.text !== given);
+    given = mine?.text ?? null;
+    return news && result && typeof result === "object" ? { ...result, preferences: mine } : result;
+  };
 };
 
 const createServer = ({
@@ -44,8 +56,9 @@ const createServer = ({
         "and each tool call is one undo step for the user (⌘Z). " +
         "Keep related work in one drawing, call new_tab only when about to draw in it, and " +
         "close_tab any tab you opened but left empty. " +
-        "Call list_tabs first. If its reply has `preferences`, they are the user's own notes " +
-        "on how they want drawings made: follow them over your own habits. " +
+        "Call list_tabs first. A reply with `preferences` carries the user's own notes on how " +
+        "they want drawings made (list_tabs always has them, if there are any): follow them " +
+        "over your own habits. " +
         "The tools read, write or show, one job each. Read: read_drawing_json gives ids and " +
         "text (and what the user has selected or picked, which is what they mean by " +
         '"this"); view_drawing_image gives a picture for you to judge layout. Write: ' +
@@ -63,6 +76,7 @@ const createServer = ({
         "children; never delete and redraw what the user drew.",
     },
   );
+  const withPreferences = preferencesGiver(preferences);
   for (const tool of TOOLS) {
     server.registerTool(
       tool.name,
@@ -74,8 +88,7 @@ const createServer = ({
       async (args) => {
         try {
           const result = await call(socketPath, tool.name, args ?? {});
-          const mine = tool.name === "list_tabs" && preferences();
-          return toToolResult(tool, mine ? { ...result, preferences: mine } : result);
+          return toToolResult(tool, withPreferences(tool, result));
         } catch (err) {
           return toToolError(err);
         }
@@ -94,4 +107,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { createServer, readPreferences };
+module.exports = { createServer, preferencesGiver, readPreferences };

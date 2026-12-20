@@ -425,7 +425,16 @@ export const addSectionTitle = (elements, id, appState) => {
     ...created,
     ...box,
     name: section.name,
-    customData: { slide: { section: section.name, title: true } },
+    // the title slide of a section that is skipped is skipped with it
+    customData: {
+      slide: {
+        section: section.name,
+        title: true,
+        ...(section.ids.every(
+          (member) => slideData(frames.find((other) => other.id === member)).skipped,
+        ) && { skipped: true }),
+      },
+    },
   };
   const text = textOf(section.name, Math.max(28, Math.round(box.height / 9)));
   const words = {

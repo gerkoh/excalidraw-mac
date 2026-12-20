@@ -16,7 +16,7 @@ const {
   launchCommand,
 } = require("./socketClient.cjs");
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
-const { createServer, readPreferences } = require("./server.cjs");
+const { createServer, preferencesGiver, readPreferences } = require("./server.cjs");
 const { createMcpSocketServer, MCP_METHODS } = require("../electron/mcpBridge");
 
 describe("socketClient", () => {
@@ -238,6 +238,23 @@ describe("tools", () => {
     // Claude Desktop starts the server in "/"
     expect(readPreferences("/")).toBeNull();
     fs.rmSync(folder, { recursive: true });
+  });
+
+  it("gives the preferences with list_tabs, and with any reply until the agent has them", () => {
+    let file = { path: "/p/excalidraw.preferences.md", text: "One point per slide." };
+    const give = preferencesGiver(() => file);
+    const read = { name: "read_drawing_json" };
+    const list = { name: "list_tabs" };
+    // an agent already at work never lists the tabs again: its next reply carries them
+    expect(give(read, { elements: [] })).toEqual({ elements: [], preferences: file });
+    expect(give(read, { elements: [] })).toEqual({ elements: [] });
+    expect(give(list, { tabs: [] })).toEqual({ tabs: [], preferences: file });
+    // edited, they are given again
+    file = { ...file, text: "Two points." };
+    expect(give(read, {}).preferences.text).toBe("Two points.");
+    expect(give(read, {})).toEqual({});
+    file = null;
+    expect(give(list, { tabs: [] })).toEqual({ tabs: [] });
   });
 
   it("builds an MCP server that registers every tool", () => {

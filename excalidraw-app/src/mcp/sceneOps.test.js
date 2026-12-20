@@ -1136,6 +1136,13 @@ describe("arrangeSlides", () => {
       ["slide-3", undefined],
       ["slide-4", undefined],
     ]);
+    // the title slide of a skipped section is skipped with it, whichever was said first
+    const quiet = updateSlides(grouped, { sections: [{ title: "Story", skip: true }] }).elements;
+    const later = updateSlides(quiet, { sections: [{ title: "Story", titleSlide: true }] });
+    expect(outlineDrawing(later.elements).slides[0]).toMatchObject({
+      titleSlide: true,
+      skipped: true,
+    });
     const gone = updateSlides(laid.elements, { sections: [{ title: "Story", titleSlide: false }] });
     expect(outlineDrawing(gone.elements).slides.map((slide) => slide.id)).toEqual([
       "slide-2",
