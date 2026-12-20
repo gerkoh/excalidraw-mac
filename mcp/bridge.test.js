@@ -40,13 +40,13 @@ describe("socketClient", () => {
       fs,
       socketPath,
       handle: async (method, params) => {
-        if (method === "read_drawing") throw new Error("No tab with id");
+        if (method === "read_drawing_json") throw new Error("No tab with id");
         return { method, params };
       },
     });
     await server.start();
     expect(await callApp(socketPath, "list_tabs", {})).toEqual({ method: "list_tabs", params: {} });
-    await expect(callApp(socketPath, "read_drawing", {})).rejects.toThrow("No tab with id");
+    await expect(callApp(socketPath, "read_drawing_json", {})).rejects.toThrow("No tab with id");
   });
 
   it("says the app is not running when nothing listens and starting it is off", async () => {
@@ -86,7 +86,7 @@ describe("socketClient", () => {
     });
     await server.start();
     const launch = vi.fn();
-    await expect(callApp(socketPath, "read_drawing", {}, { launch })).rejects.toThrow(
+    await expect(callApp(socketPath, "read_drawing_json", {}, { launch })).rejects.toThrow(
       "No tab with id",
     );
     expect(launch).not.toHaveBeenCalled();
@@ -148,7 +148,7 @@ describe("tools", () => {
   });
 
   it("passes read scopes and highlighting through to the app", () => {
-    const read = TOOLS.find((tool) => tool.name === "read_drawing");
+    const read = TOOLS.find((tool) => tool.name === "read_drawing_json");
     expect(read.inputSchema.parse({ scope: "selection" })).toEqual({ scope: "selection" });
     expect(read.inputSchema.safeParse({ scope: "everything" }).success).toBe(false);
     expect(read.description).toMatch(/"this"/);
@@ -193,7 +193,7 @@ describe("tools", () => {
   });
 
   it("turns replies into text or image results, and failures into tool errors", () => {
-    const view = TOOLS.find((tool) => tool.name === "view_drawing");
+    const view = TOOLS.find((tool) => tool.name === "view_drawing_image");
     expect(
       toToolResult(view, { tabId: "w1:tab-1", image: "AAA", mimeType: "image/png" }).content[0],
     ).toEqual({

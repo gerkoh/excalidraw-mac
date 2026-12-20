@@ -21,8 +21,8 @@ const createServer = ({ socketPath = defaultSocketPath(), call = callApp } = {})
         "and each tool call is one undo step for the user (⌘Z). " +
         "Keep related work in one drawing, call new_tab only when about to draw in it, and " +
         "close_tab any tab you opened but left empty. " +
-        "Call list_tabs first and read_drawing before changing an existing drawing. " +
-        "read_drawing also says what the user has selected, which is what they mean by " +
+        "Call list_tabs first and read_drawing_json before changing an existing drawing. " +
+        "read_drawing_json also says what the user has selected, which is what they mean by " +
         '"this"; fit_view with highlight points at elements for them. ' +
         "A drawing is for a person to take in at a glance, so draw less than you know: one " +
         "point per slide, 5 to 9 boxes, 2 to 5 words in a box, one direction of flow. What " +
@@ -33,7 +33,7 @@ const createServer = ({ socketPath = defaultSocketPath(), call = callApp } = {})
         "steps with results, a timeline) with draw_table. add_elements is for notes on top. " +
         "Check your work through these tools, not by reading the file, which is saved a few " +
         "seconds later. A slide tool's reply shows the slide: look at it, and act on any advice " +
-        "before you tell the user; view_drawing (ids: [a slide's id]) shows any other slide. " +
+        "before you tell the user; view_drawing_image (ids: [a slide's id]) shows any other slide. " +
         "A slide is a titled frame: the user presents them (View > Present Slides) in reading " +
         "order (row by row, left to right) unless they reordered them, so frames shouldn't " +
         "overlap. To frame what is already drawn, pass its ids as a frame's children; never " +

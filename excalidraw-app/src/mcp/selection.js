@@ -3,13 +3,13 @@ import { getCommonBounds, getNonDeletedElements } from "@excalidraw/excalidraw";
 // What the user is looking at and pointing at, so Claude can answer "explain this" without
 // the user naming elements, and so Claude can point back ("these three").
 
-// Beyond this many, read_drawing counts elements instead of listing them, so a big drawing
+// Beyond this many, read_drawing_json counts elements instead of listing them, so a big drawing
 // doesn't double its reply.
 export const MAX_LISTED = 40;
 
 const round = (value) => Math.round(value * 100) / 100;
 
-// The fields that tell Claude which element it is, out of read_drawing's fuller summary.
+// The fields that tell Claude which element it is, out of read_drawing_json's fuller summary.
 const IDENTITY_KEYS = ["id", "type", "text", "label", "from", "to", "groupIds", "frameId"];
 
 const identify = (summary) =>
@@ -36,7 +36,7 @@ const selectedIdsOf = (appState) =>
     .map(([id]) => id);
 
 // The selected elements, in drawing order, as { selection, selectedCount? }.
-// `summaries` is summarizeElements(elements), which read_drawing has already made.
+// `summaries` is summarizeElements(elements), which read_drawing_json has already made.
 export const describeSelection = (elements, summaries, appState) => {
   const ids = resolveIds(elements, selectedIdsOf(appState));
   const selected = summaries.filter((summary) => ids.has(summary.id));
@@ -45,7 +45,7 @@ export const describeSelection = (elements, summaries, appState) => {
   return result;
 };
 
-// Ids read_drawing reports for the selection, for scope "selection": the selected elements
+// Ids read_drawing_json reports for the selection, for scope "selection": the selected elements
 // and, for a selected frame, what is inside it.
 export const selectionScopeIds = (elements, appState) => {
   const ids = resolveIds(elements, selectedIdsOf(appState));

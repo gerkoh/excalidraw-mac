@@ -97,7 +97,7 @@ const resolveTab = (ctx, tabId) => {
   return { tab, session };
 };
 
-// The longest side of view_drawing's preview, which Claude reads as an image.
+// The longest side of view_drawing_image's preview, which Claude reads as an image.
 const PREVIEW_MAX_SIDE = 1600;
 // One slide, sent back with every draw: enough to read its labels, at half the cost.
 const SLIDE_PREVIEW_MAX_SIDE = 1100;
@@ -346,7 +346,7 @@ const handlers = {
 
   // The elements, plus what the user has selected and what the window shows, so "explain
   // this" needs no ids. scope "selection" or "view" reads just that part of a big drawing.
-  read_drawing: async (ctx, { tabId, scope = "all", ids, find, image } = {}) => {
+  read_drawing_json: async (ctx, { tabId, scope = "all", ids, find, image } = {}) => {
     if (!READ_SCOPES.includes(scope)) {
       throw new Error(`Unknown scope "${scope}": use ${READ_SCOPES.join(", ")}.`);
     }
@@ -419,7 +419,7 @@ const handlers = {
 
   // The whole drawing, or with ids just those elements (a frame id: that slide), so that one
   // slide of a large drawing fills the picture and its text can be read.
-  view_drawing: async (ctx, { tabId, ids } = {}) => {
+  view_drawing_image: async (ctx, { tabId, ids } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
     const live = api.getSceneElements();
@@ -571,7 +571,7 @@ const handlers = {
       const current = scene.find((element) => element.id === replace);
       if (!isFormula(current)) {
         throw new Error(
-          `"${replace}" is not a formula in this drawing; read_drawing lists formulas with their latex.`,
+          `"${replace}" is not a formula in this drawing; read_drawing_json lists formulas with their latex.`,
         );
       }
       const { latex: previousLatex, color: previousColor = "#1e1e1e" } = current.customData;
@@ -602,7 +602,7 @@ const handlers = {
       const current = scene.find((element) => element.id === replace);
       if (!isGraph(current)) {
         throw new Error(
-          `"${replace}" is not a graph in this drawing; read_drawing lists graphs with their functions.`,
+          `"${replace}" is not a graph in this drawing; read_drawing_json lists graphs with their functions.`,
         );
       }
       // drawn at its current size, so labels stay sharp and the shape doesn't change
@@ -625,7 +625,7 @@ const handlers = {
       const current = scene.find((element) => element.id === replace);
       if (!isCodeBlock(current)) {
         throw new Error(
-          `"${replace}" is not a code block in this drawing; read_drawing lists code blocks with their code.`,
+          `"${replace}" is not a code block in this drawing; read_drawing_json lists code blocks with their code.`,
         );
       }
       const previousCode = current.customData.code;

@@ -46,7 +46,7 @@ const elementSpec = z.object({
     .optional()
     .describe(
       "For a frame: ids of elements to put inside it, from this call or already in the drawing " +
-        "(ids from read_drawing), which stay where they are. Arrows between them come along. The " +
+        "(ids from read_drawing_json), which stay where they are. Arrows between them come along. The " +
         "frame is sized around them and they move with it; give x, y, width and height as well " +
         "to make it larger.",
     ),
@@ -138,7 +138,7 @@ const TOOLS = [
     inputSchema: z.object({}),
   },
   {
-    name: "read_drawing",
+    name: "read_drawing_json",
     description:
       "Read a drawing's elements (id, type, position, size, text or label, colors, arrow " +
       "connections), what the user has selected, and what part of the canvas they can see. " +
@@ -150,7 +150,7 @@ const TOOLS = [
       'means, and scope "selection" lists its contents when nothing on the canvas is selected. ' +
       "A large drawing comes back as an outline: its slides (frames) with their " +
       "ids, titles and how much each holds. Read one slide by passing its id in `ids`, or " +
-      "find elements by their words with `find`. To see how a slide looks, use view_drawing: " +
+      "find elements by their words with `find`. To see how a slide looks, use view_drawing_image: " +
       "a picture shows layout that a list of elements doesn't.",
     inputSchema: z.object({
       tabId,
@@ -183,7 +183,7 @@ const TOOLS = [
     }),
   },
   {
-    name: "view_drawing",
+    name: "view_drawing_image",
     description:
       "Render a drawing to a PNG image so you can check how it looks after editing it. Pass the " +
       "id of the slide you just drew: one slide fills the image and its text can be read, " +
@@ -459,7 +459,7 @@ const TOOLS = [
       "Change which section slides are in, or whether they are skipped when presenting, " +
       "without moving anything: to mark slides as reference only, to rename or remove a " +
       "section, or to put a slide in one. Neighbouring slides with the same section name " +
-      'form a section; read_drawing with scope "outline" shows each slide\'s section and ' +
+      'form a section; read_drawing_json with scope "outline" shows each slide\'s section and ' +
       "which are skipped. To group and lay out a whole deck, use arrange_slides with sections.",
     inputSchema: z.object({
       tabId,
@@ -499,7 +499,7 @@ const TOOLS = [
       "boxes and arrows use draw_diagram, and for rows and columns draw_table: they place " +
       "things for you. Arrows " +
       "attach to shapes named by `from`/`to`, whether made in this call or already in the " +
-      "drawing (ids from read_drawing), so they follow the shapes when moved. By default the " +
+      "drawing (ids from read_drawing_json), so they follow the shapes when moved. By default the " +
       "new elements are moved as a group beside the existing drawing, unless an arrow or a frame " +
       'connects them to it; pass placement "exact" to keep your coordinates (for example to ' +
       "annotate existing elements). Every frame is a slide: to turn part of a drawing into one, " +
@@ -513,7 +513,7 @@ const TOOLS = [
   {
     name: "update_elements",
     description:
-      "Move, resize, restyle or retext existing elements by id (ids come from read_drawing), or " +
+      "Move, resize, restyle or retext existing elements by id (ids come from read_drawing_json), or " +
       "put them in a frame or take them out.",
     inputSchema: z.object({ tabId, updates: z.array(elementUpdate).min(1).max(200) }),
   },
@@ -528,7 +528,7 @@ const TOOLS = [
     name: "insert_math",
     description:
       "Put a LaTeX formula into a drawing (an equation, a matrix, a sum), drawn by MathJax as " +
-      "a picture that keeps its LaTeX: read_drawing lists it as an image with `latex`, and the " +
+      "a picture that keeps its LaTeX: read_drawing_json lists it as an image with `latex`, and the " +
       "user can double-click it to edit. Base and AMS LaTeX work; LaTeX that can't be read " +
       "comes back as an error and nothing is added. Without x/y it goes in the middle of the " +
       "user's view. To change a formula, pass its id as `replace`: it is redrawn in place, at " +
@@ -558,7 +558,7 @@ const TOOLS = [
       "show a curve next to the formula it comes from. Write functions as people do: " +
       '"2x^2 - 3", "sin(2x)", "|x - 1|", "e^(-x^2)", "ln(x)"; log is base 10. Several ' +
       "functions share one graph, with a key. The graph is a picture that keeps its functions: " +
-      "read_drawing lists it with `graph`, and the user can double-click it to edit. Without " +
+      "read_drawing_json lists it with `graph`, and the user can double-click it to edit. Without " +
       "x/y it goes in the middle of the user's view. To change a graph, pass its id as " +
       "`replace` with the full new functions and ranges; it is redrawn in place at its current " +
       "size. Each call is one undo step.",
@@ -593,7 +593,7 @@ const TOOLS = [
     description:
       "Put a block of source code into a drawing, syntax-highlighted on a light panel in a " +
       "monospace font, e.g. the function a diagram explains or a Markdown snippet. The block " +
-      "is a picture that keeps its code: read_drawing lists it as an image with `code`, and " +
+      "is a picture that keeps its code: read_drawing_json lists it as an image with `code`, and " +
       "the user can double-click it to edit. Languages: cpp, python, markdown, c, javascript, " +
       "typescript, bash, json, yaml, sql, plaintext (aliases such as c++ or md work). Without " +
       "x/y it goes in the middle of the user's view. To change a block, pass its id as " +

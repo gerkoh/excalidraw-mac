@@ -281,7 +281,9 @@ const main = async () => {
     const listed = await askUntilAnswered(socketPath, "list_tabs", {}, 30000);
     results.windowReadyMs = Math.round(performance.now() - startedAt);
     const tabs = listed.tabs;
-    await Promise.all(tabs.map((tab) => ask(socketPath, "read_drawing", { tabId: tab.tabId })));
+    await Promise.all(
+      tabs.map((tab) => ask(socketPath, "read_drawing_json", { tabId: tab.tabId })),
+    );
     results.allTabsReadyMs = Math.round(performance.now() - startedAt);
 
     await delay(5000);
@@ -291,7 +293,7 @@ const main = async () => {
     // an editing session: small moves of one shape, like nudging things into place
     watcher.setPhase("editing");
     const target = tabs.find((tab) => tab.filePath === plain[0]);
-    const drawing = await ask(socketPath, "read_drawing", { tabId: target.tabId });
+    const drawing = await ask(socketPath, "read_drawing_json", { tabId: target.tabId });
     const shape = drawing.elements.find((element) => element.type === "rectangle");
     const editStart = performance.now();
     for (let i = 0; i < EDITS; i += 1) {

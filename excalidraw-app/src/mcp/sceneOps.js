@@ -130,7 +130,7 @@ const checkFrames = (specs, existingById) => {
       if (!child) {
         throw new Error(
           `Frame ${spec.id ?? "(no id)"} lists "${id}", which is neither in this call nor in ` +
-            "the drawing. Call read_drawing for the ids in the drawing.",
+            "the drawing. Call read_drawing_json for the ids in the drawing.",
         );
       }
       if (child.type === "frame") throw new Error("A frame can't be inside another frame.");
@@ -339,7 +339,7 @@ const checkReferences = (specs, existingById) => {
       if (!target) {
         throw new Error(
           `Arrow ${spec.id ?? "(no id)"} points at "${ref}", which is neither in this call nor ` +
-            "in the drawing. Call read_drawing for the ids in the drawing.",
+            "in the drawing. Call read_drawing_json for the ids in the drawing.",
         );
       }
       if (!BINDABLE_TYPES.has(target.type)) {
@@ -1047,7 +1047,7 @@ const drawSlide = (existing, { title, replace }, layout) => {
   const frame = before.get(replace);
   if (frame?.type !== "frame" || frame.isDeleted) {
     throw new Error(
-      `"${replace}" is not a slide in this drawing. read_drawing with scope "outline" lists them.`,
+      `"${replace}" is not a slide in this drawing. read_drawing_json with scope "outline" lists them.`,
     );
   }
   const old = existing
@@ -1085,7 +1085,7 @@ const drawSlide = (existing, { title, replace }, layout) => {
 };
 
 const NOT_A_SLIDE = (id) =>
-  `"${id}" is not a slide in this drawing. read_drawing with scope "outline" lists them.`;
+  `"${id}" is not a slide in this drawing. read_drawing_json with scope "outline" lists them.`;
 
 // Slides laid out in rows, in the order given, and presented in that order: `rows` says which
 // slides share a row, or `order` with `perRow` fills rows evenly. With `sections`, each one is a

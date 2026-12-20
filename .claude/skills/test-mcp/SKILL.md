@@ -41,8 +41,8 @@ wrong one. If someone is testing, ask them first, and leave `/Applications` alon
    Also ask the agent what it lacked: "what did you have to guess or work around?". Its answer names missing
    inputs and unclear replies that the tool calls alone don't show.
 
-5. **Check the result yourself**, not just the agent's report: the app with `list_tabs`, `read_drawing` and
-   `view_drawing`, the copy against the one you kept, and which tools the agent called.
+5. **Check the result yourself**, not just the agent's report: the app with `list_tabs`, `read_drawing_json` and
+   `view_drawing_image`, the copy against the one you kept, and which tools the agent called.
 
    ```bash
    herdr agent read <pane> --source recent-unwrapped --lines 100

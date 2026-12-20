@@ -185,13 +185,13 @@ describe("createRendererRouter", () => {
   });
 
   it("sends a tab's request to its own window, and others to the focused window", async () => {
-    expect(await router.route("read_drawing", { tabId: "w7:tab-1" })).toEqual({
+    expect(await router.route("read_drawing_json", { tabId: "w7:tab-1" })).toEqual({
       tabId: "w7:tab-1",
-      method: "read_drawing",
+      method: "read_drawing_json",
     });
     expect(windows[0].webContents.send).toHaveBeenLastCalledWith("mcp-request", {
       requestId: expect.any(Number),
-      method: "read_drawing",
+      method: "read_drawing_json",
       params: { tabId: "tab-1" },
     });
     expect(await router.route("new_tab")).toEqual({ tabId: "w9:tab-5" });
@@ -273,8 +273,12 @@ describe("createRendererRouter", () => {
 
   it("refuses unknown methods, bad tab ids and files it may not open", async () => {
     await expect(router.route("rm_rf")).rejects.toThrow(/Unknown method/);
-    await expect(router.route("read_drawing", { tabId: "tab-1" })).rejects.toThrow(/list_tabs/);
-    await expect(router.route("read_drawing", { tabId: "w99:tab-1" })).rejects.toThrow(/closed/);
+    await expect(router.route("read_drawing_json", { tabId: "tab-1" })).rejects.toThrow(
+      /list_tabs/,
+    );
+    await expect(router.route("read_drawing_json", { tabId: "w99:tab-1" })).rejects.toThrow(
+      /closed/,
+    );
     await expect(router.route("open_file", { filePath: "/etc/passwd" })).rejects.toThrow(
       /\.excalidraw/,
     );
@@ -305,7 +309,7 @@ describe("createRendererRouter", () => {
 
   it("fails a closed window's requests right away", async () => {
     windows = [{ webContents: { id: 3, send: vi.fn() }, isDestroyed: () => false }];
-    const pending = router.route("view_drawing", { tabId: "w3:tab-1" });
+    const pending = router.route("view_drawing_image", { tabId: "w3:tab-1" });
     router.forgetWindow(3);
     await expect(pending).rejects.toThrow(/closed/);
   });

@@ -8,8 +8,8 @@
 
 const MCP_METHODS = [
   "list_tabs",
-  "read_drawing",
-  "view_drawing",
+  "read_drawing_json",
+  "view_drawing_image",
   "export_image",
   "fit_view",
   "add_elements",
@@ -29,7 +29,7 @@ const MCP_METHODS = [
 ];
 
 const SOCKET_FILE_NAME = "mcp.sock";
-// A view_drawing PNG is the largest reply; requests are far smaller.
+// A view_drawing_image PNG is the largest reply; requests are far smaller.
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 const RENDERER_TIMEOUT_MS = 15000;
 

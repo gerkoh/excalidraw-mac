@@ -676,7 +676,7 @@ describe("App: background tabs load when first shown", () => {
     act(() => {
       mcpRequestHandler(
         {},
-        { requestId: 3, method: "read_drawing", params: { tabId: background } },
+        { requestId: 3, method: "read_drawing_json", params: { tabId: background } },
       );
     });
 

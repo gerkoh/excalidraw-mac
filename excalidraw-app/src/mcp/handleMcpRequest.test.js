@@ -114,7 +114,7 @@ describe("handleMcpRequest", () => {
       tabId: "tab-2",
       elements: [{ id: "note", type: "text", x: 0, y: 0, text: "hello" }],
     });
-    const read = await handleMcpRequest(ctx, "read_drawing", { tabId: "tab-2" });
+    const read = await handleMcpRequest(ctx, "read_drawing_json", { tabId: "tab-2" });
     expect(read.active).toBe(false);
     expect(read.elements).toEqual([expect.objectContaining({ id: "note", text: "hello" })]);
   });
@@ -124,12 +124,12 @@ describe("handleMcpRequest", () => {
       elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 100, height: 50 }],
     });
     await handleMcpRequest(ctx, "update_elements", { updates: [{ id: "box", x: 40 }] });
-    expect((await handleMcpRequest(ctx, "read_drawing")).elements[0].x).toBe(40);
+    expect((await handleMcpRequest(ctx, "read_drawing_json")).elements[0].x).toBe(40);
     expect(ctx.markClaudeEdit).toHaveBeenLastCalledWith("tab-1", ["box"]);
     await handleMcpRequest(ctx, "delete_elements", { ids: ["box"] });
     // the tab is marked, but there is nothing left to outline
     expect(ctx.markClaudeEdit).toHaveBeenLastCalledWith("tab-1", []);
-    expect((await handleMcpRequest(ctx, "read_drawing")).elements).toEqual([]);
+    expect((await handleMcpRequest(ctx, "read_drawing_json")).elements).toEqual([]);
   });
 
   it("opens tabs and files through the app, and exports a PNG", async () => {
@@ -138,7 +138,7 @@ describe("handleMcpRequest", () => {
       tabId: "tab-4",
     });
     expect(ctx.openPath).toHaveBeenCalledWith("/d/x.excalidraw");
-    expect(await handleMcpRequest(ctx, "view_drawing")).toEqual({
+    expect(await handleMcpRequest(ctx, "view_drawing_image")).toEqual({
       tabId: "tab-1",
       image: "iVBORw0KGgo=",
       mimeType: "image/png",
@@ -264,7 +264,7 @@ describe("handleMcpRequest", () => {
       await drawThree();
       const api = apis["tab-1"];
       api.updateScene({ appState: { selectedElementIds: { db: true } } });
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.selection).toEqual([{ id: "db", type: "rectangle", label: "DB" }]);
       expect(read.view).toEqual({
         x: 0,
@@ -280,13 +280,13 @@ describe("handleMcpRequest", () => {
     it("reads only the selection or only what is in view when asked", async () => {
       await drawThree();
       apis["tab-1"].updateScene({ appState: { selectedElementIds: { far: true } } });
-      const selected = await handleMcpRequest(ctx, "read_drawing", { scope: "selection" });
+      const selected = await handleMcpRequest(ctx, "read_drawing_json", { scope: "selection" });
       expect(selected.elements.map((element) => element.id)).toEqual(["far"]);
-      const inView = await handleMcpRequest(ctx, "read_drawing", { scope: "view" });
+      const inView = await handleMcpRequest(ctx, "read_drawing_json", { scope: "view" });
       expect(inView.elements.map((element) => element.id)).toEqual(["api", "db"]);
-      await expect(handleMcpRequest(ctx, "read_drawing", { scope: "everything" })).rejects.toThrow(
-        /scope/,
-      );
+      await expect(
+        handleMcpRequest(ctx, "read_drawing_json", { scope: "everything" }),
+      ).rejects.toThrow(/scope/);
     });
 
     it("highlights elements by selecting and showing them, without an undo step or edit", async () => {
@@ -325,8 +325,8 @@ describe("handleMcpRequest", () => {
         [expect.objectContaining({ id: "api" }), expect.objectContaining({ id: "db" })],
         expect.objectContaining({ fitToViewport: true }),
       );
-      // and read_drawing now sees the highlight as the selection
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      // and read_drawing_json now sees the highlight as the selection
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.selection.map((entry) => entry.id)).toEqual(["api", "db"]);
     });
 
@@ -341,7 +341,7 @@ describe("handleMcpRequest", () => {
   });
 
   describe("insert_math", () => {
-    it("puts a LaTeX formula at the given spot as one undo step, and read_drawing shows its LaTeX", async () => {
+    it("puts a LaTeX formula at the given spot as one undo step, and read_drawing_json shows its LaTeX", async () => {
       const result = await handleMcpRequest(ctx, "insert_math", {
         latex: "e^{i\\pi} + 1 = 0",
         x: 50,
@@ -364,7 +364,7 @@ describe("handleMcpRequest", () => {
         height: formula.height,
       });
 
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.elements[0]).toMatchObject({
         id: result.id,
         type: "image",
@@ -417,7 +417,7 @@ describe("handleMcpRequest", () => {
   });
 
   describe("insert_code", () => {
-    it("puts highlighted code at the given spot as one undo step, and read_drawing shows it", async () => {
+    it("puts highlighted code at the given spot as one undo step, and read_drawing_json shows it", async () => {
       const source = "int main() {\n  return 0;\n}";
       const result = await handleMcpRequest(ctx, "insert_code", {
         code: source,
@@ -435,7 +435,7 @@ describe("handleMcpRequest", () => {
       expect(files[0].id).toBe(block.fileId);
       expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1", [result.id]);
 
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.elements[0]).toMatchObject({
         id: result.id,
         type: "image",
@@ -476,7 +476,7 @@ describe("handleMcpRequest", () => {
   });
 
   describe("plot_graph", () => {
-    it("plots functions as one undo step, and read_drawing shows the graph's source", async () => {
+    it("plots functions as one undo step, and read_drawing_json shows the graph's source", async () => {
       const result = await handleMcpRequest(ctx, "plot_graph", {
         functions: [{ expression: "x^2" }, { expression: "2x + 1", color: "#e03131" }],
         xRange: [-3, 3],
@@ -496,7 +496,7 @@ describe("handleMcpRequest", () => {
         height: 320,
       });
       expect(api.addFiles).toHaveBeenCalledTimes(1);
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.elements[0].graph).toEqual({
         functions: ["x^2", "2x + 1"],
         xRange: [-3, 3],
@@ -516,7 +516,7 @@ describe("handleMcpRequest", () => {
         replace: first.id,
       });
       expect(second.id).toBe(first.id);
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.elements).toHaveLength(1);
       expect(read.elements[0].graph).toEqual({
         functions: ["x^3"],
@@ -536,7 +536,7 @@ describe("handleMcpRequest", () => {
 
   it("explains bad requests", async () => {
     await expect(handleMcpRequest(ctx, "format_disk")).rejects.toThrow(/Unknown method/);
-    await expect(handleMcpRequest(ctx, "read_drawing", { tabId: "tab-9" })).rejects.toThrow(
+    await expect(handleMcpRequest(ctx, "read_drawing_json", { tabId: "tab-9" })).rejects.toThrow(
       /list_tabs/,
     );
     ctx.addTab = () => null;
@@ -571,7 +571,7 @@ describe("handleMcpRequest", () => {
       const reply = await handleMcpRequest(ctx, "draw_diagram", wordy);
       expect(reply.advice[0]).toMatch(/over 6 words: "a"/);
       expect(reply.fix).toBe('Redraw with replace: "slide-1".');
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.elements.map((e) => e.id)).toEqual(["slide-1", "slide-1:a"]);
     });
 
@@ -593,7 +593,7 @@ describe("handleMcpRequest", () => {
       };
       const reply = await handleMcpRequest(ctx, "draw_table", wordy);
       expect(reply.advice[0]).toMatch(/1 cells hold more than 8 words/);
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.elements.map((e) => e.id)).toEqual(["slide-1", "slide-1:r1c1"]);
       expect(read.elements[0].label).toBe("Reply A or B");
       await expect(handleMcpRequest(ctx, "draw_table", { rows: [["a"]] })).rejects.toThrow(
@@ -624,28 +624,28 @@ describe("handleMcpRequest", () => {
     it("shows and reads one slide, with everything in it", async () => {
       await handleMcpRequest(ctx, "draw_diagram", flow);
       await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
-      await handleMcpRequest(ctx, "view_drawing", { ids: ["slide-2"] });
+      await handleMcpRequest(ctx, "view_drawing_image", { ids: ["slide-2"] });
       const { elements } = ctx.renderDrawing.mock.lastCall[1];
       expect(elements.every((e) => e.id === "slide-2" || e.frameId === "slide-2")).toBe(true);
       // the frame, two boxes with their labels, and the arrow
       expect(elements).toHaveLength(6);
-      await expect(handleMcpRequest(ctx, "view_drawing", { ids: ["nope"] })).rejects.toThrow(
+      await expect(handleMcpRequest(ctx, "view_drawing_image", { ids: ["nope"] })).rejects.toThrow(
         /None of those ids/,
       );
 
-      const read = await handleMcpRequest(ctx, "read_drawing", { ids: ["slide-2"] });
+      const read = await handleMcpRequest(ctx, "read_drawing_json", { ids: ["slide-2"] });
       expect(read.elements.map((e) => e.id)).toEqual([
         "slide-2",
         "slide-2:a",
         "slide-2:b",
         "slide-2:a-to-b-0",
       ]);
-      const found = await handleMcpRequest(ctx, "read_drawing", { find: "REPORT" });
+      const found = await handleMcpRequest(ctx, "read_drawing_json", { find: "REPORT" });
       expect(found.elements.map((e) => [e.id, e.frameId])).toEqual([
         ["slide-1:b", "slide-1"],
         ["slide-2:b", "slide-2"],
       ]);
-      const outline = await handleMcpRequest(ctx, "read_drawing", { scope: "outline" });
+      const outline = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
       expect(outline.elements).toBeUndefined();
       expect(outline.slides.map((s) => s.title)).toEqual(["Ticket flow", "Second"]);
       expect(outline.note).toBeUndefined();
@@ -654,9 +654,9 @@ describe("handleMcpRequest", () => {
     it("says which slide is picked in the Slides panel, and reads it as the selection", async () => {
       await handleMcpRequest(ctx, "draw_diagram", flow);
       await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
-      expect((await handleMcpRequest(ctx, "read_drawing")).slide).toBeNull();
+      expect((await handleMcpRequest(ctx, "read_drawing_json")).slide).toBeNull();
       apis["tab-1"].getCurrentSlideId = () => "slide-2";
-      const read = await handleMcpRequest(ctx, "read_drawing", { scope: "selection" });
+      const read = await handleMcpRequest(ctx, "read_drawing_json", { scope: "selection" });
       expect(read.slide).toEqual({ id: "slide-2", title: "Second" });
       expect(read.selection).toEqual([]);
       expect(read.elements.map((e) => e.id)).toEqual([
@@ -666,19 +666,24 @@ describe("handleMcpRequest", () => {
         "slide-2:a-to-b-0",
       ]);
       expect(read.image).toBeUndefined();
-      const seen = await handleMcpRequest(ctx, "read_drawing", { scope: "selection", image: true });
+      const seen = await handleMcpRequest(ctx, "read_drawing_json", {
+        scope: "selection",
+        image: true,
+      });
       expect(seen.image).toEqual(expect.any(String));
       expect(seen.elements).toEqual(read.elements);
       // a picture comes only with one part of the drawing
-      expect((await handleMcpRequest(ctx, "read_drawing", { image: true })).image).toBeUndefined();
+      expect(
+        (await handleMcpRequest(ctx, "read_drawing_json", { image: true })).image,
+      ).toBeUndefined();
       // something selected on the canvas is what "this" means instead
       apis["tab-1"].updateScene({ appState: { selectedElementIds: { "slide-1:a": true } } });
-      const picked = await handleMcpRequest(ctx, "read_drawing", { scope: "selection" });
+      const picked = await handleMcpRequest(ctx, "read_drawing_json", { scope: "selection" });
       expect(picked.elements.map((e) => e.id)).toEqual(["slide-1:a"]);
       expect(picked.slide).toEqual({ id: "slide-2", title: "Second" });
       // a slide that has since been deleted is not reported
       apis["tab-1"].getCurrentSlideId = () => "gone";
-      expect((await handleMcpRequest(ctx, "read_drawing")).slide).toBeNull();
+      expect((await handleMcpRequest(ctx, "read_drawing_json")).slide).toBeNull();
     });
 
     it("groups slides into sections, and reports the picked slide's section", async () => {
@@ -688,7 +693,7 @@ describe("handleMcpRequest", () => {
         sections: [{ title: "Story", slides: ["slide-2"] }],
       });
       apis["tab-1"].getCurrentSlideId = () => "slide-2";
-      expect((await handleMcpRequest(ctx, "read_drawing")).slide).toEqual({
+      expect((await handleMcpRequest(ctx, "read_drawing_json")).slide).toEqual({
         id: "slide-2",
         title: "Second",
         section: "Story",
@@ -710,7 +715,7 @@ describe("handleMcpRequest", () => {
       await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
       const api = apis["tab-1"];
       const slide = async (id) =>
-        (await handleMcpRequest(ctx, "read_drawing", { scope: "outline" })).slides.find(
+        (await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" })).slides.find(
           (one) => one.id === id,
         );
       // the user is zoomed in on the first slide
@@ -730,7 +735,7 @@ describe("handleMcpRequest", () => {
       });
       expect(reply).toEqual({ tabId: "tab-1", order: ["slide-2", "slide-1"] });
       expect(undoable()).toBe(steps + 1);
-      const outline = await handleMcpRequest(ctx, "read_drawing", { scope: "outline" });
+      const outline = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
       const [second, first] = outline.slides;
       expect([second.id, first.id]).toEqual(["slide-2", "slide-1"]);
       expect(first.x).toBe(second.x);
@@ -773,16 +778,16 @@ describe("handleMcpRequest", () => {
           text: "x",
         })),
       });
-      const read = await handleMcpRequest(ctx, "read_drawing");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.scope).toBe("outline");
       expect(read.note).toMatch(/304 elements/);
       expect(read.slides).toHaveLength(1);
       expect(read.unframed.words).toBe(300);
 
-      const far = await handleMcpRequest(ctx, "view_drawing");
+      const far = await handleMcpRequest(ctx, "view_drawing_image");
       expect(far.note).toMatch(/too small to read/);
       expect(far.slides).toEqual([{ id: "slide-1", title: "Ticket flow" }]);
-      const near = await handleMcpRequest(ctx, "view_drawing", { ids: ["slide-1"] });
+      const near = await handleMcpRequest(ctx, "view_drawing_image", { ids: ["slide-1"] });
       expect(near.note).toBeUndefined();
     });
   });
