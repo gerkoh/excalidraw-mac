@@ -25,7 +25,9 @@ const Picture = ({ canvas }) => {
   return <div ref={ref} className="slide-picture" />;
 };
 
-const NameField = ({ name, label = "Slide name", onCommit, onCancel }) => {
+// `onUndo` is for a name asked for right after making the thing: ⌘Z before anything is typed
+// means the thing itself, not the typing.
+const NameField = ({ name, label = "Slide name", onCommit, onCancel, onUndo }) => {
   const ref = useRef(null);
   const value = useRef(name ?? "");
   const done = useRef(false);
@@ -58,6 +60,19 @@ const NameField = ({ name, label = "Slide name", onCommit, onCancel }) => {
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.nativeEvent.isComposing) return;
+        const untouched = value.current === (name ?? "");
+        if (
+          onUndo &&
+          untouched &&
+          event.metaKey &&
+          !event.shiftKey &&
+          event.key.toLowerCase() === "z"
+        ) {
+          event.preventDefault();
+          finish(false);
+          onUndo(event);
+          return;
+        }
         if (event.key === "Enter") finish(true);
         if (event.key === "Escape") finish(false);
       }}
@@ -91,6 +106,8 @@ export default function SlidesPanel({
   const [renamingId, setRenamingId] = useState(null);
   // the first slide of the section whose name is being typed
   const [renamingSection, setRenamingSection] = useState(null);
+  // that section was only just made, so ⌘Z in its untouched name field takes it away again
+  const [madeSection, setMadeSection] = useState(null);
   // Several slides picked together, and where the pick started. It belongs to the current slide
   // it was made on: going to another slide, here or on the canvas, is a pick of one again.
   const [pick, setPick] = useState({ on: null, picked: [], anchor: null });
@@ -242,6 +259,7 @@ export default function SlidesPanel({
       if (choice === "group") {
         actions.group(many, "Section");
         setRenamingSection(many[0]);
+        setMadeSection(many[0]);
         setPick(noPick);
       }
       if (choice === "delete") actions.removeMany(many);
@@ -257,6 +275,7 @@ export default function SlidesPanel({
     if (choice === "start-section") {
       actions.startSection(slide.id, "Section");
       setRenamingSection(slide.id);
+      setMadeSection(slide.id);
     }
     if (choice === "delete") actions.remove(slide.id);
   };
@@ -267,7 +286,10 @@ export default function SlidesPanel({
     const choice = await window.electronAPI.showSlideMenu({
       section: { skipped: section.skipped, hasTitle: section.titleId !== null },
     });
-    if (choice === "rename") setRenamingSection(first);
+    if (choice === "rename") {
+      setMadeSection(null);
+      setRenamingSection(first);
+    }
     if (choice === "add-title") actions.addSectionTitle(first);
     if (choice === "toggle-skip") actions.setSectionSkipped(first, !section.skipped);
     if (choice === "remove") actions.renameSection(first, "");
@@ -382,13 +404,25 @@ export default function SlidesPanel({
                   className="slides-section"
                   role="presentation"
                   data-skipped={headings.get(slide.id).skipped || undefined}
-                  onDoubleClick={() => setRenamingSection(slide.id)}
+                  onDoubleClick={() => {
+                    setMadeSection(null);
+                    setRenamingSection(slide.id);
+                  }}
                   onContextMenu={(event) => onSectionMenu(event, headings.get(slide.id))}
                 >
                   {renamingSection === slide.id ? (
                     <NameField
                       name={slide.section}
                       label="Section name"
+                      onUndo={
+                        madeSection === slide.id
+                          ? (event) => {
+                              setRenamingSection(null);
+                              focusList();
+                              onCanvasKey(event);
+                            }
+                          : undefined
+                      }
                       onCommit={(name) => {
                         actions.renameSection(slide.id, name);
                         setRenamingSection(null);

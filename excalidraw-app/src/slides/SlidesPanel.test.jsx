@@ -7,6 +7,7 @@ const { default: SlidesPanel } = await import("./SlidesPanel");
 const deck = ["a", "b", "c", "d"].map((id) => ({ id, name: id, skipped: false, section: null }));
 
 const setup = (slides = deck, currentId = "a") => {
+  const onCanvasKey = vi.fn();
   const actions = {
     show: vi.fn(),
     remove: vi.fn(),
@@ -28,7 +29,7 @@ const setup = (slides = deck, currentId = "a") => {
       onPresentFromStart={() => {}}
       onHide={() => {}}
       onFocusCanvas={() => {}}
-      onCanvasKey={() => {}}
+      onCanvasKey={onCanvasKey}
     />,
   );
   const row = (id) => document.querySelector(`[data-slide="${id}"]`);
@@ -45,7 +46,14 @@ const setup = (slides = deck, currentId = "a") => {
       fireEvent.contextMenu(row(id));
     });
   };
-  return { actions, click, picked, menu, list: document.querySelector(".slides-list") };
+  return {
+    actions,
+    click,
+    picked,
+    menu,
+    onCanvasKey,
+    list: document.querySelector(".slides-list"),
+  };
 };
 
 describe("SlidesPanel: several slides at once", () => {
@@ -92,6 +100,25 @@ describe("SlidesPanel: several slides at once", () => {
     window.electronAPI.showSlideMenu.mockResolvedValueOnce("group");
     await menu("b");
     expect(actions.group).toHaveBeenCalledWith(["a", "b", "c"], "Section");
+  });
+
+  it("undoes a section just made with ⌘Z in its untouched name field, not once typed in", async () => {
+    const sectioned = deck.map((slide) => ({
+      ...slide,
+      section: slide.id < "c" ? "Section" : null,
+    }));
+    const { click, menu, onCanvasKey } = setup(sectioned);
+    click("b", { shiftKey: true });
+    window.electronAPI.showSlideMenu.mockResolvedValueOnce("group");
+    await menu("a");
+    const field = () => document.querySelector(".slide-name-field");
+    fireEvent.change(field(), { target: { value: "Intro" } });
+    fireEvent.keyDown(field(), { key: "z", metaKey: true });
+    expect(onCanvasKey).not.toHaveBeenCalled();
+    fireEvent.change(field(), { target: { value: "Section" } });
+    fireEvent.keyDown(field(), { key: "z", metaKey: true });
+    expect(onCanvasKey).toHaveBeenCalledTimes(1);
+    expect(field()).toBeNull();
   });
 
   it("offers to include slides that are all skipped", async () => {
