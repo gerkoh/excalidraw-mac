@@ -76,6 +76,8 @@ const picture = async (api, elements) => {
     },
     files: api.getFiles(),
     exportPadding: PAD,
+    // the page has the fonts already: copying them into every picture is slow, and pointless
+    skipInliningFonts: true,
   });
   // sized by the picture's own view box from here on, to whatever the move asks
   svg.setAttribute("preserveAspectRatio", "none");
