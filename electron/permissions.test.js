@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "module";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const { isPermissionAllowed, restrictPermissions } = require("./permissions");
@@ -8,7 +9,7 @@ const APP_URL = "excalidraw-app://bundle/index.html";
 const YOUTUBE = "https://www.youtube.com/embed/x";
 
 describe("isPermissionAllowed", () => {
-  it.each(["clipboard-read", "clipboard-sanitized-write", "fullscreen"])(
+  cases(["clipboard-read", "clipboard-sanitized-write", "fullscreen"])(
     "lets the app use %s",
     (permission) => {
       expect(isPermissionAllowed(permission, APP_URL, APP_URL)).toBe(true);
@@ -17,7 +18,7 @@ describe("isPermissionAllowed", () => {
     },
   );
 
-  it.each(["media", "geolocation", "notifications", "midi", "hid", "usb", "openExternal", "new"])(
+  cases(["media", "geolocation", "notifications", "midi", "hid", "usb", "openExternal", "new"])(
     "denies %s, even to the app",
     (permission) => {
       expect(isPermissionAllowed(permission, APP_URL, APP_URL)).toBe(false);

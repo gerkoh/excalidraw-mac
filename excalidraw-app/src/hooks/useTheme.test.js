@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import useTheme from "./useTheme";
+import { cases } from "../../../test/cases.js";
 
 let themeChangedHandler;
 let unsubscribe;
@@ -47,12 +48,12 @@ describe("useTheme: effective theme from main", () => {
     expect(result.current.theme).toBeUndefined();
   });
 
-  it.each(["light", "dark"])("uses the initial %s theme from getTheme", async (initial) => {
+  cases(["light", "dark"])("uses the initial %s theme from getTheme", async (initial) => {
     const { api } = await renderLoaded(initial);
     expect(api.getTheme).toHaveBeenCalledTimes(1);
   });
 
-  it.each([undefined, null, "system", "sepia"])(
+  cases([undefined, null, "system", "sepia"])(
     "falls back to light for an unknown initial theme (%j)",
     async (initial) => {
       createElectronAPI({ getTheme: () => Promise.resolve(initial) });
@@ -192,7 +193,7 @@ describe("useTheme: Excalidraw's in-app toggle", () => {
     expect(api.setThemePreference.mock.calls).toEqual([["dark"], ["light"]]);
   });
 
-  it.each([undefined, "sepia"])("ignores an unknown appState.theme (%j)", async (appTheme) => {
+  cases([undefined, "sepia"])("ignores an unknown appState.theme (%j)", async (appTheme) => {
     const { api, result } = await renderLoaded("light");
     result.current.handleAppThemeChange("light");
     result.current.handleAppThemeChange(appTheme);

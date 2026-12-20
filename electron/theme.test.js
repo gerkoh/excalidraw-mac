@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRequire } from "module";
 import { EventEmitter } from "events";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const {
@@ -32,12 +33,12 @@ describe("preferences", () => {
     expect(DEFAULT_THEME_PREFERENCE).toBe("system");
   });
 
-  it.each(["system", "light", "dark"])("accepts %s", (value) => {
+  cases(["system", "light", "dark"])("accepts %s", (value) => {
     expect(isThemePreference(value)).toBe(true);
     expect(normalizeThemePreference(value)).toBe(value);
   });
 
-  it.each([undefined, null, "", "Dark", "SYSTEM", "sepia", 1, {}, ["dark"]])(
+  cases([undefined, null, "", "Dark", "SYSTEM", "sepia", 1, {}, ["dark"]])(
     "rejects %j and normalizes it to system",
     (value) => {
       expect(isThemePreference(value)).toBe(false);
@@ -47,7 +48,7 @@ describe("preferences", () => {
 });
 
 describe("resolveEffectiveTheme", () => {
-  it.each([
+  cases([
     ["system", false, "light"],
     ["system", true, "dark"],
     ["light", false, "light"],
@@ -58,7 +59,7 @@ describe("resolveEffectiveTheme", () => {
     expect(resolveEffectiveTheme(preference, systemIsDark)).toBe(expected);
   });
 
-  it.each([undefined, null, "sepia"])("treats unknown preference %j as system", (preference) => {
+  cases([undefined, null, "sepia"])("treats unknown preference %j as system", (preference) => {
     expect(resolveEffectiveTheme(preference, true)).toBe("dark");
     expect(resolveEffectiveTheme(preference, false)).toBe("light");
   });
@@ -71,7 +72,7 @@ describe("backgroundColorFor", () => {
     expect(BACKGROUND_COLORS).toEqual({ light: "#ffffff", dark: "#121212" });
   });
 
-  it.each([undefined, "system", "sepia"])("falls back to light for %j", (value) => {
+  cases([undefined, "system", "sepia"])("falls back to light for %j", (value) => {
     expect(backgroundColorFor(value)).toBe("#ffffff");
   });
 });
@@ -83,7 +84,7 @@ describe("buildAppearanceMenuItem", () => {
     expect(setThemePreference).not.toHaveBeenCalled();
   });
 
-  it.each(["system", "light", "dark"])("checks exactly one item for %s", (themePreference) => {
+  cases(["system", "light", "dark"])("checks exactly one item for %s", (themePreference) => {
     const { submenu } = buildAppearanceMenuItem({ themePreference, setThemePreference: vi.fn() });
     expect(submenu.filter((item) => item.checked).map((item) => item.id)).toEqual([
       `appearance-${themePreference}`,
@@ -100,7 +101,7 @@ describe("readMacSystemIsDark", () => {
     expect(systemPreferences.getUserDefault).toHaveBeenCalledWith("AppleInterfaceStyle", "string");
   });
 
-  it.each([undefined, null, "", "Light"])("treats %j as light", (style) => {
+  cases([undefined, null, "", "Light"])("treats %j as light", (style) => {
     expect(readMacSystemIsDark({ getUserDefault: () => style })).toBe(false);
   });
 
@@ -197,7 +198,7 @@ describe("createThemeController", () => {
       expect(setup().controller.getPreference()).toBe("system");
     });
 
-    it.each(["light", "dark", "system"])("returns the stored %s", (stored) => {
+    cases(["light", "dark", "system"])("returns the stored %s", (stored) => {
       expect(setup({ stored }).controller.getPreference()).toBe(stored);
     });
 
@@ -207,7 +208,7 @@ describe("createThemeController", () => {
   });
 
   describe("init", () => {
-    it.each(["light", "dark", "system", 123])(
+    cases(["light", "dark", "system", 123])(
       "pins native chrome to dark when the stored preference is %j",
       (stored) => {
         const { nativeTheme, controller } = setup({ stored });
@@ -250,7 +251,7 @@ describe("createThemeController", () => {
   });
 
   describe("getEffectiveTheme", () => {
-    it.each([
+    cases([
       ["system", false, "light"],
       ["system", true, "dark"],
       ["light", true, "light"],
@@ -293,7 +294,7 @@ describe("createThemeController", () => {
   });
 
   describe("setPreference", () => {
-    it.each(["system", "light", "dark"])(
+    cases(["system", "light", "dark"])(
       "persists %s, keeps native chrome dark, rebuilds the menu and broadcasts",
       (preference) => {
         const { store, nativeTheme, rebuildMenu, windows, controller } = setup({
@@ -332,7 +333,7 @@ describe("createThemeController", () => {
       );
     });
 
-    it.each([undefined, null, "", "Dark", "sepia", 0, {}])(
+    cases([undefined, null, "", "Dark", "sepia", 0, {}])(
       "rejects %j without side effects",
       (preference) => {
         const { store, nativeTheme, rebuildMenu, windows, controller } = setup({ stored: "light" });

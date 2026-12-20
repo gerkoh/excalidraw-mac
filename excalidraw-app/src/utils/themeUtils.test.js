@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { THEMES, isTheme, detectInAppThemeChange } from "./themeUtils";
+import { cases } from "../../../test/cases.js";
 
 describe("isTheme", () => {
   it("accepts only Excalidraw's two themes", () => {
@@ -8,13 +9,13 @@ describe("isTheme", () => {
     expect(isTheme("dark")).toBe(true);
   });
 
-  it.each([undefined, null, "", "system", "Dark", 1, {}])("rejects %j", (value) => {
+  cases([undefined, null, "", "system", "Dark", 1, {}])("rejects %j", (value) => {
     expect(isTheme(value)).toBe(false);
   });
 });
 
 describe("detectInAppThemeChange", () => {
-  it.each([
+  cases([
     ["light", "dark", "light", "dark"],
     ["dark", "light", "dark", "light"],
   ])(
@@ -24,7 +25,7 @@ describe("detectInAppThemeChange", () => {
     },
   );
 
-  it.each([
+  cases([
     [
       "first onChange after mount",
       { previousAppTheme: null, nextAppTheme: "dark", propTheme: "light" },

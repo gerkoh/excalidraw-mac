@@ -3,6 +3,7 @@ import { createRequire } from "module";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const {
@@ -41,7 +42,7 @@ afterEach(() => {
 });
 
 describe("formatWindowTitle", () => {
-  it.each([
+  cases([
     ["/Users/me/diagram.excalidraw", "diagram"],
     ["diagram.excalidraw", "diagram"],
     ["relative/dir/diagram.excalidraw", "diagram"],
@@ -62,7 +63,7 @@ describe("formatWindowTitle", () => {
     expect(formatWindowTitle("/Users/me/.excalidraw")).toBe(".excalidraw");
   });
 
-  it.each([
+  cases([
     ["null", null],
     ["undefined", undefined],
     ["empty string", ""],
@@ -106,7 +107,7 @@ describe("applyCurrentFileToWindow", () => {
     expect(win.setRepresentedFilename).not.toHaveBeenCalled();
   });
 
-  it.each([null, undefined])("does nothing without a window (%s)", (win) => {
+  cases([null, undefined])("does nothing without a window (%s)", (win) => {
     expect(() => applyCurrentFileToWindow(win, "/a.excalidraw")).not.toThrow();
   });
 });
@@ -126,7 +127,7 @@ describe("applyReportedFile", () => {
     expect(win.setRepresentedFilename).toHaveBeenCalledWith("");
   });
 
-  it.each([
+  cases([
     ["undefined", undefined],
     ["a non-excalidraw path", "/etc/passwd"],
     ["an empty string", ""],
@@ -183,7 +184,7 @@ describe("createCurrentFileRecorder", () => {
     expect(addRecentDocument).toHaveBeenCalledWith("/Users/me/图表 ☕️.excalidraw");
   });
 
-  it.each([
+  cases([
     ["null", null],
     ["undefined", undefined],
     ["a non-excalidraw path", "/Users/me/notes.txt"],
@@ -239,7 +240,7 @@ describe("isReadableFile", () => {
     expect(isReadableFile(filePath)).toBe(false);
   });
 
-  it.each([null, undefined, 42])("is false for a non-path (%s)", (value) => {
+  cases([null, undefined, 42])("is false for a non-path (%s)", (value) => {
     expect(isReadableFile(value)).toBe(false);
   });
 });
@@ -280,7 +281,7 @@ describe("createOpenFileHandler", () => {
     return { deps, win, handle: createOpenFileHandler(deps) };
   };
 
-  it.each([null, undefined, "/Users/me/notes.txt", ""])(
+  cases([null, undefined, "/Users/me/notes.txt", ""])(
     "ignores disallowed path %j",
     async (value) => {
       const { deps, handle } = setup();
@@ -308,7 +309,7 @@ describe("createOpenFileHandler", () => {
   });
 
   describe("missing file (e.g. a recent item that was moved or deleted)", () => {
-    it.each([
+    cases([
       ["with a window", {}],
       ["with all windows closed", { win: null }],
       ["while the app is launching", { storeReady: false, appReady: false, win: null }],

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRequire } from "module";
+import { cases } from "./test/cases.js";
 
 // preload.js is CommonJS loaded by Node's own require, which vi.mock can't intercept,
 // so a fake electron module is placed in the require cache instead
@@ -112,7 +113,7 @@ describe("preload", () => {
   });
 
   describe("invoke methods", () => {
-    it.each([
+    cases([
       ["getConfig", [], ["get-config"]],
       ["readFile", ["/a.excalidraw"], ["read-file", "/a.excalidraw"]],
       ["writeFile", ["/a.excalidraw", "{}"], ["write-file", "/a.excalidraw", "{}"]],
@@ -187,7 +188,7 @@ describe("preload", () => {
       expect(ipcRenderer.invoke).not.toHaveBeenCalled();
     });
 
-    it.each([[true], [false]])("sendSaveAsResult sends %s on save-as-result", (saved) => {
+    cases([[true], [false]])("sendSaveAsResult sends %s on save-as-result", (saved) => {
       loadPreload();
       expect(api.sendSaveAsResult(saved)).toBeUndefined();
       expect(ipcRenderer.send).toHaveBeenCalledWith("save-as-result", saved);
@@ -196,7 +197,7 @@ describe("preload", () => {
   });
 
   describe("send methods", () => {
-    it.each([
+    cases([
       ["setThemePreference", ["dark"], ["set-theme-preference", "dark"]],
       ["setThemePreference", ["system"], ["set-theme-preference", "system"]],
       [
@@ -234,7 +235,7 @@ describe("preload", () => {
       ["onMcpRequest", "mcp-request"],
     ];
 
-    it.each(listeners)("%s registers the callback on %s", (method, channel) => {
+    cases(listeners)("%s registers the callback on %s", (method, channel) => {
       loadPreload();
       const callback = vi.fn();
       api[method](callback);
@@ -243,7 +244,7 @@ describe("preload", () => {
       expect(ipcRenderer.removeListener).not.toHaveBeenCalled();
     });
 
-    it.each(listeners)("%s returns an unsubscribe that removes it from %s", (method, channel) => {
+    cases(listeners)("%s returns an unsubscribe that removes it from %s", (method, channel) => {
       loadPreload();
       const callback = vi.fn();
       const unsubscribe = api[method](callback);

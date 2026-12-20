@@ -6,6 +6,7 @@ import {
   DEFAULT_AUTOSAVE_DEBOUNCE_MS,
   DEFAULT_AUTOSAVE_INTERVAL_MS,
 } from "./saveController";
+import { cases } from "../../../test/cases.js";
 
 const DEBOUNCE_MS = 1000;
 const PATH = "/drawings/a.excalidraw";
@@ -66,7 +67,7 @@ afterEach(() => {
 });
 
 describe("resolveDebounceMs", () => {
-  it.each([
+  cases([
     [{ autoSaveDebounceMs: 500 }, 500],
     [{ autoSaveDebounceMs: 0 }, 0],
     [{ autoSaveDebounceMs: 2000, autoSaveCheckIntervalMs: 500 }, 2000],
@@ -74,7 +75,7 @@ describe("resolveDebounceMs", () => {
     expect(resolveDebounceMs(config)).toBe(expected);
   });
 
-  it.each([
+  cases([
     ["null config", null],
     ["undefined config", undefined],
     ["missing key", {}],
@@ -93,14 +94,14 @@ describe("resolveDebounceMs", () => {
 });
 
 describe("resolveIntervalMs", () => {
-  it.each([
+  cases([
     [{ autoSaveIntervalMs: 60000 }, 60000],
     [{ autoSaveIntervalMs: 0 }, 0],
   ])("uses a valid config value (%j)", (config, expected) => {
     expect(resolveIntervalMs(config)).toBe(expected);
   });
 
-  it.each([
+  cases([
     ["null config", null],
     ["missing key", {}],
     ["negative", { autoSaveIntervalMs: -1 }],

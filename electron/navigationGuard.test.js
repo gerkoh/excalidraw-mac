@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRequire } from "module";
 import { EventEmitter } from "events";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const { isExternallyOpenable, isAppUrl, attachNavigationGuard } = require("./navigationGuard");
@@ -41,15 +42,15 @@ const DENIED = [
 ];
 
 describe("isExternallyOpenable", () => {
-  it.each(ALLOWED)("allows %s", (url) => {
+  cases(ALLOWED)("allows %s", (url) => {
     expect(isExternallyOpenable(url)).toBe(true);
   });
 
-  it.each(DENIED)("denies %j", (url) => {
+  cases(DENIED)("denies %j", (url) => {
     expect(isExternallyOpenable(url)).toBe(false);
   });
 
-  it.each([[undefined], [null], [42], [{ href: "https://example.com" }]])(
+  cases([[undefined], [null], [42], [{ href: "https://example.com" }]])(
     "denies non-string %j",
     (url) => {
       expect(isExternallyOpenable(url)).toBe(false);
@@ -66,7 +67,7 @@ describe("isAppUrl", () => {
     expect(isAppUrl(`${APP_URL}#json=abc`, APP_URL)).toBe(true);
   });
 
-  it.each([
+  cases([
     ["another local file", "file:///etc/passwd"],
     ["a sibling file", APP_URL.replace("index.html", "other.html")],
     ["the index with a query string", `${APP_URL}?x=1`],
@@ -109,13 +110,13 @@ describe("attachNavigationGuard", () => {
       expect(webContents.setWindowOpenHandler).toHaveBeenCalledTimes(1);
     });
 
-    it.each(ALLOWED)("opens %s in the system browser and denies the new window", (url) => {
+    cases(ALLOWED)("opens %s in the system browser and denies the new window", (url) => {
       expect(windowOpenHandler({ url })).toEqual({ action: "deny" });
       expect(openExternal).toHaveBeenCalledTimes(1);
       expect(openExternal).toHaveBeenCalledWith(url);
     });
 
-    it.each(DENIED)("denies %j without opening anything", (url) => {
+    cases(DENIED)("denies %j without opening anything", (url) => {
       expect(windowOpenHandler({ url })).toEqual({ action: "deny" });
       expect(openExternal).not.toHaveBeenCalled();
     });
@@ -157,13 +158,13 @@ describe("attachNavigationGuard", () => {
       expect(openExternal).not.toHaveBeenCalled();
     });
 
-    it.each(ALLOWED)("blocks navigating the app window to %s and opens it externally", (url) => {
+    cases(ALLOWED)("blocks navigating the app window to %s and opens it externally", (url) => {
       const event = navigate(url);
       expect(event.preventDefault).toHaveBeenCalledTimes(1);
       expect(openExternal).toHaveBeenCalledWith(url);
     });
 
-    it.each(DENIED)("blocks navigating to %j without opening anything", (url) => {
+    cases(DENIED)("blocks navigating to %j without opening anything", (url) => {
       const event = navigate(url);
       expect(event.preventDefault).toHaveBeenCalledTimes(1);
       expect(openExternal).not.toHaveBeenCalled();

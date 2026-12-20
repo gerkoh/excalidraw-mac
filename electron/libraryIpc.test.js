@@ -3,6 +3,7 @@ import { createRequire } from "module";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const { LIBRARY_CHANNELS, registerLibraryIpcHandlers } = require("./libraryIpc");
@@ -99,7 +100,7 @@ describe("registerLibraryIpcHandlers", () => {
       expect(fs.readdirSync(tmpDir)).toEqual([LIBRARY_FILE_NAME]);
     });
 
-    it.each([
+    cases([
       ["a path string instead of items", "/etc/passwd"],
       ["undefined", undefined],
       ["invalid items", [{ id: "x" }]],

@@ -4,6 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const { isAllowedPath, isOpenablePath, readDrawing, writeDrawing } = require("./fileService");
@@ -21,7 +22,7 @@ afterEach(() => {
 });
 
 describe("isAllowedPath", () => {
-  it.each([
+  cases([
     "/Users/me/drawing.excalidraw",
     "relative/drawing.excalidraw",
     "/path with spaces/my drawing.excalidraw",
@@ -31,7 +32,7 @@ describe("isAllowedPath", () => {
     expect(isAllowedPath(filePath)).toBe(true);
   });
 
-  it.each([
+  cases([
     ["undefined", undefined],
     ["null", null],
     ["a number", 42],
@@ -41,7 +42,7 @@ describe("isAllowedPath", () => {
     expect(isAllowedPath(value)).toBe(false);
   });
 
-  it.each([
+  cases([
     "",
     "/Users/me/drawing.json",
     "/Users/me/drawing.excalidraw.bak",
@@ -186,7 +187,7 @@ describe("writeDrawing", () => {
     expect(fs.readdirSync(tmpDir)).toEqual([]);
   });
 
-  it.each([
+  cases([
     ["undefined", undefined],
     ["null", null],
     ["an object", { elements: [] }],

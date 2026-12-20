@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createRequire } from "module";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const { createFileAccess } = require("./fileAccess");
@@ -20,7 +21,7 @@ describe("createFileAccess", () => {
     expect(access.isGranted("/d/plan.excalidraw/../secret.excalidraw")).toBe(false);
   });
 
-  it.each([[undefined], [null], [42], [""], ["plan.excalidraw"], [["/d/plan.excalidraw"]]])(
+  cases([[undefined], [null], [42], [""], ["plan.excalidraw"], [["/d/plan.excalidraw"]]])(
     "never grants %j",
     (filePath) => {
       const access = createFileAccess();

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { compileExpression } from "./expression.js";
+import { cases } from "../../../test/cases.js";
 
 const at = (source, x) => compileExpression(source)(x);
 
 describe("compileExpression", () => {
-  it.each([
+  cases([
     ["x^2 + 1", 3, 10],
     ["2x + 1", 3, 7],
     ["-x^2", 3, -9],
@@ -34,7 +35,7 @@ describe("compileExpression", () => {
     expect(at("sqrt(x)", -1)).toBeNaN();
   });
 
-  it.each([
+  cases([
     ["", /empty/i],
     ["x +", /end/i],
     ["2 * (x + 1", /\)/],

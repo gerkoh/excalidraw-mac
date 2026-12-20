@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "module";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const {
@@ -20,7 +21,7 @@ describe("resolveBundleFile", () => {
     expect(resolveBundleFile(`${APP_URL}?a=1#b`, ROOT)).toBe("/app/dist/index.html");
   });
 
-  it.each([
+  cases([
     "excalidraw-app://bundle/..%2F..%2Fetc/passwd",
     "excalidraw-app://bundle/%2e%2e%2fdist-other/x.js",
     "excalidraw-app://bundle/",

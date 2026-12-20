@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "module";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const { buildMenuTemplate } = require("./menu");
@@ -98,7 +99,7 @@ describe("buildMenuTemplate", () => {
     ]);
   });
 
-  it.each([
+  cases([
     ["New", "Cmd+N", "menu-new-tab"],
     ["New Tab", "Cmd+T", "menu-new-tab"],
     ["Open…", "Cmd+O", "menu-open"],
@@ -118,7 +119,7 @@ describe("buildMenuTemplate", () => {
     },
   );
 
-  it.each(["Save", "Save As…", "Close Tab", "Close Window"])(
+  cases(["Save", "Save As…", "Close Tab", "Close Window"])(
     "%s does nothing when no window is focused",
     async (label) => {
       const { findFileItem, getFocusedWindow, createWindow } = setup({ focusedWindow: null });
@@ -128,7 +129,7 @@ describe("buildMenuTemplate", () => {
     },
   );
 
-  it.each(["New", "New Tab"])("%s opens a blank window when none is focused", async (label) => {
+  cases(["New", "New Tab"])("%s opens a blank window when none is focused", async (label) => {
     const { findFileItem, createWindow } = setup({ focusedWindow: null });
     await findFileItem(label).click();
     expect(createWindow).toHaveBeenCalledTimes(1);
@@ -141,7 +142,7 @@ describe("buildMenuTemplate", () => {
     expect(createWindow).toHaveBeenCalledWith({ blank: true, openDialog: true });
   });
 
-  it.each(["New", "New Tab"])(
+  cases(["New", "New Tab"])(
     "keeps %s enabled at the tab cap and shows the tab-limit popup instead of adding a tab",
     async (label) => {
       const { findFileItem, focusedWindow, showTabLimit } = setup({ tabCount: 8 });
@@ -197,7 +198,7 @@ describe("buildMenuTemplate", () => {
   });
 
   describe("unsaved changes guard", () => {
-    it.each(["New", "New Tab", "Open…"])(
+    cases(["New", "New Tab", "Open…"])(
       "%s does not ask about unsaved changes before adding a tab",
       async (label) => {
         const { findFileItem, focusedWindow, prepareToDiscardContents } = setup();
@@ -224,7 +225,7 @@ describe("buildMenuTemplate", () => {
       expect(second.webContents.send).not.toHaveBeenCalled();
     });
 
-    it.each(["Save", "Save As…"])(
+    cases(["Save", "Save As…"])(
       "%s never prompts (it doesn't replace the drawing)",
       async (label) => {
         const { findFileItem, prepareToDiscardContents } = setup();
@@ -365,7 +366,7 @@ describe("buildMenuTemplate", () => {
       expect(setSlidesShown).toHaveBeenLastCalledWith(false);
     });
 
-    it.each([
+    cases([
       ["Present Slides", "Alt+Cmd+P", { fromStart: false }],
       ["Present from Beginning", "Alt+Shift+Cmd+P", { fromStart: true }],
       ["Present in Full Screen", "Ctrl+Alt+Cmd+P", { fromStart: false, fullScreen: true }],
@@ -404,7 +405,7 @@ describe("buildMenuTemplate", () => {
       items.forEach((item) => expect(item.type).toBe("radio"));
     });
 
-    it.each([
+    cases([
       ["system", "System"],
       ["light", "Light"],
       ["dark", "Dark"],
@@ -416,7 +417,7 @@ describe("buildMenuTemplate", () => {
       expect(checked).toEqual([checkedLabel]);
     });
 
-    it.each([undefined, null, "sepia", ""])(
+    cases([undefined, null, "sepia", ""])(
       "checks System for an unknown preference (%j)",
       (themePreference) => {
         const { findViewItem } = setup({ themePreference });
@@ -427,7 +428,7 @@ describe("buildMenuTemplate", () => {
       },
     );
 
-    it.each([
+    cases([
       ["System", "system"],
       ["Light", "light"],
       ["Dark", "dark"],
@@ -461,7 +462,7 @@ describe("buildMenuTemplate: switching tabs", () => {
     return { win, find };
   };
 
-  it.each([
+  cases([
     ["Show Previous Tab", "Cmd+Alt+Left", { offset: -1 }],
     ["Show Next Tab", "Cmd+Alt+Right", { offset: 1 }],
   ])("%s has %s and tells the window which way to go", (label, accelerator, payload) => {

@@ -10,6 +10,7 @@ import {
   compactScene,
 } from "./sceneUtils";
 import { createImageFileCache } from "./imageFileCache";
+import { cases } from "../../../test/cases.js";
 
 const rectangle = {
   id: "rect-1",
@@ -67,7 +68,7 @@ afterEach(() => {
 });
 
 describe("parseInitialData", () => {
-  it.each([
+  cases([
     ["malformed JSON", "{ not json"],
     ["an empty string", ""],
     ["truncated JSON", '{"type":"excalidraw","elements":['],
@@ -99,7 +100,7 @@ describe("parseInitialData", () => {
     expect(data).not.toHaveProperty("scrollToContent");
   });
 
-  it.each([
+  cases([
     ["no viewport fields", { viewBackgroundColor: "#fff" }],
     ["only scrollX", { scrollX: 10 }],
     ["only scrollY", { scrollY: 10 }],
@@ -125,7 +126,7 @@ describe("parseInitialData", () => {
     expect(data.appState).toEqual({});
   });
 
-  it.each([
+  cases([
     ["missing", {}],
     ["null", { files: null }],
   ])("defaults files to {} when files is %s", (_label, extra) => {
@@ -202,7 +203,7 @@ describe("getSceneSnapshot", () => {
     expect(getSceneSnapshot([], {}).key).not.toBe(one.key);
   });
 
-  it.each([
+  cases([
     ["viewBackgroundColor", { viewBackgroundColor: "#000" }],
     ["gridSize", { gridSize: 40 }],
     ["gridStep", { gridStep: 10 }],
@@ -219,7 +220,7 @@ describe("getSceneSnapshot", () => {
     );
   });
 
-  it.each([
+  cases([
     ["scrolling", { scrollX: 500, scrollY: -200 }],
     ["zooming", { zoom: { value: 3 } }],
     ["selecting", { selectedElementIds: { "rect-1": true } }],
@@ -232,7 +233,7 @@ describe("getSceneSnapshot", () => {
     );
   });
 
-  it.each([
+  cases([
     ["no elements", [], false],
     ["only deleted elements", [{ ...rectangle, isDeleted: true }], false],
     ["one live element", [rectangle], true],
@@ -350,7 +351,7 @@ describe("serializeScene", () => {
 
 describe("app-level theme is never taken from a file", () => {
   describe("stripAppLevelAppState", () => {
-    it.each(["light", "dark", "sepia", null, undefined])("removes theme %j", (theme) => {
+    cases(["light", "dark", "sepia", null, undefined])("removes theme %j", (theme) => {
       expect(stripAppLevelAppState({ theme, gridSize: 20 })).toEqual({ gridSize: 20 });
     });
 
@@ -372,7 +373,7 @@ describe("app-level theme is never taken from a file", () => {
     });
   });
 
-  it.each(["light", "dark"])("parseInitialData drops a saved %s theme", (theme) => {
+  cases(["light", "dark"])("parseInitialData drops a saved %s theme", (theme) => {
     const data = parseInitialData(
       JSON.stringify({
         elements: [rectangle],
@@ -430,7 +431,7 @@ describe("serializeScene single pass", () => {
   const image = { ...rectangle, id: "img-1", type: "image", fileId: "f1", status: "saved" };
   const files = { f1: { ...imageFile, id: "f1" } };
 
-  const cases = [
+  const scenes = [
     ["empty scene, empty appState", [], {}, {}],
     ["one element, viewport only", [rectangle], { scrollX: 3, scrollY: 4, zoom: { value: 2 } }, {}],
     [
@@ -448,19 +449,16 @@ describe("serializeScene single pass", () => {
     ["missing viewport fields", [rectangle], { viewBackgroundColor: "#fff" }, {}],
   ];
 
-  it.each(cases)(
-    "matches the old parse/re-stringify output for %s",
-    (_l, elements, appState, f) => {
-      const output = serializeScene(
-        { current: elements },
-        { current: appState },
-        createExcalidrawAPI(f),
-      );
-      expect(JSON.parse(output)).toEqual(legacySerializeScene(elements, appState, f));
-    },
-  );
+  cases(scenes)("matches the old parse/re-stringify output for %s", (_l, elements, appState, f) => {
+    const output = serializeScene(
+      { current: elements },
+      { current: appState },
+      createExcalidrawAPI(f),
+    );
+    expect(JSON.parse(output)).toEqual(legacySerializeScene(elements, appState, f));
+  });
 
-  it.each(cases)("is smaller than 2-space JSON for %s", (_l, elements, appState, f) => {
+  cases(scenes)("is smaller than 2-space JSON for %s", (_l, elements, appState, f) => {
     const output = serializeScene(
       { current: elements },
       { current: appState },

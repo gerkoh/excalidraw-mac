@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import useFileOperations from "./useFileOperations";
 import { createSaveController } from "../utils/saveController";
+import { cases } from "../../../test/cases.js";
 
 const savedScene = (overrides = {}) =>
   JSON.stringify({
@@ -220,7 +221,7 @@ describe("useFileOperations document baseline (no save right after opening)", ()
     );
   });
 
-  it.each([
+  cases([
     ["a blank tab", null],
     ["an unreadable file", "/missing.excalidraw"],
   ])("starts an untitled clean document for %s", async (_label, startupPath) => {

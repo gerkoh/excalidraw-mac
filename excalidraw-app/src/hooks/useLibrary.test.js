@@ -10,6 +10,7 @@ import {
   useLibraryInstalls,
 } from "./useLibrary";
 import { isAllowedLibraryUrl } from "../../../shared/libraryUrl.mjs";
+import { cases } from "../../../test/cases.js";
 
 // keep the real loaders; only the persistence hook is replaced so its options can be inspected
 vi.mock("@excalidraw/excalidraw", async (importOriginal) => ({
@@ -226,7 +227,7 @@ describe("installLibraryFromUrl", () => {
     expect(excalidrawAPI.updateLibrary.mock.calls[0][0].prompt).toBe(true);
   });
 
-  it.each([
+  cases([
     ["a missing token", null],
     ["a token from another session", "other-session"],
   ])("still installs (after the prompt) with %s", async (_label, token) => {
@@ -242,7 +243,7 @@ describe("installLibraryFromUrl", () => {
     expect(excalidrawAPI.updateScene).not.toHaveBeenCalled();
   });
 
-  it.each([
+  cases([
     ["http", "http://libraries.excalidraw.com/libraries/a/b.excalidrawlib"],
     ["another host", "https://evil.com/a.excalidrawlib"],
     ["a lookalike host", "https://libraries.excalidraw.com.evil.com/a.excalidrawlib"],
@@ -303,7 +304,7 @@ describe("installLibraryFromUrl", () => {
     expect(installedItems).toHaveLength(2);
   });
 
-  it.each([
+  cases([
     ["not JSON", "<html>not a library</html>"],
     ["a drawing, not a library", JSON.stringify({ type: "excalidraw", version: 2, elements: [] })],
     [

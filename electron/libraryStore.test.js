@@ -3,6 +3,7 @@ import { createRequire } from "module";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const {
@@ -59,7 +60,7 @@ describe("paths", () => {
 });
 
 describe("isValidLibraryItems", () => {
-  it.each([
+  cases([
     ["an empty list", []],
     ["v2 items", [v2Item("a"), v2Item("b")]],
     ["v1 items", [v1Item("a"), v1Item("b")]],
@@ -69,7 +70,7 @@ describe("isValidLibraryItems", () => {
     expect(isValidLibraryItems(items)).toBe(true);
   });
 
-  it.each([
+  cases([
     ["undefined", undefined],
     ["null", null],
     ["a string", "[]"],
@@ -103,7 +104,7 @@ describe("parseLibraryFile", () => {
     expect(parseLibraryFile(serializeLibrary([v2Item("a")]))).toEqual([v2Item("a")]);
   });
 
-  it.each([
+  cases([
     ["empty content", ""],
     ["invalid JSON", "{ not json"],
     ["truncated JSON", v2File([v2Item("a")]).slice(0, 40)],
@@ -177,7 +178,7 @@ describe("readLibrary", () => {
     expect(fs.existsSync(getLibraryBackupPath(libraryPath))).toBe(false);
   });
 
-  it.each([
+  cases([
     ["invalid JSON", "{ corrupt"],
     ["an empty file", ""],
     ["a non-library JSON file", JSON.stringify({ type: "excalidraw", elements: [] })],
@@ -266,7 +267,7 @@ describe("writeLibrary", () => {
     await expect(readLibrary(libraryPath)).resolves.toEqual({ libraryItems: [v1Item("a")] });
   });
 
-  it.each([
+  cases([
     ["undefined", undefined],
     ["null", null],
     ["a string", "[]"],

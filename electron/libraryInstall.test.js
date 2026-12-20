@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRequire } from "module";
 import path from "path";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const {
@@ -157,7 +158,7 @@ describe("handleLibraryInstallUrl", () => {
   });
 
   describe("rejected URLs", () => {
-    it.each([
+    cases([
       ["a disallowed library host", INSTALL_URL.replace("libraries.excalidraw.com", "evil.com")],
       ["an http library URL", INSTALL_URL.replace("https", "http")],
       ["a lookalike host", INSTALL_URL.replace("excalidraw.com", "excalidraw.com.evil.com")],

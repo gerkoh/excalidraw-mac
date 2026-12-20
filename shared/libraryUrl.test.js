@@ -9,6 +9,7 @@ import {
   isAllowedLibraryUrl,
   parseLibraryInstallUrl,
 } from "./libraryUrl.mjs";
+import { cases } from "../test/cases.js";
 
 const LIBRARY_URL =
   "https://libraries.excalidraw.com/libraries/youritjang/software-architecture.excalidrawlib";
@@ -34,7 +35,7 @@ describe("constants", () => {
 });
 
 describe("isAllowedLibraryUrl", () => {
-  it.each([
+  cases([
     LIBRARY_URL,
     "https://libraries.excalidraw.com/",
     "https://libraries.excalidraw.com",
@@ -46,7 +47,7 @@ describe("isAllowedLibraryUrl", () => {
     expect(isAllowedLibraryUrl(url)).toBe(true);
   });
 
-  it.each([
+  cases([
     ["http (not https)", "http://libraries.excalidraw.com/libraries/a/b.excalidrawlib"],
     ["other excalidraw host", "https://excalidraw.com/libraries/a/b.excalidrawlib"],
     ["other excalidraw subdomain", "https://evil.excalidraw.com/a.excalidrawlib"],
@@ -81,7 +82,7 @@ describe("isAllowedLibraryUrl", () => {
     expect(isAllowedLibraryUrl(url)).toBe(false);
   });
 
-  it.each([
+  cases([
     ["undefined", undefined],
     ["null", null],
     ["a number", 42],
@@ -150,7 +151,7 @@ describe("parseLibraryInstallUrl", () => {
     expect(parseLibraryInstallUrl(url)).toBeNull();
   });
 
-  it.each([
+  cases([
     ["action in a different case", "excalidraw-mac://AddLibrary#addLibrary="],
     ["trailing slash", "excalidraw-mac://addlibrary/#addLibrary="],
   ])("accepts the %s", (_label, prefix) => {
@@ -160,7 +161,7 @@ describe("parseLibraryInstallUrl", () => {
     });
   });
 
-  it.each([
+  cases([
     ["http library URL", installUrl("http://libraries.excalidraw.com/a.excalidrawlib")],
     ["other host", installUrl("https://evil.com/a.excalidrawlib")],
     ["lookalike host", installUrl("https://libraries.excalidraw.com.evil.com/a.excalidrawlib")],
@@ -186,7 +187,7 @@ describe("parseLibraryInstallUrl", () => {
     expect(parseLibraryInstallUrl(url)).toBeNull();
   });
 
-  it.each([
+  cases([
     ["undefined", undefined],
     ["null", null],
     ["an object", { url: installUrl(LIBRARY_URL) }],

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "module";
+import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
 const {
@@ -41,13 +42,13 @@ describe("needsSavePrompt", () => {
     }
   }
 
-  it.each(combos)("%j → %s", (documentState, expected) => {
+  cases(combos)("%j → %s", (documentState, expected) => {
     expect(needsSavePrompt(documentState)).toBe(expected);
   });
 });
 
 describe("choiceFromResponse", () => {
-  it.each([
+  cases([
     [0, SAVE],
     [1, DONT_SAVE],
     [2, CANCEL],
@@ -55,7 +56,7 @@ describe("choiceFromResponse", () => {
     expect(choiceFromResponse(response)).toBe(choice);
   });
 
-  it.each([[-1], [3], [99], [undefined], [null], ["0"]])(
+  cases([[-1], [3], [99], [undefined], [null], ["0"]])(
     "unknown response %j is treated as Cancel",
     (response) => {
       expect(choiceFromResponse(response)).toBe(CANCEL);
@@ -84,7 +85,7 @@ describe("PROMPT_OPTIONS", () => {
 });
 
 describe("decideUnsavedChangesAction", () => {
-  it.each([
+  cases([
     [SAVE, SAVE_AS],
     [DONT_SAVE, PROCEED],
     [CANCEL, CANCEL],
@@ -94,7 +95,7 @@ describe("decideUnsavedChangesAction", () => {
     expect(decideUnsavedChangesAction(state(), choice)).toBe(action);
   });
 
-  it.each([
+  cases([
     ["clean", state({ dirty: false })],
     ["has a file path (auto-saved)", state({ hasFilePath: true })],
     ["empty", state({ hasContent: false })],
@@ -115,7 +116,7 @@ describe("confirmUnsavedChanges", () => {
     expect(showMessageBox).not.toHaveBeenCalled();
   });
 
-  it.each([
+  cases([
     [0, SAVE_AS],
     [1, PROCEED],
     [2, CANCEL],
