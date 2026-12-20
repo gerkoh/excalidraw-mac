@@ -135,6 +135,64 @@ describe("PresentationStage", () => {
     expect(onEnd).not.toHaveBeenCalled();
   });
 
+  it("zooms into the slide with a pinch or + and −, and comes back with 0, Esc or a click", () => {
+    const { api, onEnd } = setup();
+    const whole = api.state.zoom.value;
+    const stage = document.querySelector(".stage");
+    // a pinch is a wheel with ctrl held
+    fireEvent.wheel(stage, { deltaY: -50, ctrlKey: true, clientX: 10, clientY: 10 });
+    const pinched = api.state.zoom.value;
+    expect(pinched).toBeGreaterThan(whole);
+    expect(count()).toMatch(/^1 \/ 3 · \d+%$/);
+    press("=");
+    expect(api.state.zoom.value).toBeGreaterThan(pinched);
+    press("-");
+    press("0");
+    expect(api.state.zoom.value).toBe(whole);
+    expect(count()).toBe("1 / 3");
+    // Esc and a click first show the whole slide again, and only then do what they usually do
+    press("+");
+    press("Escape");
+    expect(api.state.zoom.value).toBe(whole);
+    expect(onEnd).not.toHaveBeenCalled();
+    press("=", { metaKey: true });
+    fireEvent.click(stage);
+    expect(api.state.zoom.value).toBe(whole);
+    expect(count()).toBe("1 / 3");
+    fireEvent.click(stage);
+    expect(count()).toBe("2 / 3");
+  });
+
+  it("moves around a zoomed slide by scrolling or dragging, never past its edge", () => {
+    const { api } = setup();
+    const stage = document.querySelector(".stage");
+    const at = () => [api.state.scrollX, api.state.scrollY];
+    const start = at();
+    // not zoomed, there is nowhere to go
+    fireEvent.wheel(stage, { deltaX: 40, deltaY: 40 });
+    expect(at()).toEqual(start);
+    press("+");
+    const zoomed = at();
+    fireEvent.wheel(stage, { deltaX: 40, deltaY: 0 });
+    expect(api.state.scrollX).toBeLessThan(zoomed[0]);
+    const scrolled = at();
+    fireEvent.pointerDown(stage, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(stage, { clientX: 140, clientY: 100 });
+    fireEvent.pointerUp(stage);
+    expect(api.state.scrollX).toBeGreaterThan(scrolled[0]);
+    // the click that ends a drag does nothing
+    fireEvent.click(stage);
+    expect(count()).toMatch(/^1 \/ 3 · /);
+    // however far, the view stays on the slide
+    for (let i = 0; i < 50; i += 1) fireEvent.wheel(stage, { deltaX: 500, deltaY: 500 });
+    const edge = at();
+    fireEvent.wheel(stage, { deltaX: 500, deltaY: 500 });
+    expect(at()).toEqual(edge);
+    // the next slide is shown whole
+    press("ArrowRight");
+    expect(count()).toBe("2 / 3");
+  });
+
   it("ends with Esc, naming the slide it stopped on", () => {
     const { onEnd } = setup(undefined, "b");
     press("Escape");

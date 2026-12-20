@@ -19,6 +19,11 @@
   cursor: default;
 }
 
+/* zoomed in, the slide can be dragged around */
+.stage[data-zoomed][data-awake] {
+  cursor: grab;
+}
+
 /* The laser is Excalidraw's: presses go through to its canvas, and only the controls stay. */
 .stage[data-laser] {
   pointer-events: none;

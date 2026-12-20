@@ -12,6 +12,56 @@ export const cameraFor = (slide, view) => ({
   hole: { x: slide.x, y: slide.y, width: slide.width, height: slide.height },
 });
 
+// --- Zooming into the slide being shown ---
+// `base` is the slide's own camera (cameraFor). A zoomed camera shows less of it: a smaller
+// span, somewhere inside what the base shows, with the same hole.
+
+export const MAX_ZOOM = 8;
+
+// How far in a camera is: 1 at the slide's own camera.
+export const zoomOf = (camera, base) => base.span / camera.span;
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+// Kept between the slide's own view and MAX_ZOOM, and never looking past what the base shows.
+export const within = (camera, base, view) => {
+  const span = clamp(camera.span, base.span / MAX_ZOOM, base.span);
+  const reachX = (base.span - span) / 2;
+  const reachY = (reachX * view.height) / view.width;
+  return {
+    x: clamp(camera.x, base.x - reachX, base.x + reachX),
+    y: clamp(camera.y, base.y - reachY, base.y + reachY),
+    span,
+    hole: base.hole,
+  };
+};
+
+// Zooms by `factor` (over 1 is in) keeping what is under `pointer` (window pixels) under it.
+export const zoomAt = (camera, base, view, pointer, factor) => {
+  const span = clamp(camera.span / factor, base.span / MAX_ZOOM, base.span);
+  const offsetX = (pointer.x - view.width / 2) / view.width;
+  const offsetY = (pointer.y - view.height / 2) / view.width;
+  return within(
+    {
+      x: camera.x + offsetX * (camera.span - span),
+      y: camera.y + offsetY * (camera.span - span),
+      span,
+    },
+    base,
+    view,
+  );
+};
+
+// Moves the view by window pixels: a drag or a two-finger scroll.
+export const panBy = (camera, base, view, dx, dy) => {
+  const perPixel = camera.span / view.width;
+  return within(
+    { ...camera, x: camera.x + dx * perPixel, y: camera.y + dy * perPixel },
+    base,
+    view,
+  );
+};
+
 const mix = (from, to, t) => from + (to - from) * t;
 
 export const easeInOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);

@@ -7,8 +7,11 @@ import {
   cameraFor,
   coverPath,
   easeInOut,
+  panBy,
   reducedMotion,
   scrollFor,
+  zoomAt,
+  zoomOf,
 } from "./camera";
 import "./PresentationStage.css";
 
@@ -24,8 +27,11 @@ const pick = (source, keys) => Object.fromEntries(keys.map((key) => [key, source
 
 const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", "PageDown", "Enter", " ", "n"]);
 const BACK_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp", "Backspace", "p"]);
-// ⌘+, ⌘- and ⌘0 would zoom the whole page
+// ⌘+, ⌘- and ⌘0 would zoom the whole page: here they zoom the slide, as the bare keys do
 const ZOOM_KEYS = new Set(["=", "+", "-", "0"]);
+// one press of + or -, and how far the pointer travels before a press is a drag
+const ZOOM_STEP = 1.4;
+const DRAG_PX = 4;
 
 const Icon = ({ path }) => (
   <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -60,8 +66,10 @@ export default function PresentationStage({
   const [typed, setTyped] = useState("");
   const [ended, setEnded] = useState(false);
   const [background, setBackground] = useState(() => api.getAppState().viewBackgroundColor);
-  // what the callbacks below read, always current
-  const live = useRef({ slides, index, camera: null, frame: 0 });
+  // how far into the slide the view is zoomed: 1 is the whole slide
+  const [zoom, setZoom] = useState(1);
+  // what the callbacks below read, always current. `base` is the camera of the whole slide.
+  const live = useRef({ slides, index, camera: null, base: null, frame: 0, pointer: null });
 
   const size = useCallback(() => {
     const { width, height } = rootRef.current.getBoundingClientRect();
@@ -72,6 +80,9 @@ export default function PresentationStage({
     (camera, moving) => {
       const view = size();
       live.current.camera = camera;
+      // on the way to a slide the view is between two slides, not zoomed into one
+      const { base, arriving } = live.current;
+      setZoom(base && !arriving ? Math.round(zoomOf(camera, base) * 100) / 100 : 1);
       coverRef.current.style.clipPath = coverPath(camera, view);
       api.updateScene({
         appState: { ...scrollFor(camera, view), shouldCacheIgnoreZoom: moving },
@@ -82,25 +93,68 @@ export default function PresentationStage({
   );
 
   // glides from wherever the camera is now, so pressing → again mid-glide just changes course
-  const moveTo = useCallback(
-    (slide, { glide }) => {
+  const glideTo = useCallback(
+    (to, { glide }) => {
       window.cancelAnimationFrame(live.current.frame);
       const from = live.current.camera;
-      const to = cameraFor(slide, size());
       if (!glide || !from || reducedMotion()) {
+        live.current.arriving = false;
         point(to, false);
         return;
       }
       const started = window.performance.now();
       const step = (now) => {
         const t = Math.min(1, Math.max(0, (now - started) / GLIDE_MS));
+        if (t === 1) live.current.arriving = false;
         point(t === 1 ? to : between(from, to, easeInOut(t)), t < 1);
         if (t < 1) live.current.frame = window.requestAnimationFrame(step);
       };
       live.current.frame = window.requestAnimationFrame(step);
     },
+    [point],
+  );
+
+  // a slide is always arrived at whole: zooming is within the slide being shown
+  const moveTo = useCallback(
+    (slide, options) => {
+      const to = cameraFor(slide, size());
+      live.current.base = to;
+      live.current.arriving = true;
+      glideTo(to, options);
+    },
+    [glideTo, size],
+  );
+
+  // --- Zooming into the slide, to show a detail ---
+
+  const zoomBy = useCallback(
+    (factor, pointer) => {
+      const { camera, base } = live.current;
+      if (!camera || !base) return;
+      const view = size();
+      const at = pointer ?? live.current.pointer ?? { x: view.width / 2, y: view.height / 2 };
+      window.cancelAnimationFrame(live.current.frame);
+      live.current.arriving = false;
+      point(zoomAt(camera, base, view, at, factor), false);
+    },
     [point, size],
   );
+  const pan = useCallback(
+    (dx, dy) => {
+      const { camera, base } = live.current;
+      if (!camera || !base || zoomOf(camera, base) <= 1) return;
+      window.cancelAnimationFrame(live.current.frame);
+      point(panBy(camera, base, size(), dx, dy), false);
+    },
+    [point, size],
+  );
+  const zoomedIn = useCallback(() => {
+    const { camera, base, arriving } = live.current;
+    return Boolean(camera && base && !arriving && zoomOf(camera, base) > 1.001);
+  }, []);
+  const resetZoom = useCallback(() => {
+    if (live.current.base) glideTo(live.current.base, { glide: true });
+  }, [glideTo]);
 
   const goTo = useCallback(
     (target) => {
@@ -249,9 +303,15 @@ export default function PresentationStage({
 
     const onKeyDown = (event) => {
       event.stopImmediatePropagation();
+      const zoomKey = (key) => {
+        if (key === "0") resetZoom();
+        else zoomBy(key === "-" ? 1 / ZOOM_STEP : ZOOM_STEP);
+      };
       if (event.metaKey || event.ctrlKey) {
-        // menu shortcuts still work
-        if (ZOOM_KEYS.has(event.key)) event.preventDefault();
+        // other menu shortcuts still work
+        if (!ZOOM_KEYS.has(event.key)) return;
+        event.preventDefault();
+        if (!modeRef.current.blank) zoomKey(event.key);
         return;
       }
       if (event.altKey || event.isComposing) return;
@@ -267,6 +327,11 @@ export default function PresentationStage({
       // any key brings the slide back, and does nothing else
       if (mode.blank) {
         if (!event.repeat && !["Shift", "Alt", "CapsLock"].includes(key)) setBlank(false);
+        return;
+      }
+      // 0 on its own is no slide number: it shows the whole slide again
+      if (!mode.typed && ZOOM_KEYS.has(key)) {
+        zoomKey(key);
         return;
       }
       if (/^[0-9]$/.test(key)) {
@@ -288,7 +353,8 @@ export default function PresentationStage({
       }
       if (key === "Home" || key === "End") setEnded(false);
       // Esc backs out one step at a time
-      if (key === "Escape" && mode.laser) setLaser(false);
+      if (key === "Escape" && zoomedIn()) resetZoom();
+      else if (key === "Escape" && mode.laser) setLaser(false);
       else if (key === "Escape") end();
       else if ((key === "b" || key === ".") && !event.repeat) setBlank(true);
       else if (key === " " && event.shiftKey) go(-1);
@@ -306,13 +372,25 @@ export default function PresentationStage({
     const keepFromCanvas = (event) => {
       if (!inBar(event) && event.button !== 0) swallow(event);
     };
+    // A pinch arrives as a wheel with ctrl held, and ⌘-scroll zooms too. Zoomed in, a plain
+    // scroll moves around the slide. None of it reaches the canvas.
+    const onWheel = (event) => {
+      swallow(event);
+      if (modeRef.current.blank) return;
+      const box = rootRef.current.getBoundingClientRect();
+      const pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
+      if (event.ctrlKey || event.metaKey) zoomBy(Math.exp(-event.deltaY * 0.01), pointer);
+      else pan(event.deltaX, event.deltaY);
+    };
     const listeners = [
       ["keydown", onKeyDown],
       ["keyup", (event) => event.stopImmediatePropagation()],
       ["pointerdown", keepFromCanvas],
-      ...["wheel", "contextmenu", "dblclick", "copy", "cut", "paste", "dragover", "drop"].map(
-        (type) => [type, swallow],
-      ),
+      ["wheel", onWheel],
+      ...["contextmenu", "dblclick", "copy", "cut", "paste", "dragover", "drop"].map((type) => [
+        type,
+        swallow,
+      ]),
     ];
     const options = { capture: true, passive: false };
     for (const [type, listener] of listeners) window.addEventListener(type, listener, options);
@@ -323,7 +401,40 @@ export default function PresentationStage({
       }
       window.removeEventListener("pointermove", wake, true);
     };
-  }, [end, go, goTo, wake, onToggleWindowed]);
+  }, [end, go, goTo, wake, onToggleWindowed, zoomBy, pan, resetZoom, zoomedIn]);
+
+  // Zoomed in, dragging moves around the slide, and a click shows the whole slide again
+  // instead of going on to the next one.
+  const drag = useRef(null);
+  const onPointerDown = (event) => {
+    if (event.button !== 0 || barRef.current.contains(event.target) || !zoomedIn()) return;
+    drag.current = { x: event.clientX, y: event.clientY, moved: false };
+    // so a drag that leaves the window still ends; a pointer that is already gone can't be held
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // nothing to hold
+    }
+  };
+  const onPointerMove = (event) => {
+    const box = rootRef.current.getBoundingClientRect();
+    live.current.pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
+    const held = drag.current;
+    if (!held) return;
+    const dx = event.clientX - held.x;
+    const dy = event.clientY - held.y;
+    if (!held.moved && Math.hypot(dx, dy) < DRAG_PX) return;
+    held.moved = true;
+    held.x = event.clientX;
+    held.y = event.clientY;
+    pan(-dx, -dy);
+  };
+  // read by the click that follows the release
+  const dragged = useRef(false);
+  const onPointerUp = () => {
+    dragged.current = drag.current?.moved === true;
+    drag.current = null;
+  };
 
   const slide = slides[index];
   const shownId = slide?.id ?? null;
@@ -343,9 +454,18 @@ export default function PresentationStage({
       data-laser={laser || undefined}
       data-awake={awake || undefined}
       data-blank={blank || undefined}
+      data-zoomed={zoom > 1 || undefined}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
       onClick={(event) => {
+        const wasDrag = dragged.current;
+        dragged.current = false;
         if (blank) setBlank(false);
-        else if (!barRef.current.contains(event.target)) go(1);
+        else if (barRef.current.contains(event.target) || wasDrag) return;
+        else if (zoomedIn()) resetZoom();
+        else go(1);
       }}
     >
       <div
@@ -372,7 +492,7 @@ export default function PresentationStage({
             ? `Go to ${typed} ⏎`
             : ended
               ? "End of slides · Esc to exit"
-              : `${index + 1} / ${slides.length}`}
+              : `${index + 1} / ${slides.length}${zoom > 1 ? ` · ${Math.round(zoom * 100)}%` : ""}`}
         </span>
         <button
           type="button"

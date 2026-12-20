@@ -150,16 +150,19 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
   ⌥⇧⌘P, or ⌥-clicking Present, starts from the first. **View → Present in Window** (⌃⌥⌘P) presents in the
   window as it is, so the slides can sit beside your notes; F swaps between the two at any time.
 
-| While presenting        | Action                                      |
-| ----------------------- | ------------------------------------------- |
-| → ↓ Space Return, click | Next slide                                  |
-| ← ↑ ⇧Space ⌫            | Previous slide                              |
-| Home, End               | First, last slide                           |
-| L                       | Laser pointer on or off (press and drag)    |
-| F                       | Full screen, or back to the window          |
-| A number, then Return   | Go to that slide                            |
-| B or .                  | Black screen; any key brings the slide back |
-| Esc                     | End (with the laser on, turns it off first) |
+| While presenting           | Action                                      |
+| -------------------------- | ------------------------------------------- |
+| → ↓ Space Return, click    | Next slide                                  |
+| ← ↑ ⇧Space ⌫               | Previous slide                              |
+| Home, End                  | First, last slide                           |
+| L                          | Laser pointer on or off (press and drag)    |
+| F                          | Full screen, or back to the window          |
+| Pinch, ⌘-scroll, + −       | Zoom into the slide, towards the pointer    |
+| Scroll or drag (zoomed)    | Move around the slide                       |
+| 0, Esc or a click (zoomed) | The whole slide again                       |
+| A number, then Return      | Go to that slide                            |
+| B or .                     | Black screen; any key brings the slide back |
+| Esc                        | End (with the laser on, turns it off first) |
 
 The order and skipped slides are saved in the drawing (`customData.slide` on each frame), so they
 travel with the file. Until you reorder, slides go in reading order: row by row, left to right.
