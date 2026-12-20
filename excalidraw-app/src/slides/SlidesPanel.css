@@ -315,6 +315,13 @@
   font-weight: 500;
 }
 
+.slides-button-quiet {
+  margin-top: 6px;
+  border: 1px solid var(--panel-line);
+  background: transparent;
+  color: var(--panel-text);
+}
+
 .slides-button:hover {
   filter: brightness(1.08);
 }

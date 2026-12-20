@@ -15,6 +15,7 @@ const setup = (slides = deck, currentId = "a") => {
     setManySkipped: vi.fn(),
     group: vi.fn(),
     setSkipped: vi.fn(),
+    tidy: vi.fn(),
   };
   render(
     <SlidesPanel
@@ -155,5 +156,13 @@ describe("SlidesPanel: several slides at once", () => {
     expect(picked()).toEqual(["a", "b", "c", "d"]);
     fireEvent.keyDown(list, { key: "Escape" });
     expect(picked()).toEqual(["b"]);
+  });
+
+  it("tidies the deck from the Tidy button", () => {
+    const { actions } = setup();
+    fireEvent.click(
+      [...document.querySelectorAll("button")].find((button) => button.textContent === "Tidy"),
+    );
+    expect(actions.tidy).toHaveBeenCalledTimes(1);
   });
 });

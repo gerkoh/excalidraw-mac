@@ -147,6 +147,8 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
   the list focused, ↑ ↓ move between slides, ⌥↑ ⌥↓ reorder, Return renames, ⌘D duplicates and ⌫ deletes a slide
   with its contents. ⌘Z undoes each of these. ⌘-click or ⇧-click (or ⇧↑ ⇧↓, ⌘A) picks several slides:
   right-click them to skip or include them all, make a section of them, or delete them, and ⌫ deletes them.
+  A slide moved in the list moves on the canvas too, when the deck is set out in its rows. **Tidy**, under
+  the list, sets the slides out in their rows, fits labels that spill and puts loose items on their slide.
 - **Carry over**: select part of a slide and choose **Edit → Duplicate into Next Slide** (⌃⌘D). It lands in the
   same place on the next slide, linked to the original, for a diagram that builds up from slide to slide.
   **Duplicate Slide** links everything on the copy the same way. While presenting, what two neighbouring slides

@@ -591,6 +591,20 @@ const checkDeck = async ({ evaluate }) => {
         return now.section === "Reference" ? now : null;
       });
       const hidden = await rowOf("Hidden");
+      // the Tidy button puts a caption left loose on a slide into its frame
+      await ask("add_elements", {
+        tabId,
+        elements: [
+          { id: "stray", type: "text", x: hidden.x + 20, y: hidden.y + 20, text: "Stray" },
+        ],
+      });
+      await evaluate(`
+        const panel = [...document.querySelectorAll(".slides-panel")].find(
+          (node) => !node.closest("[aria-hidden=true]"),
+        );
+        [...panel.querySelectorAll("button")].find((button) => button.textContent === "Tidy").click();
+      `);
+      await until("the caption on its slide", async () => !(await outline()).unframed.ids);
       await evaluate("electronAPI.setSlidesShown(false)");
       assert(
         moved.y === hidden.y && moved.y !== was.y,

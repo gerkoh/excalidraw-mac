@@ -523,6 +523,14 @@ export default function SlidesPanel({
             </svg>
             Present
           </button>
+          <button
+            type="button"
+            className="slides-button slides-button-quiet"
+            title="Set the slides out in their rows, fit labels that spill and put loose items on their slide. ⌘Z undoes it."
+            onClick={() => actions.tidy()}
+          >
+            Tidy
+          </button>
         </footer>
       )}
     </aside>
