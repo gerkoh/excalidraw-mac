@@ -1045,6 +1045,18 @@ const drawSlide = (existing, { title, replace, continues }, layout) => {
   };
 };
 
+// The other slides these slides lie over. A slide that grew (redrawn with more in it, or
+// holding longer text) keeps its corner, so it can reach into its neighbours.
+export const overlappedSlides = (elements, frameIds) => {
+  const frames = getNonDeletedElements(elements).filter((element) => element.type === "frame");
+  const mine = frames.filter((frame) => frameIds.includes(frame.id));
+  const over = (a, b) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  return frames
+    .filter((frame) => !frameIds.includes(frame.id) && mine.some((own) => over(own, frame)))
+    .map((frame) => frame.id);
+};
+
 const NOT_A_SLIDE = (id) =>
   `"${id}" is not a slide in this drawing. read_drawing_json with scope "outline" lists them.`;
 

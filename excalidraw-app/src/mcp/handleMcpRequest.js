@@ -30,6 +30,7 @@ import {
   drawDiagram,
   drawTable,
   outlineDrawing,
+  overlappedSlides,
   summarizeElements,
   updateElements,
 } from "./sceneOps";
@@ -89,6 +90,23 @@ const placeMathImage = (ctx, api, tab, result) => {
 const inViewOf = (api, ids) => {
   const seen = new Set(idsInView(api.getSceneElements(), api.getAppState()));
   return { inView: ids.some((id) => seen.has(id)) };
+};
+
+// The slides these elements are on (or are), when they now lie over other slides: an edit
+// never moves other slides out of the way, so this is how Claude knows to arrange them.
+const overlapsOf = (api, ids) => {
+  const elements = api.getSceneElements();
+  const touched = new Set(ids);
+  const frames = new Set();
+  for (const element of elements) {
+    if (!touched.has(element.id)) continue;
+    if (element.type === "frame") frames.add(element.id);
+    else if (element.frameId) frames.add(element.frameId);
+  }
+  const overlaps = overlappedSlides(elements, [...frames]);
+  return overlaps.length
+    ? { overlaps, hint: "This slide now lies over those slides: call arrange_slides." }
+    : {};
 };
 
 const resolveTab = (ctx, tabId) => {
@@ -256,6 +274,7 @@ const slideReply = async (ctx, api, tab, frameId, part, image) => {
     slide: frameId,
     ids: `${frameId}:${part}`,
     ...inViewOf(api, [frameId]),
+    ...overlapsOf(api, [frameId]),
   };
   if (image === false) return reply;
   try {
@@ -453,7 +472,12 @@ const handlers = {
       (done) => idsOf(done.added),
     );
     const addedIds = idsOf(result.added);
-    return { tabId: tab.id, addedIds, ...inViewOf(api, addedIds) };
+    return {
+      tabId: tab.id,
+      addedIds,
+      ...inViewOf(api, addedIds),
+      ...overlapsOf(api, addedIds),
+    };
   },
 
   // With a title the diagram is one slide; the reply names its frame, which is what to pass
@@ -534,7 +558,12 @@ const handlers = {
       updates,
       () => updatedIds,
     );
-    return { tabId: tab.id, updatedIds, ...inViewOf(api, updatedIds) };
+    return {
+      tabId: tab.id,
+      updatedIds,
+      ...inViewOf(api, updatedIds),
+      ...overlapsOf(api, updatedIds),
+    };
   },
 
   // Renders first, so LaTeX that can't be read fails before anything changes.

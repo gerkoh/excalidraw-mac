@@ -134,6 +134,36 @@ describe("handleMcpRequest", () => {
     expect((await handleMcpRequest(ctx, "read_drawing_json")).elements).toEqual([]);
   });
 
+  it("says when a redrawn slide has grown over its neighbour", async () => {
+    const nodes = (count) =>
+      Array.from({ length: count }, (_, i) => ({ id: `n${i}`, label: `Step ${i}` }));
+    const first = await handleMcpRequest(ctx, "draw_diagram", {
+      nodes: nodes(2),
+      edges: [],
+      title: "One",
+      direction: "LR",
+      image: false,
+    });
+    const second = await handleMcpRequest(ctx, "draw_diagram", {
+      nodes: nodes(2),
+      edges: [],
+      title: "Two",
+      direction: "LR",
+      image: false,
+    });
+    await handleMcpRequest(ctx, "arrange_slides", { rows: [[first.slide, second.slide]] });
+    expect(first.overlaps).toBeUndefined();
+    const grown = await handleMcpRequest(ctx, "draw_diagram", {
+      nodes: nodes(12),
+      edges: Array.from({ length: 11 }, (_, i) => ({ from: `n${i}`, to: `n${i + 1}` })),
+      replace: first.slide,
+      direction: "LR",
+      image: false,
+    });
+    expect(grown.overlaps).toEqual([second.slide]);
+    expect(grown.hint).toMatch(/arrange_slides/);
+  });
+
   it("opens tabs and files through the app, and exports a PNG", async () => {
     expect(await handleMcpRequest(ctx, "new_tab")).toEqual({ tabId: "tab-3" });
     expect(await handleMcpRequest(ctx, "open_file", { filePath: "/d/x.excalidraw" })).toEqual({

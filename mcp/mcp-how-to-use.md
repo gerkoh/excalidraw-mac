@@ -66,5 +66,6 @@ Kept so the same detour isn't designed back in.
 | A call in an older shape succeeded and did nothing | Unknown arguments are refused                                    |
 | Slides came out wordy and snaking                  | The user's preferences file, not rules inside the tools          |
 | Two tables drawn one after the other were linked   | Links only with `continues`; they show as `sameAs` in the read   |
+| A redrawn slide grew over the row below, unnoticed | The reply names them in `overlaps`; then `arrange_slides`        |
 | Longer words ran out of their box and their slide  | `update_elements` grows the box and the slide to fit             |
 | A skipped slide read by id looked not skipped      | A frame read by id says `skipped` and `section`                  |

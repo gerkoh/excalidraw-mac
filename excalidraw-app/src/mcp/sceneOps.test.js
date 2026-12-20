@@ -10,6 +10,7 @@ const {
   drawTable,
   layoutDiagram,
   outlineDrawing,
+  overlappedSlides,
   summarizeElements,
   updateElements,
   wrapLabel,
@@ -678,6 +679,16 @@ describe("text in frames", () => {
     );
   });
 
+  it("says which slides a slide lies over", () => {
+    const slide = (id, x) => [
+      { id: `${id}-box`, type: "rectangle", x, y: 0, width: 200, height: 100 },
+      { id, type: "frame", label: id, children: [`${id}-box`] },
+    ];
+    const { elements } = addElements([], [...slide("one", 0), ...slide("two", 600)]);
+    expect(overlappedSlides(elements, ["one"])).toEqual([]);
+    const wider = updateElements(elements, [{ id: "one-box", width: 900 }]);
+    expect(overlappedSlides(wider, ["one"])).toEqual(["two"]);
+  });
 });
 
 describe("frames as slides", () => {

@@ -68,6 +68,8 @@ const createServer = ({
         "arrange_slides lays the slides out in rows. Show: no write moves the user's view, " +
         "so they may not be looking at what you changed (`inView` in a reply says). Call " +
         "fit_view on what you changed or are explaining, with the ids that belong together. " +
+        "A slide that grows keeps its corner and can cover its neighbours (`overlaps` in a " +
+        "reply names them): call arrange_slides. " +
         "Check your work through these tools, not by reading the file, which is saved a few " +
         "seconds later. A slide tool's reply shows the slide: look at it before you tell the " +
         "user. A slide is a titled frame, and a frame's id means the slide with everything " +
