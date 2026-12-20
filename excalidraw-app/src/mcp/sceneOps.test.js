@@ -624,6 +624,43 @@ describe("text in frames", () => {
     expect(after.filter((element) => element.frameId === "node")).toHaveLength(3);
   });
 
+  it("grows a box and its frame to hold longer words", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "Think"),
+        { id: "t", type: "text", x: 0, y: 100, text: "Note" },
+        { id: "s", type: "frame", label: "Slide", children: ["a", "t"] },
+      ],
+    );
+    const find = (list, id) => list.find((element) => element.id === id);
+    const inside = (list, id) => {
+      const frame = find(list, "s");
+      const it = find(list, id);
+      return (
+        it.x >= frame.x &&
+        it.y >= frame.y &&
+        it.x + it.width <= frame.x + frame.width &&
+        it.y + it.height <= frame.y + frame.height
+      );
+    };
+    const after = updateElements(elements, [
+      { id: "a", label: "Think:\nsort\nthe\ncauses,\nthen\npick\none\nmove" },
+      { id: "t", text: "A note that is a great deal longer than the slide it was written on" },
+    ]);
+    const label = after.find((element) => element.containerId === "a");
+    // the words are inside the box, which got taller for them, and still in its middle
+    expect(find(after, "a").height).toBeGreaterThan(60);
+    expect(label.height).toBeLessThanOrEqual(find(after, "a").height);
+    expect(label.y + label.height / 2).toBeCloseTo(
+      find(after, "a").y + find(after, "a").height / 2,
+    );
+    // and the slide holds both
+    expect(find(after, "s").width).toBeGreaterThan(find(elements, "s").width);
+    expect(inside(after, "a")).toBe(true);
+    expect(inside(after, "t")).toBe(true);
+  });
+
   it("says in a read that a frame is skipped and which section it is in", () => {
     const { elements } = addElements(
       [],

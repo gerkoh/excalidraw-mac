@@ -1360,7 +1360,13 @@ export const updateElements = (existing, updates) => {
     updated,
     [...new Set([...textChanged, ...resized])].map((id) => [id, {}]),
   );
-  const placed = resized.length ? placeLabels(remeasured, new Set(resized)) : remeasured;
+  // New words in a shape are placed again too, and the shape grows when they need more room.
+  const reworded = textChanged.filter((id) => {
+    const container = byId.get(byId.get(id)?.containerId);
+    return container && !isLinear(container);
+  });
+  const toPlace = new Set([...resized, ...reworded]);
+  const placed = toPlace.size ? placeLabels(remeasured, toPlace) : remeasured;
 
   // Arrows attached to a shape whose size changed (by Claude, or grown to fit its label) are
   // put back on its new outline. An arrow Claude placed itself in this call is left alone.
@@ -1381,10 +1387,16 @@ export const updateElements = (existing, updates) => {
   for (const [frameId, ids] of framing) {
     result = setFrame(result, ids, frameId === "none" ? null : frameId);
   }
-  // sized last, once everything that is leaving a frame has left it
-  for (const frameId of framing.keys()) {
+  // sized last, once everything that is leaving a frame has left it: the frames things were
+  // put in, and the frames of what changed (longer text, a bigger or moved shape)
+  const fitted = new Set(framing.keys());
+  for (const id of changes.keys()) {
+    const frameId = byId.get(id)?.frameId;
+    if (frameId) fitted.add(frameId);
+  }
+  for (const frameId of fitted) {
     const frame = result.find((element) => element.id === frameId);
-    if (frame) result = fitFrame(result, frameId, frame);
+    if (frame?.type === "frame") result = fitFrame(result, frameId, frame);
   }
   return result;
 };
