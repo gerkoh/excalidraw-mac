@@ -199,8 +199,16 @@ describe("PresentationStage", () => {
     expect(stage.hasAttribute("data-link")).toBe(true);
     fireEvent.click(stage, at);
     expect(count()).toBe("3 / 3");
+    // R, or the button that is now there, goes back to where the link was clicked
+    press("r");
+    expect(count()).toBe("1 / 3");
+    expect(screen.queryByLabelText("Back to Where You Were")).toBeNull();
+    fireEvent.click(stage, at);
+    press("ArrowLeft");
+    expect(count()).toBe("2 / 3");
+    fireEvent.click(screen.getByLabelText("Back to Where You Were"));
+    expect(count()).toBe("1 / 3");
     // anywhere else a click goes on as usual
-    press("Home");
     over(350);
     expect(stage.hasAttribute("data-link")).toBe(false);
     fireEvent.click(stage);
@@ -210,6 +218,9 @@ describe("PresentationStage", () => {
     fireEvent.click(stage, over(450));
     expect(onSlide).toHaveBeenLastCalledWith("d");
     expect(count()).toMatch(/^1 \/ 3/);
+    press("r");
+    expect(onSlide).toHaveBeenLastCalledWith("a");
+    fireEvent.click(stage, over(450));
     press("ArrowRight");
     expect(count()).toBe("2 / 3");
   });

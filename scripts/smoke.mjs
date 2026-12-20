@@ -652,6 +652,10 @@ const checkDeck = async ({ evaluate, send }) => {
       const now = await count();
       return now.startsWith("1 /") || now.startsWith("2 /") ? null : now;
     });
+    // and R goes back to where the link was clicked
+    await key("keyDown", "r", 82);
+    await key("keyUp", "r", 82);
+    await until("the slide the link was on", async () => (await count()).startsWith("1 /"));
     await key("keyDown", "Escape", 27);
     await key("keyUp", "Escape", 27);
     await until("the show to end", async () => (await count()) === null);

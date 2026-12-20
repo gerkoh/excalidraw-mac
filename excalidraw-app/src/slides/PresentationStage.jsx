@@ -67,6 +67,8 @@ export default function PresentationStage({
   const [index, setIndex] = useState(() => startIndex(api.getSceneElements(), startId));
   // a slide outside the show, reached by a link
   const [aside, setAside] = useState(null);
+  // a link was followed, so there is somewhere to go back to
+  const [canReturn, setCanReturn] = useState(false);
   const [laser, setLaser] = useState(false);
   const [awake, setAwake] = useState(true);
   const [blank, setBlank] = useState(false);
@@ -244,9 +246,12 @@ export default function PresentationStage({
       const slideId = linkedSlideId(elements, id);
       if (!slideId || slideId === live.current.shownId) return false;
       const inDeck = live.current.slides.findIndex((slide) => slide.id === slideId);
-      if (inDeck !== -1) return goTo(inDeck);
       const aside = slidesOf(elements).find((slide) => slide.id === slideId);
-      if (!aside) return false;
+      if (inDeck === -1 && !aside) return false;
+      // where the link was clicked, to come back to (see goBack)
+      live.current.back = [...(live.current.back ?? []), live.current.index];
+      setCanReturn(true);
+      if (inDeck !== -1) return goTo(inDeck);
       live.current.aside = true;
       setAside(aside.id);
       moveTo(aside, { glide: true });
@@ -254,6 +259,15 @@ export default function PresentationStage({
     },
     [api, goTo, moveTo],
   );
+
+  // Back to the slide the last link was clicked on.
+  const goBack = useCallback(() => {
+    const trail = live.current.back ?? [];
+    if (trail.length === 0) return;
+    live.current.back = trail.slice(0, -1);
+    setCanReturn(live.current.back.length > 0);
+    goTo(trail.at(-1));
+  }, [goTo]);
 
   const end = useCallback(() => {
     const { slides: deck, index: at } = live.current;
@@ -473,6 +487,7 @@ export default function PresentationStage({
       else if (BACK_KEYS.has(key)) go(-1);
       else if (key === "Home") goTo(0);
       else if (key === "End") goTo(live.current.slides.length - 1);
+      else if (key === "r" && !event.repeat) goBack();
       else if (key === "l" && !event.repeat) setLaser((on) => !on);
       else if (key === "f" && !event.repeat) onToggleWindowed?.();
       else if (key === "z" && !event.repeat) {
@@ -516,7 +531,7 @@ export default function PresentationStage({
       }
       window.removeEventListener("pointermove", wake, true);
     };
-  }, [end, go, goTo, wake, onToggleWindowed, zoomBy, pan, resetZoom, zoomedIn, zoomToPart]);
+  }, [end, go, goBack, goTo, wake, onToggleWindowed, zoomBy, pan, resetZoom, zoomedIn, zoomToPart]);
 
   // Zoomed in, dragging moves around the slide, and a click shows the whole slide again
   // instead of going on to the next one.
@@ -635,6 +650,17 @@ export default function PresentationStage({
         >
           <Icon path="M8 4.5 13.5 10 8 15.5" />
         </button>
+        {canReturn && (
+          <button
+            type="button"
+            aria-label="Back to Where You Were"
+            title="Back to where you clicked the link (R)"
+            onMouseDown={keepFocus}
+            onClick={goBack}
+          >
+            <Icon path="M8 6.5 4.5 10 8 13.5M4.5 10H12a3.5 3.5 0 0 1 0 7h-1.5" />
+          </button>
+        )}
         <span className="stage-divider" />
         <button
           type="button"
