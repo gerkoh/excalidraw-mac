@@ -221,6 +221,35 @@ describe("handleMcpRequest", () => {
     expect(same.arranged).toBeUndefined();
   });
 
+  it("links an element to another, reads the link back and removes it", async () => {
+    const one = await handleMcpRequest(ctx, "draw_table", {
+      rows: [["a"]],
+      title: "One",
+      image: false,
+    });
+    const two = await handleMcpRequest(ctx, "draw_table", {
+      rows: [["b"]],
+      title: "Two",
+      image: false,
+    });
+    const from = `${one.slide}:r1c1`;
+    const to = `${two.slide}:r1c1`;
+    const read = async () =>
+      (await handleMcpRequest(ctx, "read_drawing_json", { ids: [from] })).elements.find(
+        (element) => element.id === from,
+      );
+    await handleMcpRequest(ctx, "update_elements", { updates: [{ id: from, linkTo: to }] });
+    expect((await read()).linkTo).toBe(to);
+    await handleMcpRequest(ctx, "update_elements", { updates: [{ id: from, linkTo: "none" }] });
+    expect(await read()).not.toHaveProperty("linkTo");
+    await expect(
+      handleMcpRequest(ctx, "update_elements", { updates: [{ id: from, linkTo: "nope" }] }),
+    ).rejects.toThrow(/No element with id "nope" to link to/);
+    await expect(
+      handleMcpRequest(ctx, "update_elements", { updates: [{ id: from, linkTo: from }] }),
+    ).rejects.toThrow(/can't link to itself/);
+  });
+
   it("refuses to change a text box the user is typing in, and says so", async () => {
     await handleMcpRequest(ctx, "add_elements", {
       elements: [

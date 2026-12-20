@@ -601,6 +601,64 @@ const checkDeck = async ({ evaluate, send }) => {
     await ask("delete_elements", { tabId, ids: ["open"] });
   });
 
+  await check("deck: while presenting, a click on a linked box goes to its slide", async () => {
+    await ask("update_elements", {
+      tabId,
+      updates: [{ id: `${story.one}:n0`, linkTo: story.two }],
+    });
+    const [linked] = await read([`${story.one}:n0`]);
+    assert(linked.linkTo === story.two, JSON.stringify(linked));
+    await evaluate("electronAPI.setSlidesShown(true)");
+    await until("the Present button", () =>
+      evaluate(`
+        const button = [...document.querySelectorAll(".slides-footer button")].find(
+          (node) => !node.closest("[aria-hidden=true]") && node.textContent.trim() === "Present",
+        );
+        button?.click();
+        return Boolean(button);
+      `),
+    );
+    const count = () =>
+      evaluate('return document.querySelector(".stage-count")?.textContent ?? null;');
+    const key = (type, name, code) =>
+      send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code });
+    await until("the show", count);
+    await key("keyDown", "Home", 36);
+    await key("keyUp", "Home", 36);
+    await until("the first slide", async () => (await count()).startsWith("1 /"));
+    // sweep the pointer over the left of the slide, where the first box is, until it is over
+    // it (the slide glides in first), then click there
+    const { width, height } = await evaluate("return { width: innerWidth, height: innerHeight };");
+    const overLink = () =>
+      evaluate('return document.querySelector(".stage").hasAttribute("data-link");');
+    const at = await until(
+      "the pointer over the linked box",
+      async () => {
+        for (let x = 0.03; x < 0.4; x += 0.03) {
+          for (let y = 0.35; y < 0.65; y += 0.05) {
+            const point = { x: Math.round(width * x), y: Math.round(height * y) };
+            await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+            if (await overLink()) return point;
+          }
+        }
+        return null;
+      },
+      40000,
+    );
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+    }
+    const landed = await until("the linked slide", async () => {
+      const now = await count();
+      return now.startsWith("1 /") || now.startsWith("2 /") ? null : now;
+    });
+    await key("keyDown", "Escape", 27);
+    await key("keyUp", "Escape", 27);
+    await until("the show to end", async () => (await count()) === null);
+    await evaluate("electronAPI.setSlidesShown(false)");
+    return `slide ${landed}`;
+  });
+
   await check("deck: one call tidies what is loose", async () => {
     const [frame] = await read([story.hidden]);
     await ask("add_elements", {

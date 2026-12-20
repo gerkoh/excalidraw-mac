@@ -14,6 +14,7 @@ import CarryLinks from "../slides/CarryLinks";
 import SlidesPanel from "../slides/SlidesPanel";
 import useSlides from "../slides/useSlides";
 import { playableSlides, selectedSlideId } from "../slides/slideModel";
+import { linkedId } from "../slides/links";
 
 // The dialogs, and the renderers they preview with (MathJax, highlight.js, the plotter), load
 // the first time one opens rather than at launch.
@@ -80,6 +81,11 @@ const TabCanvas = memo(function TabCanvas({
   useLibraryBinding({ excalidrawAPI });
   const formulas = useFormulaEditor({ api: excalidrawAPI, active: active && !presenting });
   const containerRef = useRef(null);
+  // A link to something in this drawing is followed while presenting, not while drawing.
+  // Without this Excalidraw would try to load it as a page; a web link still opens in the browser.
+  const openLink = useCallback((element, event) => {
+    if (linkedId(element.link)) event.preventDefault();
+  }, []);
   const canvases = useCanvasRelease({ api: excalidrawAPI, active, containerRef });
 
   useEffect(() => {
@@ -265,6 +271,7 @@ const TabCanvas = memo(function TabCanvas({
           initialData={initialData}
           theme={theme}
           libraryReturnUrl={LIBRARY_RETURN_URL}
+          onLinkOpen={openLink}
           UIOptions={{
             canvasActions: {
               toggleTheme: true,

@@ -24,6 +24,11 @@
   cursor: grab;
 }
 
+/* over an element that links to another slide */
+.stage[data-link] {
+  cursor: pointer;
+}
+
 /* The laser is Excalidraw's: presses go through to its canvas, and only the controls stay. */
 .stage[data-laser] {
   pointer-events: none;

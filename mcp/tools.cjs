@@ -145,6 +145,14 @@ const elementUpdate = z.object({
       'Put the element in this frame, which grows if needed, or "none" to take it out of its ' +
         "frame. It stays where it is; arrows between elements in the frame follow.",
     ),
+  linkTo: z
+    .string()
+    .optional()
+    .describe(
+      "Make a click on this element, while presenting, go to the slide another element is on " +
+        '(its id, or a slide\'s id); "none" removes the link. ' +
+        "Use it to tie a step to the detail it refers to on another slide.",
+    ),
   strokeColor: color.optional(),
   backgroundColor: color.optional(),
   fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CaptureUpdateAction, hashElementsVersion } from "@excalidraw/excalidraw";
-import { playableSlides, startIndex } from "./slideModel";
+import { playableSlides, slidesOf, startIndex } from "./slideModel";
+import { linkAt, linkedSlideId } from "./links";
 import { drawTransition, planTransition, playTransition } from "./transition";
 import {
   GLIDE_MS,
@@ -64,6 +65,8 @@ export default function PresentationStage({
   const barRef = useRef(null);
   const [slides, setSlides] = useState(() => playableSlides(api.getSceneElements()));
   const [index, setIndex] = useState(() => startIndex(api.getSceneElements(), startId));
+  // a slide outside the show, reached by a link
+  const [aside, setAside] = useState(null);
   const [laser, setLaser] = useState(false);
   const [awake, setAwake] = useState(true);
   const [blank, setBlank] = useState(false);
@@ -210,14 +213,46 @@ export default function PresentationStage({
     (target) => {
       const { slides: deck, index: at } = live.current;
       const next = Math.max(0, Math.min(deck.length - 1, target));
-      // the ends of the deck stay put, and the controls show where you are
-      if (next === at) return false;
+      // the ends of the deck stay put, and the controls show where you are; from a detour
+      // (see follow) any move goes back into the show
+      if (next === at && !live.current.aside) return false;
+      live.current.aside = false;
+      setAside(null);
       live.current.index = next;
       setIndex(next);
       moveTo(deck[next], { glide: true });
       return true;
     },
     [moveTo],
+  );
+
+  // What the element under the pointer links to, if anything: its id.
+  const linkUnder = useCallback(
+    (pointer) => {
+      const { camera, slides: deck, index: at, shownId } = live.current;
+      if (!camera || !pointer) return null;
+      const on = shownId ?? deck[at]?.id;
+      return linkAt(api.getSceneElements(), on, pointAt(camera, size(), pointer));
+    },
+    [api, size],
+  );
+  // To the slide a link points at. A slide left out of the show is shown all the same, as a
+  // detour: the next key carries on from where the show was.
+  const follow = useCallback(
+    (id) => {
+      const elements = api.getSceneElements();
+      const slideId = linkedSlideId(elements, id);
+      if (!slideId || slideId === live.current.shownId) return false;
+      const inDeck = live.current.slides.findIndex((slide) => slide.id === slideId);
+      if (inDeck !== -1) return goTo(inDeck);
+      const aside = slidesOf(elements).find((slide) => slide.id === slideId);
+      if (!aside) return false;
+      live.current.aside = true;
+      setAside(aside.id);
+      moveTo(aside, { glide: true });
+      return true;
+    },
+    [api, goTo, moveTo],
   );
 
   const end = useCallback(() => {
@@ -500,6 +535,9 @@ export default function PresentationStage({
     const box = rootRef.current.getBoundingClientRect();
     live.current.pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
     const held = drag.current;
+    // a hand over what can be clicked to go somewhere
+    if (!held)
+      rootRef.current.toggleAttribute("data-link", linkUnder(live.current.pointer) !== null);
     if (!held) return;
     const dx = event.clientX - held.x;
     const dy = event.clientY - held.y;
@@ -517,7 +555,7 @@ export default function PresentationStage({
   };
 
   const slide = slides[index];
-  const shownId = slide?.id ?? null;
+  const shownId = aside ?? slide?.id ?? null;
   useEffect(() => {
     onSlide?.(shownId);
     return () => onSlide?.(null);
@@ -544,6 +582,7 @@ export default function PresentationStage({
         dragged.current = false;
         if (blank) setBlank(false);
         else if (barRef.current.contains(event.target) || wasDrag) return;
+        else if (!event.altKey && follow(linkUnder(live.current.pointer) ?? "")) return;
         else if (zoomedIn()) resetZoom();
         else if (event.altKey) {
           const box = rootRef.current.getBoundingClientRect();

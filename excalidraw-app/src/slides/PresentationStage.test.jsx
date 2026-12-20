@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { linkToElement } from "./links";
 import PresentationStage from "./PresentationStage";
 
 const frame = (id, x, extra = {}) => ({
@@ -160,6 +161,56 @@ describe("PresentationStage", () => {
     expect(api.state.zoom.value).toBe(whole);
     expect(count()).toBe("1 / 3");
     fireEvent.click(stage);
+    expect(count()).toBe("2 / 3");
+  });
+
+  it("follows a link on a click, also to a slide left out of the show", () => {
+    const box = (id, frameId, x, to) => ({
+      id,
+      type: "rectangle",
+      frameId,
+      x,
+      y: 100,
+      width: 200,
+      height: 100,
+      link: to && linkToElement(to),
+    });
+    const hidden = { ...frame("d", 3000), customData: { slide: { skipped: true } } };
+    const { api, onSlide } = setup([
+      frame("a", 0),
+      box("to-c", "a", 100, "in-c"),
+      box("to-d", "a", 400, "d"),
+      frame("b", 1000),
+      frame("c", 2000),
+      box("in-c", "c", 2100),
+      hidden,
+    ]);
+    const stage = document.querySelector(".stage");
+    const over = (x) => {
+      const at = {
+        clientX: (x + api.state.scrollX) * api.state.zoom.value,
+        clientY: (150 + api.state.scrollY) * api.state.zoom.value,
+      };
+      fireEvent.pointerMove(stage, at);
+      return at;
+    };
+    // a hand over the linked box, and a click there goes to the slide its target is on
+    const at = over(150);
+    expect(stage.hasAttribute("data-link")).toBe(true);
+    fireEvent.click(stage, at);
+    expect(count()).toBe("3 / 3");
+    // anywhere else a click goes on as usual
+    press("Home");
+    over(350);
+    expect(stage.hasAttribute("data-link")).toBe(false);
+    fireEvent.click(stage);
+    expect(count()).toBe("2 / 3");
+    // a hidden slide is shown as a detour: the show is still where it was
+    press("Home");
+    fireEvent.click(stage, over(450));
+    expect(onSlide).toHaveBeenLastCalledWith("d");
+    expect(count()).toMatch(/^1 \/ 3/);
+    press("ArrowRight");
     expect(count()).toBe("2 / 3");
   });
 

@@ -1,4 +1,5 @@
 import dagre from "@dagrejs/dagre";
+import { linkedId, linkToElement } from "../slides/links";
 import {
   FONT_FAMILY,
   convertToExcalidrawElements,
@@ -94,6 +95,12 @@ export const summarizeElements = (elements) => {
         }
         if (element.groupIds?.length) summary.groupIds = element.groupIds;
         if (element.frameId) summary.frameId = element.frameId;
+        // a click on it goes to another element or slide; a web link is given as it is
+        if (element.link) {
+          const to = linkedId(element.link);
+          if (to) summary.linkTo = to;
+          else summary.link = element.link;
+        }
         return summary;
       })
   );
@@ -1449,9 +1456,15 @@ export const updateElements = (existing, updates) => {
   const byId = new Map(existing.map((element) => [element.id, element]));
   const changes = new Map();
   const framing = new Map();
-  for (const { id, label, frameId, ...fields } of updates) {
+  for (const { id, label, frameId, linkTo, ...fields } of updates) {
     const element = byId.get(id);
     if (!element || element.isDeleted) throw new Error(`No element with id "${id}".`);
+    if (linkTo !== undefined && linkTo !== "none") {
+      const target = byId.get(linkTo);
+      if (!target || target.isDeleted)
+        throw new Error(`No element with id "${linkTo}" to link to.`);
+      if (linkTo === id) throw new Error(`"${id}" can't link to itself.`);
+    }
     if (frameId !== undefined) {
       const frame = byId.get(frameId);
       if (frameId !== "none" && (frame?.type !== "frame" || frame.isDeleted)) {
@@ -1462,6 +1475,7 @@ export const updateElements = (existing, updates) => {
     }
     const patch = {};
     for (const key of EDITABLE_FIELDS) if (fields[key] !== undefined) patch[key] = fields[key];
+    if (linkTo !== undefined) patch.link = linkTo === "none" ? null : linkToElement(linkTo);
     // text is text, whichever name it is given under
     if (element.type === "text" && label !== undefined && patch.text === undefined) {
       patch.text = label;
