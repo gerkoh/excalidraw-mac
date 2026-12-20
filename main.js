@@ -65,6 +65,7 @@ const {
 const {
   buildSectionMenuTemplate,
   buildSlideMenuTemplate,
+  buildSlidesMenuTemplate,
   createPresenter,
 } = require("./electron/presentation");
 const { getLibraryPath } = require("./electron/libraryStore");
@@ -278,7 +279,13 @@ const registerIpcHandlers = () => {
             hasTitle: slide.section.hasTitle === true,
             choose: resolve,
           })
-        : buildSlideMenuTemplate({ skipped: slide?.skipped === true, choose: resolve });
+        : slide?.count > 1
+          ? buildSlidesMenuTemplate({
+              count: Math.floor(slide.count),
+              allSkipped: slide.allSkipped === true,
+              choose: resolve,
+            })
+          : buildSlideMenuTemplate({ skipped: slide?.skipped === true, choose: resolve });
       // macOS reports the close before the click, so leave the click a moment to arrive
       Menu.buildFromTemplate(template).popup({
         window: win,

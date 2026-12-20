@@ -4,6 +4,10 @@ import {
   addSectionTitle,
   addSlide,
   deleteSlide,
+  deleteSlides,
+  groupIntoSection,
+  pickSlides,
+  setSlidesSkipped,
   carryKey,
   carryToNextSlide,
   duplicateSlide,
@@ -340,5 +344,60 @@ describe("sections", () => {
     expect(again.x + again.width / 2).toBeCloseTo(title.x + title.width / 2);
     // slides outside a section have none to add
     expect(addSectionTitle(named, "a", {})).toEqual({ elements: named, id: null });
+  });
+});
+
+describe("several slides at once", () => {
+  const deck = () => [frame("a", 0, 0), frame("b", 200, 0), frame("c", 400, 0), frame("d", 600, 0)];
+  const order = ["a", "b", "c", "d"];
+
+  it("adds and takes away one slide with a ⌘-click, but never the last", () => {
+    let pick = pickSlides(order, { picked: ["a"], anchor: "a" }, "c", "toggle");
+    expect(pick).toEqual({ picked: ["a", "c"], anchor: "c" });
+    pick = pickSlides(order, pick, "b", "toggle");
+    expect(pick.picked).toEqual(["a", "b", "c"]);
+    pick = pickSlides(order, pick, "a", "toggle");
+    expect(pick.picked).toEqual(["b", "c"]);
+    expect(pickSlides(order, { picked: ["b"], anchor: "b" }, "b", "toggle").picked).toEqual(["b"]);
+  });
+
+  it("picks a run with a ⇧-click, either way from where it started", () => {
+    expect(pickSlides(order, { picked: ["b"], anchor: "b" }, "d", "range").picked).toEqual([
+      "b",
+      "c",
+      "d",
+    ]);
+    expect(pickSlides(order, { picked: ["c"], anchor: "c" }, "a", "range")).toEqual({
+      picked: ["a", "b", "c"],
+      anchor: "c",
+    });
+    expect(pickSlides(order, { picked: [], anchor: "gone" }, "b", "range").picked).toEqual(["b"]);
+  });
+
+  it("skips and includes them together", () => {
+    const skipped = setSlidesSkipped(deck(), ["a", "c"], true);
+    expect(slidesOf(skipped).map((slide) => slide.skipped)).toEqual([true, false, true, false]);
+    const back = setSlidesSkipped(skipped, ["a", "b", "c"], false);
+    expect(slidesOf(back).some((slide) => slide.skipped)).toBe(false);
+    // nothing to change, nothing changed
+    expect(setSlidesSkipped(back, ["a"], false)).toEqual(back);
+  });
+
+  it("deletes them with what is in them", () => {
+    const elements = [...deck(), box("in-b", { frameId: "b" }), box("in-d", { frameId: "d" })];
+    const left = deleteSlides(elements, ["b", "c"]).filter((element) => !element.isDeleted);
+    expect(left.map((element) => element.id)).toEqual(["a", "d", "in-d"]);
+  });
+
+  it("brings them together as a section where the first of them is", () => {
+    const grouped = groupIntoSection(deck(), ["d", "b"], "Extras");
+    expect(slidesOf(grouped).map((slide) => [slide.id, slide.section])).toEqual([
+      ["a", null],
+      ["b", "Extras"],
+      ["d", "Extras"],
+      ["c", null],
+    ]);
+    expect(sectionsOf(slidesOf(grouped))).toMatchObject([{ name: "Extras", ids: ["b", "d"] }]);
+    expect(groupIntoSection(deck(), ["nope"], "Extras")).toEqual(deck());
   });
 });

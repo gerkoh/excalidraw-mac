@@ -5,6 +5,9 @@ import {
   addSectionTitle,
   addSlide,
   deleteSlide,
+  deleteSlides,
+  groupIntoSection,
+  setSlidesSkipped,
   carryToNextSlide,
   duplicateSlide,
   joinSection,
@@ -152,6 +155,21 @@ export default function useSlides({ api, enabled }) {
       },
       rename: (id, name) => edit((elements) => renameSlide(elements, id, name)),
       setSkipped: (id, skipped) => edit((elements) => setSlideSkipped(elements, id, skipped)),
+      // several slides picked in the panel, each as one step
+      setManySkipped: (ids, skipped) =>
+        edit((elements) => setSlidesSkipped(elements, ids, skipped)),
+      group: (ids, name) => edit((elements) => groupIntoSection(elements, ids, name)),
+      removeMany: (ids) => {
+        const order = slidesOf(api.getSceneElements()).map((slide) => slide.id);
+        const gone = new Set(ids);
+        const last = Math.max(...ids.map((id) => order.indexOf(id)));
+        edit((elements) => deleteSlides(elements, ids));
+        const next =
+          order.slice(last + 1).find((id) => !gone.has(id)) ??
+          order.findLast((id) => !gone.has(id));
+        if (next) show(next);
+        else setCurrentId(null);
+      },
       // the slide after it becomes current, or the new last one
       remove: (id) => {
         const ids = slidesOf(api.getSceneElements()).map((slide) => slide.id);

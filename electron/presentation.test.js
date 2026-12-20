@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 const {
   createPresenter,
   buildSlideMenuTemplate,
+  buildSlidesMenuTemplate,
   buildSectionMenuTemplate,
 } = require("./presentation");
 
@@ -192,5 +193,25 @@ describe("buildSectionMenuTemplate", () => {
     const template = buildSectionMenuTemplate({ skipped: true, hasTitle: true, choose: () => {} });
     expect(template.map((item) => item.label)).toContain("Include Section");
     expect(template.find((item) => item.label === "Add Title Slide").enabled).toBe(false);
+  });
+});
+
+describe("buildSlidesMenuTemplate", () => {
+  it("says how many slides each choice is for, and reports what was picked", () => {
+    const choose = vi.fn();
+    const template = buildSlidesMenuTemplate({ count: 3, choose });
+    expect(template.map((item) => item.label ?? item.type)).toEqual([
+      "Skip 3 Slides",
+      "New Section from 3 Slides",
+      "separator",
+      "Delete 3 Slides and Contents",
+    ]);
+    template.filter((item) => item.click).forEach((item) => item.click());
+    expect(choose.mock.calls.flat()).toEqual(["toggle-skip", "group", "delete"]);
+  });
+
+  it("offers to include them when all are skipped", () => {
+    const template = buildSlidesMenuTemplate({ count: 2, allSkipped: true, choose: () => {} });
+    expect(template[0].label).toBe("Include 2 Slides");
   });
 });

@@ -138,6 +138,31 @@ export const moveSlide = (elements, id, toIndex) => {
 export const setSlideSkipped = (elements, id, skipped) =>
   elements.map((element) => (element.id === id ? withSlideData(element, { skipped }) : element));
 
+export const setSlidesSkipped = (elements, ids, skipped) => {
+  const wanted = new Set(ids);
+  return elements.map((element) =>
+    wanted.has(element.id) && isSlide(element) && (slideData(element).skipped === true) !== skipped
+      ? withSlideData(element, { skipped })
+      : element,
+  );
+};
+
+// Several slides picked in the panel: what a ⌘-click or a ⇧-click on `id` makes of the pick.
+// `order` is the deck's ids. A ⌘-click adds or takes away one slide (never the last one), a
+// ⇧-click picks everything from where the pick started (`anchor`) to the slide.
+export const pickSlides = (order, { picked, anchor }, id, how) => {
+  if (how === "range") {
+    const from = order.indexOf(anchor);
+    const to = order.indexOf(id);
+    if (from === -1 || to === -1) return { picked: [id], anchor: id };
+    return { picked: order.slice(Math.min(from, to), Math.max(from, to) + 1), anchor };
+  }
+  const chosen = new Set(picked);
+  if (chosen.has(id) && chosen.size > 1) chosen.delete(id);
+  else chosen.add(id);
+  return { picked: order.filter((other) => chosen.has(other)), anchor: id };
+};
+
 // --- Sections ---
 
 const sectionAround = (elements, id) =>
@@ -165,6 +190,19 @@ export const startSection = (elements, id, name) => {
     ids.push(slide.id);
   }
   return setSlideSection(elements, ids, name);
+};
+
+// Several slides as a section of their own: they are brought together where the first of them
+// is, in their order, and given the name.
+export const groupIntoSection = (elements, ids, name) => {
+  const order = orderedFrames(elements).map((frame) => frame.id);
+  const wanted = new Set(ids);
+  const chosen = order.filter((id) => wanted.has(id));
+  if (chosen.length === 0) return elements;
+  const rest = order.filter((id) => !wanted.has(id));
+  const before = order.slice(0, order.indexOf(chosen[0])).filter((id) => !wanted.has(id));
+  rest.splice(before.length, 0, ...chosen);
+  return setSlideSection(withOrder(elements, rest), chosen, name);
 };
 
 // A moved slide joins the section it lands in: that of the slide before it, or of the one after
@@ -267,6 +305,9 @@ export const deleteSlide = (elements, id) => {
     return Object.keys(released).length ? newElementWith(element, released) : element;
   });
 };
+
+export const deleteSlides = (elements, ids) =>
+  ids.reduce((left, id) => deleteSlide(left, id), elements);
 
 const overlaps = (box, [x1, y1, x2, y2]) =>
   box.x < x2 && box.x + box.width > x1 && box.y < y2 && box.y + box.height > y1;

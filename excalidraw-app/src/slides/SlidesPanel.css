@@ -333,6 +333,11 @@
   stroke: none;
 }
 
+/* several slides picked together stay marked while the menu or the canvas has the focus */
+.slide[data-picked] {
+  background: color-mix(in srgb, var(--panel-accent) 12%, transparent);
+}
+
 /* Keyboard focus shows on the current slide, as in a native list; on the list only without one. */
 .slides-list:focus .slide[aria-selected="true"] {
   background: color-mix(in srgb, var(--panel-accent) 18%, transparent);

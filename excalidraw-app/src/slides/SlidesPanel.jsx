@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import useThumbnails from "./useThumbnails";
-import { sectionsOf } from "./slideModel";
+import { pickSlides, sectionsOf } from "./slideModel";
 import "./SlidesPanel.css";
 
 // How far the pointer moves before a press becomes a drag.
@@ -70,6 +70,7 @@ const describe = (slide, number) =>
 
 // The drawing's slides in order. Click to go to one, drag to reorder, double-click to rename,
 // right-click for the rest; the arrow keys, Return and Delete work once the list has focus.
+// ⌘-click and ⇧-click pick several, to skip, delete or make a section of together.
 export default function SlidesPanel({
   api,
   active,
@@ -90,6 +91,9 @@ export default function SlidesPanel({
   const [renamingId, setRenamingId] = useState(null);
   // the first slide of the section whose name is being typed
   const [renamingSection, setRenamingSection] = useState(null);
+  // Several slides picked together, and where the pick started. It belongs to the current slide
+  // it was made on: going to another slide, here or on the canvas, is a pick of one again.
+  const [pick, setPick] = useState({ on: null, picked: [], anchor: null });
   // each section's heading goes above its first slide
   const headings = useMemo(
     () => new Map(sectionsOf(slides).map((section) => [section.ids[0], section])),
@@ -97,6 +101,25 @@ export default function SlidesPanel({
   );
   const pictures = useThumbnails({ api, slides, theme, enabled: active });
   const currentIndex = slides.findIndex((slide) => slide.id === currentId);
+  const order = useMemo(() => slides.map((slide) => slide.id), [slides]);
+  const many = useMemo(() => {
+    const picked = pick.on === currentId ? order.filter((id) => pick.picked.includes(id)) : [];
+    return picked.length > 1 ? picked : [];
+  }, [pick, currentId, order]);
+  const chosen = (id) => (many.length ? many.includes(id) : id === currentId);
+  const noPick = { on: null, picked: [], anchor: null };
+  const pickWith = (id, how) => {
+    const from =
+      pick.on === currentId && pick.picked.length
+        ? pick
+        : { picked: currentId ? [currentId] : [], anchor: currentId };
+    const next = pickSlides(order, from, id, how);
+    // down to one slide, it is simply the current one
+    if (next.picked.length === 1) {
+      setPick(noPick);
+      if (next.picked[0] !== currentId) actions.show(next.picked[0]);
+    } else setPick({ on: currentId, ...next });
+  };
   const canPresent = slides.some((slide) => !slide.skipped);
 
   useEffect(() => {
@@ -198,7 +221,13 @@ export default function SlidesPanel({
       return;
     }
     dragRef.current = null;
-    if (event.button === 0) actions.show(slide.id);
+    if (event.button !== 0) return;
+    if (event.metaKey) pickWith(slide.id, "toggle");
+    else if (event.shiftKey) pickWith(slide.id, "range");
+    else {
+      setPick(noPick);
+      actions.show(slide.id);
+    }
   };
 
   // --- Menu and keys ---
@@ -206,6 +235,18 @@ export default function SlidesPanel({
   const onContextMenu = async (event, slide) => {
     event.preventDefault();
     dragRef.current = null;
+    if (many.includes(slide.id)) {
+      const allSkipped = slides.every((other) => !many.includes(other.id) || other.skipped);
+      const choice = await window.electronAPI.showSlideMenu({ count: many.length, allSkipped });
+      if (choice === "toggle-skip") actions.setManySkipped(many, !allSkipped);
+      if (choice === "group") {
+        actions.group(many, "Section");
+        setRenamingSection(many[0]);
+        setPick(noPick);
+      }
+      if (choice === "delete") actions.removeMany(many);
+      return;
+    }
     actions.show(slide.id);
     const choice = await window.electronAPI.showSlideMenu({ skipped: slide.skipped });
     if (choice === "present") onPresent(slide.id);
@@ -244,17 +285,33 @@ export default function SlidesPanel({
       actions.duplicate(current.id);
       return;
     }
+    if (event.metaKey && event.key.toLowerCase() === "a" && slides.length > 1) {
+      event.preventDefault();
+      setPick({ on: currentId, picked: order, anchor: order[0] });
+      return;
+    }
     if (event.metaKey || event.ctrlKey || slides.length === 0) return;
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-    if (step && event.altKey && current) actions.move(current.id, currentIndex + step);
+    if (step && event.shiftKey && current) {
+      // one further from where the pick started, or one back towards it
+      const anchor = pick.on === currentId && pick.anchor ? pick.anchor : currentId;
+      const ends = many.length ? [many[0], many.at(-1)] : [currentId, currentId];
+      const end = ends[0] === anchor ? ends[1] : ends[0];
+      const next = order[Math.max(0, Math.min(order.length - 1, order.indexOf(end) + step))];
+      setPick({ on: currentId, ...pickSlides(order, { picked: [], anchor }, next, "range") });
+    } else if (step && event.altKey && current) actions.move(current.id, currentIndex + step);
     else if (step) {
       const next = currentIndex === -1 ? 0 : currentIndex + step;
       actions.show(slides[Math.max(0, Math.min(slides.length - 1, next))].id);
     } else if (event.key === "Home") actions.show(slides[0].id);
     else if (event.key === "End") actions.show(slides.at(-1).id);
     else if (event.key === "Enter" && current) setRenamingId(current.id);
-    else if ((event.key === "Backspace" || event.key === "Delete") && current) {
+    else if ((event.key === "Backspace" || event.key === "Delete") && many.length) {
+      actions.removeMany(many);
+    } else if ((event.key === "Backspace" || event.key === "Delete") && current) {
       actions.remove(current.id);
+    } else if (event.key === "Escape" && many.length) {
+      setPick(noPick);
     } else if (event.key === "Escape") onFocusCanvas();
     else if (/^[a-z0-9]$/i.test(event.key) && !event.altKey) {
       // a tool's key (R, T, 2…): picking a slide and then a tool should just work
@@ -311,6 +368,7 @@ export default function SlidesPanel({
           ref={listRef}
           className="slides-list"
           role="listbox"
+          aria-multiselectable="true"
           aria-label="Slides in order"
           aria-activedescendant={currentIndex === -1 ? undefined : `slide-${currentId}`}
           tabIndex={0}
@@ -360,7 +418,8 @@ export default function SlidesPanel({
                 data-slide={slide.id}
                 className="slide"
                 role="option"
-                aria-selected={slide.id === currentId}
+                aria-selected={chosen(slide.id)}
+                data-picked={many.includes(slide.id) || undefined}
                 aria-label={describe(slide, index + 1)}
                 data-skipped={slide.skipped || undefined}
                 data-lifted={drag?.id === slide.id || undefined}

@@ -99,6 +99,17 @@ const buildSlideMenuTemplate = ({ skipped = false, choose }) => [
   { label: "Delete Slide and Contents", click: () => choose("delete") },
 ];
 
+// The right-click menu of several slides picked together.
+const buildSlidesMenuTemplate = ({ count, allSkipped = false, choose }) => [
+  {
+    label: allSkipped ? `Include ${count} Slides` : `Skip ${count} Slides`,
+    click: () => choose("toggle-skip"),
+  },
+  { label: `New Section from ${count} Slides`, click: () => choose("group") },
+  { type: "separator" },
+  { label: `Delete ${count} Slides and Contents`, click: () => choose("delete") },
+];
+
 // The right-click menu of a section's heading in the Slides panel.
 const buildSectionMenuTemplate = ({ skipped = false, hasTitle = false, choose }) => [
   { label: "Rename Section", click: () => choose("rename") },
@@ -108,4 +119,9 @@ const buildSectionMenuTemplate = ({ skipped = false, hasTitle = false, choose })
   { label: "Remove Section", click: () => choose("remove") },
 ];
 
-module.exports = { createPresenter, buildSlideMenuTemplate, buildSectionMenuTemplate };
+module.exports = {
+  createPresenter,
+  buildSlideMenuTemplate,
+  buildSlidesMenuTemplate,
+  buildSectionMenuTemplate,
+};
