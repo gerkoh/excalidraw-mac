@@ -153,9 +153,9 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
   glided between as before. With the panel open, a blue line runs from each
   element to its copy on the next slide (only a selected element's, when one is selected); **View → Show Slide
   Links** (also in the ☰ menu) turns the lines off and on.
-- **Present**: click **Present** or press ⌥⌘P. It starts at the current slide, full screen;
-  ⌥⇧⌘P, or ⌥-clicking Present, starts from the first. **View → Present in Window** (⌃⌥⌘P) presents in the
-  window as it is, so the slides can sit beside your notes; F swaps between the two at any time.
+- **Present**: click **Present** or press ⌥⌘P. It starts at the current slide, in the window as it
+  is, so the slides can sit beside your notes; ⌥⇧⌘P, or ⌥-clicking Present, starts from the first. **View →
+  Present in Full Screen** (⌃⌥⌘P) fills the screen instead; F swaps between the two at any time.
 
 | While presenting           | Action                                      |
 | -------------------------- | ------------------------------------------- |
@@ -461,7 +461,7 @@ New dependency versions wait 7 days before they are installed (`.npmrc`, `renova
 | ⌃⌘S                       | Show or hide the slides panel                  |
 | ⌥⌘P                       | Present from the current slide                 |
 | ⌥⇧⌘P                      | Present from the beginning                     |
-| ⌃⌥⌘P                      | Present in the window, not full screen         |
+| ⌃⌥⌘P                      | Present in full screen                         |
 | View → Appearance         | System / Light / Dark                          |
 | ⇧⌥D (Excalidraw shortcut) | Toggle light / dark (sets the Appearance menu) |
 

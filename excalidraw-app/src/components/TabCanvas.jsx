@@ -125,8 +125,8 @@ const TabCanvas = memo(function TabCanvas({
 
   useEffect(() => {
     if (!active || presenting) return undefined;
-    return window.electronAPI.onMenuPresent((_event, { fromStart, windowed } = {}) =>
-      fromStart ? presentFromStart({ windowed }) : present(undefined, { windowed }),
+    return window.electronAPI.onMenuPresent((_event, { fromStart, fullScreen } = {}) =>
+      fromStart ? presentFromStart({ fullScreen }) : present(undefined, { fullScreen }),
     );
   }, [active, presenting, present, presentFromStart]);
 

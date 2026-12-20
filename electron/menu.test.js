@@ -368,7 +368,7 @@ describe("buildMenuTemplate", () => {
     it.each([
       ["Present Slides", "Alt+Cmd+P", { fromStart: false }],
       ["Present from Beginning", "Alt+Shift+Cmd+P", { fromStart: true }],
-      ["Present in Window", "Ctrl+Alt+Cmd+P", { fromStart: false, windowed: true }],
+      ["Present in Full Screen", "Ctrl+Alt+Cmd+P", { fromStart: false, fullScreen: true }],
     ])("%s asks the window to present", (label, accelerator, how) => {
       const { items, focusedWindow } = viewItems();
       const item = items.find((entry) => entry.label === label);
@@ -391,7 +391,7 @@ describe("buildMenuTemplate", () => {
         "Show Slide Links",
         "Present Slides",
         "Present from Beginning",
-        "Present in Window",
+        "Present in Full Screen",
         "separator",
         "togglefullscreen",
       ]);

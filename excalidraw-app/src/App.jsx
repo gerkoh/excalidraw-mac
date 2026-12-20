@@ -62,10 +62,10 @@ export default function App() {
   const [slideLinksShown, setSlideLinksShown] = useState(true);
   // the tab whose slides are being presented. It stays on screen whatever else opens meanwhile.
   const [presentingId, setPresentingId] = useState(null);
-  // presenting in the window as it is, not full screen
-  const [windowed, setWindowed] = useState(false);
+  // presenting in the window as it is, which is how it starts unless full screen is asked for
+  const [windowed, setWindowed] = useState(true);
   const startPresenting = useCallback((tabId, options) => {
-    setWindowed(options?.windowed === true);
+    setWindowed(options?.fullScreen !== true);
     setPresentingId(tabId);
   }, []);
   const toggleWindowed = useCallback(() => setWindowed((on) => !on), []);
