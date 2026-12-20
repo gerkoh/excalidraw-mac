@@ -444,8 +444,8 @@ const TOOLS = [
         .max(20)
         .optional()
         .describe(
-          "Instead of order or rows: the deck in named parts, each a row of its own under " +
-            "its name. The Slides panel shows the names as headings. Slides left out are in " +
+          "Instead of order or rows: the deck in named parts, each a row of its own, named " +
+            "by its title slide or else by a label above the row. The Slides panel shows the names as headings. Slides left out are in " +
             "no section.",
         ),
       gap: z.number().min(40).max(600).optional().describe("Space between slides, default 120."),

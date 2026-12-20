@@ -437,5 +437,11 @@ export const addSectionTitle = (elements, id, appState) => {
   };
   const ids = frames.map((other) => other.id);
   ids.splice(ids.indexOf(first.id), 0, frame.id);
-  return { elements: withOrder([...elements, frame, words], ids), id: frame.id };
+  // the title slide names the row from now on: a label over it would say the same thing twice
+  const unlabelled = elements.map((element) =>
+    isSectionLabel(element) && element.customData.sectionLabel === section.name
+      ? newElementWith(element, { isDeleted: true })
+      : element,
+  );
+  return { elements: withOrder([...unlabelled, frame, words], ids), id: frame.id };
 };

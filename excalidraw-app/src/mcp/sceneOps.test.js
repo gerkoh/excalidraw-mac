@@ -1105,6 +1105,8 @@ describe("arrangeSlides", () => {
     expect(at.get("slide-2").x).toBeGreaterThan(at.get(titleId).x + at.get(titleId).width);
     const words = first.elements.find((e) => e.frameId === titleId);
     expect(words.text).toBe("Story");
+    // the title slide names the row, so no label is drawn over it
+    expect(labelsOf(first.elements)).toEqual([]);
     expect(words.x).toBeGreaterThan(at.get(titleId).x);
     // asked for again, or not mentioned, it is kept; refused, it goes
     const same = arrangeSlides(first.elements, { sections });
@@ -1121,6 +1123,7 @@ describe("arrangeSlides", () => {
       sections: [{ ...sections[0], divider: false }],
     });
     expect(gone.ids).toEqual(["slide-2", "slide-1", "slide-3", "slide-4"]);
+    expect(labelsOf(gone.elements).map(([text]) => text)).toEqual(["Story"]);
   });
 
   it("changes sections and skipping without moving slides", () => {
@@ -1152,7 +1155,12 @@ describe("arrangeSlides", () => {
       ["One", "The story"],
       ["Two", "The story"],
     ]);
-    expect(labelsOf(renamed).map(([text]) => text)).toEqual(["The story"]);
+    // a section named by a label has its label renamed
+    const labelled = arrangeSlides(deck(), {
+      sections: [{ title: "Story", slides: ["slide-1", "slide-2"] }],
+    }).elements;
+    const relabelled = updateSlides(labelled, { rename: { from: "Story", to: "The story" } });
+    expect(labelsOf(relabelled.elements).map(([text]) => text)).toEqual(["The story"]);
     const removed = updateSlides(before, { rename: { from: "Story" } }).elements;
     expect(brief(removed).every(([, , section]) => section === undefined)).toBe(true);
     expect(labelsOf(removed)).toEqual([]);

@@ -1159,12 +1159,17 @@ export const arrangeSlides = (
       const added = addSectionTitle(elements, part.slides[0]);
       elements = added.elements;
       part.ids.unshift(added.id);
+      part.titleId = added.id;
     }
     const columns = Math.max(1, Math.round(perRow ?? Infinity));
     const restColumns = Math.max(1, Math.round(perRow ?? Math.ceil(Math.sqrt(outside.length))));
     layout = [
       ...parts.flatMap((part) =>
-        chunk(part.ids, columns).map((ids, index) => ({ ids, section: index === 0 && part.title })),
+        // a title slide already names its row: a label over it would say the same thing twice
+        chunk(part.ids, columns).map((ids, index) => ({
+          ids,
+          section: index === 0 && !part.titleId && part.title,
+        })),
       ),
       ...chunk(outside, restColumns).map((ids) => ({ ids })),
     ];
