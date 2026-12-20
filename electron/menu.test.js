@@ -259,6 +259,16 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-code");
   });
 
+  it("Edit → Duplicate into Next Slide (⌃⌘D) asks the focused window to carry the selection", () => {
+    const { findMenu, focusedWindow } = setup();
+    const item = findMenu("Edit").submenu.find(
+      (entry) => entry.label === "Duplicate into Next Slide",
+    );
+    expect(item.accelerator).toBe("Ctrl+Cmd+D");
+    item.click();
+    expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-carry-to-next-slide");
+  });
+
   it("keeps the standard roles in the app, Edit, View and Window menus", () => {
     const { findMenu, template } = setup();
     const roles = (menu) => menu.submenu.filter((item) => item.role).map((item) => item.role);

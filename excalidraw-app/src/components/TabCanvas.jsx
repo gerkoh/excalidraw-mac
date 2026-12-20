@@ -128,6 +128,11 @@ const TabCanvas = memo(function TabCanvas({
     );
   }, [active, presenting, present, presentFromStart]);
 
+  useEffect(() => {
+    if (!active || presenting) return undefined;
+    return window.electronAPI.onMenuCarryToNextSlide(() => actions.carryToNext());
+  }, [active, presenting, actions]);
+
   // memoized, since a new child makes Excalidraw render again
   const menu = useMemo(
     () => (

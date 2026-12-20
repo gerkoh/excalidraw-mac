@@ -359,16 +359,13 @@ const newId = () => window.crypto.randomUUID().replaceAll("-", "").slice(0, 21);
 
 // A copy of a slide and everything in it, in free space beside it and next in the deck. Links
 // between the copied elements point at the copies; arrows to things outside let go.
-export const duplicateSlide = (elements, id, appState) => {
-  const live = elements.filter((element) => !element.isDeleted);
-  const frames = orderedFrames(elements);
-  const original = frames.find((frame) => frame.id === id);
-  if (!original) return { elements, id: null };
-  const inside = new Set([id]);
-  for (const element of live) if (element.frameId === id) inside.add(element.id);
-  for (const element of live) if (inside.has(element.containerId)) inside.add(element.id);
-  const box = placeNewSlide(live, original, appState);
-  const copied = live.filter((element) => inside.has(element.id));
+// What ties an element to its copies on other slides: the id of the one first copied. While
+// presenting, an element carried over from the slide before moves to its new place.
+export const carryKey = (element) => element.customData?.carry ?? element.id;
+
+// Copies of elements, moved by (dx, dy), linked to each other and not to the originals: ids,
+// groups, labels and arrows all point at the copies. Each copy is carried over from its original.
+const copiesOf = (copied, { dx, dy, frameFor }) => {
   const ids = new Map(copied.map((element) => [element.id, newId()]));
   const groups = new Map();
   const groupFor = (group) => {
@@ -382,10 +379,10 @@ export const duplicateSlide = (elements, id, appState) => {
     id: ids.get(element.id),
     // Excalidraw gives it a place in the drawing's order
     index: null,
-    x: element.x + box.x - original.x,
-    y: element.y + box.y - original.y,
+    x: element.x + dx,
+    y: element.y + dy,
     groupIds: (element.groupIds ?? []).map(groupFor),
-    frameId: ids.get(element.frameId) ?? null,
+    frameId: frameFor(element, ids),
     boundElements:
       element.boundElements
         ?.filter((bound) => ids.has(bound.id))
@@ -393,7 +390,55 @@ export const duplicateSlide = (elements, id, appState) => {
     ...("containerId" in element && { containerId: ids.get(element.containerId) ?? null }),
     ...("startBinding" in element && { startBinding: binding(element.startBinding) }),
     ...("endBinding" in element && { endBinding: binding(element.endBinding) }),
+    ...(element.type !== "frame" && {
+      customData: { ...element.customData, carry: carryKey(element) },
+    }),
   }));
+  return { copies, ids };
+};
+
+// Copies the given elements (with their labels) to the same place on the next slide, for a
+// diagram that builds up or changes from slide to slide. Returns the copies' ids, and the slide
+// they went to; nothing changes when they aren't all on one slide, or it is the last one.
+export const carryToNextSlide = (elements, ids) => {
+  const live = elements.filter((element) => !element.isDeleted);
+  const chosen = new Set(ids);
+  for (const element of live) if (chosen.has(element.containerId)) chosen.add(element.id);
+  const copied = live.filter((element) => chosen.has(element.id) && element.type !== "frame");
+  const from = new Set(copied.map((element) => element.frameId));
+  const frames = orderedFrames(elements);
+  const at = frames.findIndex((frame) => from.has(frame.id));
+  const next = frames[at + 1];
+  if (copied.length === 0 || from.size !== 1 || at === -1 || !next) {
+    return { elements, ids: [], slideId: null };
+  }
+  const { copies } = copiesOf(copied, {
+    dx: next.x - frames[at].x,
+    dy: next.y - frames[at].y,
+    frameFor: () => next.id,
+  });
+  return {
+    elements: [...elements, ...copies],
+    ids: copies.map((copy) => copy.id),
+    slideId: next.id,
+  };
+};
+
+export const duplicateSlide = (elements, id, appState) => {
+  const live = elements.filter((element) => !element.isDeleted);
+  const frames = orderedFrames(elements);
+  const original = frames.find((frame) => frame.id === id);
+  if (!original) return { elements, id: null };
+  const inside = new Set([id]);
+  for (const element of live) if (element.frameId === id) inside.add(element.id);
+  for (const element of live) if (inside.has(element.containerId)) inside.add(element.id);
+  const box = placeNewSlide(live, original, appState);
+  const copied = live.filter((element) => inside.has(element.id));
+  const { copies, ids } = copiesOf(copied, {
+    dx: box.x - original.x,
+    dy: box.y - original.y,
+    frameFor: (element, made) => made.get(element.frameId) ?? null,
+  });
   const copyId = ids.get(id);
   return {
     elements: placeInDeck(

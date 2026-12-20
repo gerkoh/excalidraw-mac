@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // View -> Present Slides (⌥⌘P), Present from Beginning (⌥⇧⌘P) and Present in Window (⌃⌥⌘P):
   // { fromStart, windowed }
   onMenuPresent: subscribe("menu-present"),
+  // Edit -> Duplicate into Next Slide (⌃⌘D)
+  onMenuCarryToNextSlide: subscribe("menu-carry-to-next-slide"),
   // Window -> Show Next/Previous Tab ({ offset }) and ⌘1…⌘9 ({ number })
   onMenuSelectTab: subscribe("menu-select-tab"),
 

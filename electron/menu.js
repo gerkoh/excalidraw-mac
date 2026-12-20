@@ -165,6 +165,13 @@ const buildMenuTemplate = ({
           accelerator: "Cmd+Shift+C",
           click: () => sendToFocusedWindow("menu-insert-code"),
         },
+        { type: "separator" },
+        // ⌘D is Excalidraw's Duplicate
+        {
+          label: "Duplicate into Next Slide",
+          accelerator: "Ctrl+Cmd+D",
+          click: () => sendToFocusedWindow("menu-carry-to-next-slide"),
+        },
       ],
     },
     {

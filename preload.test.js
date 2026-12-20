@@ -74,6 +74,7 @@ describe("preload", () => {
         "onMenuInsertFormula",
         "onMenuInsertGraph",
         "onMenuInsertCode",
+        "onMenuCarryToNextSlide",
         "onMenuSelectTab",
         "onOpenFile",
         "onActivateTab",

@@ -4,6 +4,8 @@ import {
   addSectionTitle,
   addSlide,
   deleteSlide,
+  carryKey,
+  carryToNextSlide,
   duplicateSlide,
   joinSection,
   moveSlide,
@@ -162,6 +164,41 @@ describe("addSlide after a slide, and around a selection", () => {
     const of = (name) => elements.find((e) => e.id === name);
     expect(of(id)).toMatchObject({ x: 80, y: 80, width: 440, height: 240 });
     expect([of("one").frameId, of("label").frameId, of("framed").frameId]).toEqual([id, id, "a"]);
+  });
+});
+
+describe("carryToNextSlide", () => {
+  const scene = [
+    frame("a", 0, 0),
+    frame("b", 500, 200),
+    box("in", { frameId: "a", x: 10, y: 20, boundElements: [{ id: "label", type: "text" }] }),
+    box("label", { type: "text", containerId: "in", frameId: "a", x: 15, y: 25 }),
+    box("other", { frameId: "a" }),
+    box("last", { frameId: "b" }),
+  ];
+
+  it("copies the selection to the same place on the next slide, carried over", () => {
+    const { elements, ids, slideId } = carryToNextSlide(scene, ["in"]);
+    expect(slideId).toBe("b");
+    const copies = elements.filter((element) => ids.includes(element.id));
+    // the label comes with its shape
+    expect(copies.map((copy) => copy.type)).toEqual(["rectangle", "text"]);
+    const [shape, label] = copies;
+    expect(shape).toMatchObject({ x: 510, y: 220, frameId: "b" });
+    expect(label).toMatchObject({ x: 515, y: 225, frameId: "b", containerId: shape.id });
+    expect(shape.boundElements).toEqual([{ id: label.id, type: "text" }]);
+    expect(carryKey(shape)).toBe("in");
+    // a copy of a copy is still the first one's
+    const again = carryToNextSlide([...elements, frame("c", 900, 200)], [shape.id]);
+    expect(again.slideId).toBe("c");
+    expect(carryKey(again.elements.find((element) => element.id === again.ids[0]))).toBe("in");
+    expect(elements.slice(0, scene.length)).toEqual(scene);
+  });
+
+  it("does nothing from the last slide, from two slides at once, or with nothing chosen", () => {
+    for (const ids of [["last"], ["in", "last"], [], ["a"]]) {
+      expect(carryToNextSlide(scene, ids)).toEqual({ elements: scene, ids: [], slideId: null });
+    }
   });
 });
 

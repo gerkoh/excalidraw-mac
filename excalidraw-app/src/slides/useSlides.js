@@ -5,6 +5,7 @@ import {
   addSectionTitle,
   addSlide,
   deleteSlide,
+  carryToNextSlide,
   duplicateSlide,
   joinSection,
   moveSlide,
@@ -114,6 +115,22 @@ export default function useSlides({ api, enabled }) {
           return copy.elements;
         });
         if (copy.id) show(copy.id);
+      },
+      // the selection, copied to the same place on the next slide and selected there
+      carryToNext: () => {
+        const { selectedElementIds = {} } = api.getAppState();
+        const chosen = Object.keys(selectedElementIds).filter((id) => selectedElementIds[id]);
+        let made;
+        edit((elements) => {
+          made = carryToNextSlide(elements, chosen);
+          return made.elements;
+        });
+        if (!made?.slideId) return;
+        show(made.slideId);
+        api.updateScene({
+          appState: { selectedElementIds: Object.fromEntries(made.ids.map((id) => [id, true])) },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
       },
       move: (id, index) =>
         edit((elements) => {
