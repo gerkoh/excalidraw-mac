@@ -10,6 +10,7 @@ import { createImageFileCache } from "../utils/imageFileCache";
 import useFormulaEditor from "../hooks/useFormulaEditor";
 import CanvasMenu from "./CanvasMenu";
 import PresentationStage from "../slides/PresentationStage";
+import CarryLinks from "../slides/CarryLinks";
 import SlidesPanel from "../slides/SlidesPanel";
 import useSlides from "../slides/useSlides";
 import { playableSlides, selectedSlideId } from "../slides/slideModel";
@@ -302,6 +303,7 @@ const TabCanvas = memo(function TabCanvas({
             />
           )}
         </Suspense>
+        {slidesShown && !presenting && excalidrawAPI && <CarryLinks api={excalidrawAPI} />}
         {presenting && excalidrawAPI && (
           <PresentationStage
             api={excalidrawAPI}

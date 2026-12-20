@@ -4,7 +4,7 @@
 // so the drawing itself is never touched.
 
 import { exportToSvg, getCommonBounds } from "@excalidraw/excalidraw";
-import { carryKey } from "./slideModel";
+import { carryKey, slidesOf } from "./slideModel";
 import { easeInOut } from "./camera";
 
 // Room around each picture, so thick or sketchy strokes aren't cut off.
@@ -59,6 +59,18 @@ export const planTransition = (elements, fromId, toId) => {
     restFrom: rest(from, before),
     restTo: rest(to, after),
   };
+};
+
+// Every link from a thing to its copy on the next slide, through the whole deck: the pairs
+// that move when the slides are presented.
+export const carryLinks = (elements) => {
+  const slides = slidesOf(elements.filter((element) => !element.isDeleted));
+  return slides.slice(1).flatMap((slide, index) =>
+    (planTransition(elements, slides[index].id, slide.id)?.pairs ?? []).map((pair) => ({
+      from: pair.from[0],
+      to: pair.to[0],
+    })),
+  );
 };
 
 // A picture of some elements, and where it sits in the drawing.

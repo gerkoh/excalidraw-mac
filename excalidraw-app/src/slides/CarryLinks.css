@@ -1,0 +1,30 @@
+/* Over the canvas and under Excalidraw's own controls; clicks pass through. */
+.carry-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.carry-links path {
+  fill: none;
+  stroke: #0d99ff;
+  stroke-width: 1.5;
+  opacity: 0.45;
+}
+
+.carry-links circle {
+  fill: #fff;
+  stroke: #0d99ff;
+  stroke-width: 1.5;
+  opacity: 0.45;
+}
+
+.carry-links [data-strong] path,
+.carry-links [data-strong] circle {
+  stroke-width: 2;
+  opacity: 1;
+}

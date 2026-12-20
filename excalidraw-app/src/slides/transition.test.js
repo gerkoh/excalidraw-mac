@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import "../test/excalidrawTextStubs";
 
-const { planTransition } = await import("./transition");
+const { carryLinks, planTransition } = await import("./transition");
 
 const el = (id, frameId, more = {}) => ({ id, type: "rectangle", frameId, x: 0, y: 0, ...more });
 const carried = (id, frameId, from, more = {}) =>
@@ -49,6 +49,24 @@ describe("planTransition", () => {
     expect(plan.pairs).toHaveLength(1);
     expect(ids(plan.restFrom)).toEqual(["arrow"]);
     expect(ids(plan.restTo)).toEqual(["arrow2"]);
+  });
+
+  it("lists every link through the deck, slide to next slide", () => {
+    const frame = (id, x) => ({ id, type: "frame", x, y: 0, width: 100, height: 100 });
+    const elements = [
+      frame("a", 0),
+      frame("b", 200),
+      frame("c", 400),
+      el("box", "a"),
+      carried("box2", "b", "box"),
+      carried("box3", "c", "box"),
+      el("only", "b"),
+    ];
+    expect(carryLinks(elements).map((link) => [link.from.id, link.to.id])).toEqual([
+      ["box", "box2"],
+      ["box2", "box3"],
+    ]);
+    expect(carryLinks([frame("a", 0), el("box", "a")])).toEqual([]);
   });
 
   it("is nothing when the slides share nothing", () => {
