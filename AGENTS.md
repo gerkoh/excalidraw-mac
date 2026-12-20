@@ -112,6 +112,8 @@ to. Don't build or test a temporary copy first.
 1. Rebase on the pulled `main`, then `npm run build && npm run dmg`.
 2. Install: quit the running app, move `/Applications/excalidraw-mac.app` to the Trash as the backup, and copy in
    `dist/mac-arm64/excalidraw-mac.app`. If the app won't quit (it may be asking about unsaved work), stop.
+   Quitting breaks any other agent that is drawing through the MCP: if one is working (check Herdr and Rex),
+   ask to be told when it is idle and install then, and tell it afterwards that the app restarted.
 3. Test the installed app while it is closed: `npm run smoke -- /Applications/excalidraw-mac.app`, then
    whatever the change touches, using a throwaway `--user-data-dir` and copies of drawings, never the
    originals. Do the testing yourself instead of handing over a list of things to check.
