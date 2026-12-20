@@ -65,6 +65,7 @@ const setup = (elements = [frame("a", 0), frame("b", 1000), frame("c", 2000)], s
   const api = fakeApi(elements);
   const onEnd = vi.fn();
   const onSlide = vi.fn();
+  const onToggleWindowed = vi.fn();
   const savedViewRef = { current: null };
   const view = render(
     <PresentationStage
@@ -72,11 +73,12 @@ const setup = (elements = [frame("a", 0), frame("b", 1000), frame("c", 2000)], s
       startId={startId}
       theme="light"
       savedViewRef={savedViewRef}
+      onToggleWindowed={onToggleWindowed}
       onEnd={onEnd}
       onSlide={onSlide}
     />,
   );
-  return { api, onEnd, onSlide, savedViewRef, ...view };
+  return { api, onEnd, onSlide, onToggleWindowed, savedViewRef, ...view };
 };
 const count = () => document.querySelector(".stage-count").textContent;
 const press = (key, options = {}) => fireEvent.keyDown(document.body, { key, ...options });
@@ -119,6 +121,18 @@ describe("PresentationStage", () => {
     window.removeEventListener("keydown", editor);
     expect(editor).not.toHaveBeenCalled();
     expect(count()).toBe("1 / 3");
+  });
+
+  it("swaps full screen and the window with F or its button, staying on the slide", () => {
+    const { onToggleWindowed, onEnd } = setup();
+    press("ArrowRight");
+    press("f");
+    press("f", { repeat: true });
+    expect(onToggleWindowed).toHaveBeenCalledTimes(1);
+    fireEvent.click(document.querySelector('[aria-label="Full Screen"]'));
+    expect(onToggleWindowed).toHaveBeenCalledTimes(2);
+    expect(count()).toBe("2 / 3");
+    expect(onEnd).not.toHaveBeenCalled();
   });
 
   it("ends with Esc, naming the slide it stopped on", () => {

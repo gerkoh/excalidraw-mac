@@ -43,6 +43,8 @@ const TabCanvas = memo(function TabCanvas({
   slidesShown = false,
   presenting = false,
   onPresent,
+  presentingWindowed = false,
+  onTogglePresentingWindowed,
   onEndPresentation,
 }) {
   const [excalidrawAPI, setExcalidrawAPI] = useState(null);
@@ -96,7 +98,7 @@ const TabCanvas = memo(function TabCanvas({
   // `from` is a slide to start at; without one, the panel's current slide (which follows the canvas
   // selection), or with the panel hidden the slide being worked on, else the first
   const present = useCallback(
-    (from) => {
+    (from, options) => {
       if (!excalidrawAPI) return;
       const elements = excalidrawAPI.getSceneElements();
       // nothing to show: the panel says how to make a slide
@@ -108,20 +110,21 @@ const TabCanvas = memo(function TabCanvas({
       setStartId(
         from ?? (slidesShown ? currentId : null) ?? selectedSlideId(elements, selectedElementIds),
       );
-      onPresent(tabId);
+      onPresent(tabId, options);
     },
     [excalidrawAPI, slidesShown, currentId, onPresent, tabId],
   );
 
   const presentFromStart = useCallback(
-    () => present(excalidrawAPI && playableSlides(excalidrawAPI.getSceneElements())[0]?.id),
+    (options) =>
+      present(excalidrawAPI && playableSlides(excalidrawAPI.getSceneElements())[0]?.id, options),
     [excalidrawAPI, present],
   );
 
   useEffect(() => {
     if (!active || presenting) return undefined;
-    return window.electronAPI.onMenuPresent((_event, { fromStart } = {}) =>
-      fromStart ? presentFromStart() : present(),
+    return window.electronAPI.onMenuPresent((_event, { fromStart, windowed } = {}) =>
+      fromStart ? presentFromStart({ windowed }) : present(undefined, { windowed }),
     );
   }, [active, presenting, present, presentFromStart]);
 
@@ -300,6 +303,8 @@ const TabCanvas = memo(function TabCanvas({
             startId={startId}
             theme={theme}
             savedViewRef={savedViewRef}
+            windowed={presentingWindowed}
+            onToggleWindowed={onTogglePresentingWindowed}
             onEnd={endPresentation}
             onSlide={onStageSlide}
           />

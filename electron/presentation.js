@@ -2,6 +2,8 @@
 
 // Full screen and keeping the display awake while a window presents. Full screen is only left
 // again if presenting is what entered it, so someone already working full screen stays there.
+// Presenting `windowed` leaves the window as it is, for slides beside notes or a terminal, and
+// the two can be swapped mid-presentation.
 //
 // macOS animates each way and reports when it is done (`entered`, `left`). Electron queues a
 // request made meanwhile, but a queued one that turns out to change nothing blocks those behind
@@ -15,6 +17,7 @@ const createPresenter = ({ win, powerSaveBlocker }) => {
   let ours = false;
   // this presentation has been full screen, so leaving it now is the user's doing
   let settled = false;
+  let windowed = false;
 
   const presenting = () => blockerId !== null;
   const go = (fullScreen) => {
@@ -23,9 +26,7 @@ const createPresenter = ({ win, powerSaveBlocker }) => {
     win.setFullScreen(fullScreen);
   };
 
-  const start = () => {
-    if (presenting()) return;
-    blockerId = powerSaveBlocker.start("prevent-display-sleep");
+  const fill = () => {
     settled = false;
     if (moving) ours = true;
     else if (!full) {
@@ -34,6 +35,25 @@ const createPresenter = ({ win, powerSaveBlocker }) => {
     } else if (win.isDestroyed() || win.isFullScreen()) settled = true;
     // the user's own way out of full screen is still animating: `left` takes it from there
     else ours = true;
+  };
+
+  const start = ({ windowed: inWindow = false } = {}) => {
+    if (presenting()) {
+      setWindowed(inWindow);
+      return;
+    }
+    blockerId = powerSaveBlocker.start("prevent-display-sleep");
+    windowed = inWindow;
+    if (!windowed) fill();
+  };
+
+  // Swapping while macOS is still animating is ignored: the key can be pressed again.
+  const setWindowed = (next) => {
+    if (!presenting() || next === windowed || moving) return;
+    windowed = next;
+    if (!windowed) fill();
+    // only out of the full screen that presenting entered
+    else if (ours && full) go(false);
   };
 
   const stop = () => {
@@ -55,12 +75,12 @@ const createPresenter = ({ win, powerSaveBlocker }) => {
   const left = () => {
     full = false;
     moving = false;
-    if (presenting() && !settled) {
+    if (presenting() && !windowed && !settled) {
       go(true);
       return false;
     }
     ours = false;
-    return presenting();
+    return presenting() && !windowed;
   };
 
   return { start, stop, entered, left };

@@ -341,14 +341,15 @@ describe("buildMenuTemplate", () => {
     });
 
     it.each([
-      ["Present Slides", "Alt+Cmd+P", false],
-      ["Present from Beginning", "Alt+Shift+Cmd+P", true],
-    ])("%s asks the window to present", (label, accelerator, fromStart) => {
+      ["Present Slides", "Alt+Cmd+P", { fromStart: false }],
+      ["Present from Beginning", "Alt+Shift+Cmd+P", { fromStart: true }],
+      ["Present in Window", "Ctrl+Alt+Cmd+P", { fromStart: false, windowed: true }],
+    ])("%s asks the window to present", (label, accelerator, how) => {
       const { items, focusedWindow } = viewItems();
       const item = items.find((entry) => entry.label === label);
       expect(item.accelerator).toBe(accelerator);
       item.click();
-      expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-present", { fromStart });
+      expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-present", how);
     });
   });
 
@@ -364,6 +365,7 @@ describe("buildMenuTemplate", () => {
         "Show Slides",
         "Present Slides",
         "Present from Beginning",
+        "Present in Window",
         "separator",
         "togglefullscreen",
       ]);

@@ -204,6 +204,11 @@ const buildMenuTemplate = ({
           accelerator: "Alt+Shift+Cmd+P",
           click: () => sendToFocusedWindow("menu-present", { fromStart: true }),
         },
+        {
+          label: "Present in Window",
+          accelerator: "Ctrl+Alt+Cmd+P",
+          click: () => sendToFocusedWindow("menu-present", { fromStart: false, windowed: true }),
+        },
         { type: "separator" },
         { role: "togglefullscreen" },
       ],

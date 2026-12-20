@@ -56,6 +56,13 @@ export default function App() {
   const [slidesShown, setSlidesShown] = useState(null);
   // the tab whose slides are being presented. It stays on screen whatever else opens meanwhile.
   const [presentingId, setPresentingId] = useState(null);
+  // presenting in the window as it is, not full screen
+  const [windowed, setWindowed] = useState(false);
+  const startPresenting = useCallback((tabId, options) => {
+    setWindowed(options?.windowed === true);
+    setPresentingId(tabId);
+  }, []);
+  const toggleWindowed = useCallback(() => setWindowed((on) => !on), []);
   const sessionRef = useRef(null);
   const actionsRef = useRef(new Map());
   const [activeApi, setActiveApi] = useState(null);
@@ -94,9 +101,12 @@ export default function App() {
   const presenting = presentingId !== null && session?.tabs.some((tab) => tab.id === presentingId);
   useEffect(() => {
     if (!presenting) return undefined;
-    window.electronAPI.setPresenting(true);
     return () => window.electronAPI.setPresenting(false);
   }, [presenting]);
+  // at the start, and again when the presenter swaps full screen for the window
+  useEffect(() => {
+    if (presenting) window.electronAPI.setPresenting(true, { windowed });
+  }, [presenting, windowed]);
 
   // config.json `keepTextEditingOnAppSwitch`: on unless set to false
   const keepTextEditing = config ? config.keepTextEditingOnAppSwitch !== false : false;
@@ -347,7 +357,9 @@ export default function App() {
                 active={tab.id === shownId}
                 slidesShown={slidesShown}
                 presenting={presenting && tab.id === presentingId}
-                onPresent={setPresentingId}
+                onPresent={startPresenting}
+                presentingWindowed={windowed}
+                onTogglePresentingWindowed={toggleWindowed}
                 onEndPresentation={endPresentation}
                 onState={onTabState}
                 onReady={onReady}

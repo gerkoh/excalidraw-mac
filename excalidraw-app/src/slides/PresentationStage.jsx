@@ -37,7 +37,17 @@ const Icon = ({ path }) => (
 // covers everything outside the slide. The drawing itself is never changed, and the view, tool and
 // selection are put back at the end. `savedViewRef` holds the view to save meanwhile (see TabCanvas).
 // `onSlide` hears which slide is on screen (its id, or null once the show is over).
-export default function PresentationStage({ api, startId, theme, savedViewRef, onEnd, onSlide }) {
+// `windowed` is presenting in the window as it is; `onToggleWindowed` swaps it with full screen.
+export default function PresentationStage({
+  api,
+  startId,
+  theme,
+  savedViewRef,
+  windowed = false,
+  onToggleWindowed,
+  onEnd,
+  onSlide,
+}) {
   const rootRef = useRef(null);
   const coverRef = useRef(null);
   const barRef = useRef(null);
@@ -287,6 +297,7 @@ export default function PresentationStage({ api, startId, theme, savedViewRef, o
       else if (key === "Home") goTo(0);
       else if (key === "End") goTo(live.current.slides.length - 1);
       else if (key === "l" && !event.repeat) setLaser((on) => !on);
+      else if (key === "f" && !event.repeat) onToggleWindowed?.();
     };
     const swallow = (event) => {
       event.stopImmediatePropagation();
@@ -312,7 +323,7 @@ export default function PresentationStage({ api, startId, theme, savedViewRef, o
       }
       window.removeEventListener("pointermove", wake, true);
     };
-  }, [end, go, goTo, wake]);
+  }, [end, go, goTo, wake, onToggleWindowed]);
 
   const slide = slides[index];
   const shownId = slide?.id ?? null;
@@ -386,6 +397,22 @@ export default function PresentationStage({ api, startId, theme, savedViewRef, o
             <path d="M3.5 16.5 11 9" />
             <circle cx="13.5" cy="6.5" r="2.6" className="stage-dot" />
           </svg>
+        </button>
+        <button
+          type="button"
+          aria-label="Full Screen"
+          aria-pressed={!windowed}
+          title={windowed ? "Full Screen (F)" : "Back to the Window (F)"}
+          onMouseDown={keepFocus}
+          onClick={() => onToggleWindowed?.()}
+        >
+          <Icon
+            path={
+              windowed
+                ? "M4.5 8V4.5H8M12 4.5h3.5V8M15.5 12v3.5H12M8 15.5H4.5V12"
+                : "M8 4.5V8H4.5M12 4.5V8h3.5M12 15.5V12h3.5M8 15.5V12H4.5"
+            }
+          />
         </button>
         <button
           type="button"

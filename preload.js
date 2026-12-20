@@ -38,7 +38,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onMenuInsertGraph: subscribe("menu-insert-graph"),
   // Edit -> Insert Code Block…
   onMenuInsertCode: subscribe("menu-insert-code"),
-  // View -> Present Slides (⌥⌘P) and Present from Beginning (⌥⇧⌘P): { fromStart }
+  // View -> Present Slides (⌥⌘P), Present from Beginning (⌥⇧⌘P) and Present in Window (⌃⌥⌘P):
+  // { fromStart, windowed }
   onMenuPresent: subscribe("menu-present"),
   // Window -> Show Next/Previous Tab ({ offset }) and ⌘1…⌘9 ({ number })
   onMenuSelectTab: subscribe("menu-select-tab"),
@@ -66,8 +67,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Right-click menu of a slide: "present" | "add-after" | "duplicate" |
   // "rename" | "toggle-skip" | "delete" | null
   showSlideMenu: (slide) => ipcRenderer.invoke("show-slide-menu", slide),
-  // Full screen and an awake display while presenting
-  setPresenting: (presenting) => ipcRenderer.send("set-presenting", presenting),
+  // An awake display while presenting, and full screen unless { windowed }. Sent again while
+  // presenting, it swaps between the two.
+  setPresenting: (presenting, options) => ipcRenderer.send("set-presenting", presenting, options),
 
   // { fullScreen } so the tab strip can drop its traffic-light inset; endsPresentation when the
   // user left full screen while presenting

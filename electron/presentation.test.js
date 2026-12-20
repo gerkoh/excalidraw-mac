@@ -109,6 +109,43 @@ describe("createPresenter", () => {
     expect(settle()).toBe(false);
   });
 
+  it("presents in the window as it is, awake but not full screen", () => {
+    const { win, powerSaveBlocker, presenter } = setup();
+    presenter.start({ windowed: true });
+    expect(win.setFullScreen).not.toHaveBeenCalled();
+    expect(powerSaveBlocker.start).toHaveBeenCalledTimes(1);
+    presenter.stop();
+    expect(win.setFullScreen).not.toHaveBeenCalled();
+    expect(powerSaveBlocker.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("swaps between the window and full screen without ending", () => {
+    const { presenter, finish, settle } = setup();
+    presenter.start({ windowed: true });
+    // sent again while presenting, it changes how
+    presenter.start({ windowed: false });
+    expect(settle()).toBe(true);
+    presenter.start({ windowed: true });
+    // leaving full screen this way is not the user ending the presentation
+    expect(finish()).toBe(false);
+    presenter.start({ windowed: false });
+    expect(settle()).toBe(true);
+    presenter.stop();
+    expect(settle()).toBe(false);
+  });
+
+  it("leaves the user's own full screen alone when presenting in the window", () => {
+    const { win, presenter, finish } = setup({ fullScreen: true });
+    presenter.start({ windowed: true });
+    expect(win.setFullScreen).not.toHaveBeenCalled();
+    // and their leaving it doesn't end the presentation
+    win.setFullScreen(false);
+    win.setFullScreen.mockClear();
+    expect(finish()).toBe(false);
+    presenter.stop();
+    expect(win.setFullScreen).not.toHaveBeenCalled();
+  });
+
   it("releases the display when the window is already gone", () => {
     const { win, powerSaveBlocker, presenter, finish } = setup();
     presenter.start();

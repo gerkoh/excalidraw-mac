@@ -147,7 +147,8 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
   the list focused, ↑ ↓ move between slides, ⌥↑ ⌥↓ reorder, Return renames, ⌘D duplicates and ⌫ deletes a slide
   with its contents. ⌘Z undoes each of these.
 - **Present**: click **Present** or press ⌥⌘P. It starts at the current slide, full screen;
-  ⌥⇧⌘P, or ⌥-clicking Present, starts from the first.
+  ⌥⇧⌘P, or ⌥-clicking Present, starts from the first. **View → Present in Window** (⌃⌥⌘P) presents in the
+  window as it is, so the slides can sit beside your notes; F swaps between the two at any time.
 
 | While presenting        | Action                                      |
 | ----------------------- | ------------------------------------------- |
@@ -155,6 +156,7 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
 | ← ↑ ⇧Space ⌫            | Previous slide                              |
 | Home, End               | First, last slide                           |
 | L                       | Laser pointer on or off (press and drag)    |
+| F                       | Full screen, or back to the window          |
 | A number, then Return   | Go to that slide                            |
 | B or .                  | Black screen; any key brings the slide back |
 | Esc                     | End (with the laser on, turns it off first) |
@@ -448,6 +450,7 @@ New dependency versions wait 7 days before they are installed (`.npmrc`, `renova
 | ⌃⌘S                       | Show or hide the slides panel                  |
 | ⌥⌘P                       | Present from the current slide                 |
 | ⌥⇧⌘P                      | Present from the beginning                     |
+| ⌃⌥⌘P                      | Present in the window, not full screen         |
 | View → Appearance         | System / Light / Dark                          |
 | ⇧⌥D (Excalidraw shortcut) | Toggle light / dark (sets the Appearance menu) |
 

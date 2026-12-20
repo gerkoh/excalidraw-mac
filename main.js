@@ -285,9 +285,9 @@ const registerIpcHandlers = () => {
     });
   });
 
-  ipcMain.on("set-presenting", (event, presenting) => {
+  ipcMain.on("set-presenting", (event, presenting, options) => {
     const presenter = presenters.get(event.sender.id);
-    if (presenting === true) presenter?.start();
+    if (presenting === true) presenter?.start({ windowed: options?.windowed === true });
     else presenter?.stop();
   });
 
