@@ -53,5 +53,8 @@ wrong one. If someone is testing, ask them first, and leave `/Applications` alon
      ~/.claude/projects/*/<session id>.jsonl | tail -20
    ```
 
+   `mcp/mcp-how-to-use.md` lists what the user asks for and the fewest calls that do it. Pick prompts from it,
+   compare the calls the agent made with its entry, and add what the user asked for when it isn't there.
+
 6. **If it picked the wrong tool, took a detour or needed a hint**, fix the tool descriptions in `mcp/tools.cjs` or
    the instructions in `mcp/server.cjs`, rebuild, and test again. Use an agent that hasn't seen the hint.
