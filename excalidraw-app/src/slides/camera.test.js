@@ -4,7 +4,10 @@ import {
   between,
   cameraFor,
   coverPath,
+  cameraForBox,
   panBy,
+  partAt,
+  pointAt,
   scrollFor,
   within,
   zoomAt,
@@ -53,6 +56,52 @@ describe("camera", () => {
       expect(zoomAt(base, base, view, { x: 0, y: 0 }, 0.5)).toEqual(base);
       const far = zoomAt(base, base, view, { x: 800, y: 500 }, 1000);
       expect(zoomOf(far, base)).toBe(MAX_ZOOM);
+    });
+
+    it("finds the part of a slide at a point: a shape, its label's shape, or its group", () => {
+      const el = (id, x, y, more = {}) => ({
+        id,
+        type: "rectangle",
+        x,
+        y,
+        width: 100,
+        height: 50,
+        frameId: "s",
+        ...more,
+      });
+      const elements = [
+        el("a", 0, 0),
+        el("a-label", 20, 10, { type: "text", width: 60, height: 20, containerId: "a" }),
+        el("b", 300, 0, { groupIds: ["g"] }),
+        el("c", 300, 100, { groupIds: ["g"] }),
+        el("join", 0, 0, { type: "arrow", width: 400, height: 150 }),
+        el("gone", 600, 0, { isDeleted: true }),
+        el("elsewhere", 600, 0, { frameId: "other" }),
+      ];
+      expect(partAt(elements, "s", { x: 30, y: 15 })).toEqual({
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 50,
+      });
+      expect(partAt(elements, "s", { x: 310, y: 110 })).toEqual({
+        x: 300,
+        y: 0,
+        width: 100,
+        height: 150,
+      });
+      // an arrow's box, a deleted shape and another slide's are not parts of this slide
+      expect(partAt(elements, "s", { x: 200, y: 75 })).toBeNull();
+      expect(partAt(elements, "s", { x: 650, y: 20 })).toBeNull();
+    });
+
+    it("shows a part with room around it, without leaving the slide", () => {
+      const camera = cameraForBox({ x: 700, y: 450, width: 200, height: 100 }, base, view);
+      expect([camera.x, camera.y, camera.span]).toEqual([800, 500, 260]);
+      // a part in the corner is shown from as near as the slide's edge allows
+      const corner = cameraForBox({ x: 0, y: 0, width: 200, height: 100 }, base, view);
+      expect([corner.x, corner.y]).toEqual([130, 81.25]);
+      expect(pointAt(base, view, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
     });
 
     it("moves by window pixels, and stops at the slide's edge", () => {

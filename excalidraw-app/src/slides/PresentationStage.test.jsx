@@ -163,6 +163,28 @@ describe("PresentationStage", () => {
     expect(count()).toBe("2 / 3");
   });
 
+  it("zooms to the box under the pointer with ⌥-click or Z, and back the same way", () => {
+    const box = { id: "box", type: "rectangle", x: 100, y: 100, width: 200, height: 100 };
+    const { api } = setup([frame("a", 0), { ...box, frameId: "a" }, frame("b", 1000)]);
+    const stage = document.querySelector(".stage");
+    const whole = api.state.zoom.value;
+    // where the box is in the window
+    const at = {
+      clientX: (150 + api.state.scrollX) * whole,
+      clientY: (150 + api.state.scrollY) * whole,
+    };
+    fireEvent.click(stage, { ...at, altKey: true });
+    expect(api.state.zoom.value).toBeGreaterThan(whole);
+    expect(count()).toMatch(/^1 \/ 2 · /);
+    press("z");
+    expect(api.state.zoom.value).toBe(whole);
+    fireEvent.pointerMove(stage, at);
+    press("z");
+    expect(api.state.zoom.value).toBeGreaterThan(whole);
+    fireEvent.click(stage);
+    expect(count()).toBe("1 / 2");
+  });
+
   it("moves around a zoomed slide by scrolling or dragging, never past its edge", () => {
     const { api } = setup();
     const stage = document.querySelector(".stage");

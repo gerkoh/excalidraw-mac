@@ -158,6 +158,7 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
 | L                          | Laser pointer on or off (press and drag)    |
 | F                          | Full screen, or back to the window          |
 | Pinch, ⌘-scroll, + −       | Zoom into the slide, towards the pointer    |
+| ⌥-click, or Z over it      | Zoom to that box or group                   |
 | Scroll or drag (zoomed)    | Move around the slide                       |
 | 0, Esc or a click (zoomed) | The whole slide again                       |
 | A number, then Return      | Go to that slide                            |

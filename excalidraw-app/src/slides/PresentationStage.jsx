@@ -5,6 +5,9 @@ import {
   GLIDE_MS,
   between,
   cameraFor,
+  cameraForBox,
+  partAt,
+  pointAt,
   coverPath,
   easeInOut,
   panBy,
@@ -152,6 +155,22 @@ export default function PresentationStage({
     const { camera, base, arriving } = live.current;
     return Boolean(camera && base && !arriving && zoomOf(camera, base) > 1.001);
   }, []);
+  // To the box or group under the pointer, so "this part" fills the window. Where the slide is
+  // empty, it zooms in on the spot instead.
+  const zoomToPart = useCallback(
+    (pointer) => {
+      const { camera, base, slides: deck, index: at } = live.current;
+      if (!camera || !base || !pointer) return;
+      const view = size();
+      const part = partAt(api.getSceneElements(), deck[at].id, pointAt(camera, view, pointer));
+      const to = part
+        ? cameraForBox(part, base, view)
+        : zoomAt(camera, base, view, pointer, ZOOM_STEP ** 2);
+      live.current.arriving = false;
+      glideTo(to, { glide: true });
+    },
+    [api, glideTo, size],
+  );
   const resetZoom = useCallback(() => {
     if (live.current.base) glideTo(live.current.base, { glide: true });
   }, [glideTo]);
@@ -364,6 +383,10 @@ export default function PresentationStage({
       else if (key === "End") goTo(live.current.slides.length - 1);
       else if (key === "l" && !event.repeat) setLaser((on) => !on);
       else if (key === "f" && !event.repeat) onToggleWindowed?.();
+      else if (key === "z" && !event.repeat) {
+        if (zoomedIn()) resetZoom();
+        else zoomToPart(live.current.pointer);
+      }
     };
     const swallow = (event) => {
       event.stopImmediatePropagation();
@@ -401,7 +424,7 @@ export default function PresentationStage({
       }
       window.removeEventListener("pointermove", wake, true);
     };
-  }, [end, go, goTo, wake, onToggleWindowed, zoomBy, pan, resetZoom, zoomedIn]);
+  }, [end, go, goTo, wake, onToggleWindowed, zoomBy, pan, resetZoom, zoomedIn, zoomToPart]);
 
   // Zoomed in, dragging moves around the slide, and a click shows the whole slide again
   // instead of going on to the next one.
@@ -465,7 +488,10 @@ export default function PresentationStage({
         if (blank) setBlank(false);
         else if (barRef.current.contains(event.target) || wasDrag) return;
         else if (zoomedIn()) resetZoom();
-        else go(1);
+        else if (event.altKey) {
+          const box = rootRef.current.getBoundingClientRect();
+          zoomToPart({ x: event.clientX - box.left, y: event.clientY - box.top });
+        } else go(1);
       }}
     >
       <div

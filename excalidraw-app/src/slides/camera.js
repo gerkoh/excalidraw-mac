@@ -62,6 +62,52 @@ export const panBy = (camera, base, view, dx, dy) => {
   );
 };
 
+// The camera that shows one part of the slide (a box in drawing units) with some room around it.
+const ROOM = 1.3;
+export const cameraForBox = (box, base, view) =>
+  within(
+    {
+      x: box.x + box.width / 2,
+      y: box.y + box.height / 2,
+      span: Math.max(box.width, (box.height * view.width) / view.height) * ROOM,
+    },
+    base,
+    view,
+  );
+
+// Where a window pixel is in the drawing.
+export const pointAt = (camera, view, pointer) => ({
+  x: camera.x + ((pointer.x - view.width / 2) * camera.span) / view.width,
+  y: camera.y + ((pointer.y - view.height / 2) * camera.span) / view.width,
+});
+
+// What on a slide is at a point, as the box to zoom to: the topmost shape there, with its whole
+// group if it is in one. Arrows and lines are passed over (their boxes span what they join), and
+// a label stands for the shape it is on. Null where the slide is empty.
+export const partAt = (elements, slideId, point) => {
+  const onSlide = elements.filter((element) => element.frameId === slideId && !element.isDeleted);
+  const holds = (element) =>
+    point.x >= element.x &&
+    point.x <= element.x + element.width &&
+    point.y >= element.y &&
+    point.y <= element.y + element.height;
+  const hit = onSlide.findLast(
+    (element) => element.type !== "arrow" && element.type !== "line" && holds(element),
+  );
+  if (!hit) return null;
+  const shape = onSlide.find((element) => element.id === hit.containerId) ?? hit;
+  const group = shape.groupIds?.at(-1);
+  const parts = group ? onSlide.filter((element) => element.groupIds?.includes(group)) : [shape];
+  const left = Math.min(...parts.map((part) => part.x));
+  const top = Math.min(...parts.map((part) => part.y));
+  return {
+    x: left,
+    y: top,
+    width: Math.max(...parts.map((part) => part.x + part.width)) - left,
+    height: Math.max(...parts.map((part) => part.y + part.height)) - top,
+  };
+};
+
 const mix = (from, to, t) => from + (to - from) * t;
 
 export const easeInOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
