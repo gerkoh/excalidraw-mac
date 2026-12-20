@@ -210,11 +210,26 @@ const applyScene = (api, elements) => {
 
 // changed(result) names the elements to outline for the user: what Claude added or edited,
 // not the shapes an arrow merely got bound to.
+// A text box the user has open keeps its own copy of the words and writes it back when it
+// closes, over anything put in the element meanwhile. A change to that element would be
+// reported as made and then be gone, so it is refused: what the user is typing stands.
+const refuseIfTyping = (api, next) => {
+  const open = api.getAppState().editingTextElement;
+  if (!open) return;
+  const now = api.getSceneElementsIncludingDeleted().find((element) => element.id === open.id);
+  if (!now || now === next.find((element) => element.id === open.id)) return;
+  const where = now.containerId ? `the label of "${now.containerId}"` : `"${now.id}"`;
+  throw new Error(
+    `The user is typing in ${where}, so nothing was changed. Leave it to them, or ask them to click away from it and then try again.`,
+  );
+};
+
 const editTab = async (ctx, tabId, edit, params, changed = () => []) => {
   const { tab } = resolveTab(ctx, tabId);
   const api = await ctx.waitForApi(tab.id);
   await (ctx.loadFonts ?? loadDrawingFonts)(JSON.stringify(params ?? {}));
   const result = edit(api.getSceneElementsIncludingDeleted());
+  refuseIfTyping(api, result.elements);
   applyScene(api, result.elements);
   ctx.markClaudeEdit(tab.id, changed(result));
   return { api, tab, result };

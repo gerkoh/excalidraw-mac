@@ -221,6 +221,32 @@ describe("handleMcpRequest", () => {
     expect(same.arranged).toBeUndefined();
   });
 
+  it("refuses to change a text box the user is typing in, and says so", async () => {
+    await handleMcpRequest(ctx, "add_elements", {
+      elements: [
+        { id: "note", type: "text", x: 0, y: 0, text: "old" },
+        { id: "box", type: "rectangle", x: 0, y: 200, width: 200, height: 80, label: "old" },
+      ],
+    });
+    const api = apis["tab-1"];
+    const elements = () => api.getSceneElementsIncludingDeleted();
+    const label = elements().find((element) => element.containerId === "box");
+    const steps = api.updates.length;
+    api.updateScene({ appState: { editingTextElement: { id: "note" } } });
+    await expect(
+      handleMcpRequest(ctx, "update_elements", { updates: [{ id: "note", text: "from Claude" }] }),
+    ).rejects.toThrow(/typing in "note", so nothing was changed/);
+    expect(elements().find((element) => element.id === "note").text).toBe("old");
+    expect(api.updates).toHaveLength(steps + 1);
+    // a change elsewhere goes through while the box is open
+    await handleMcpRequest(ctx, "update_elements", { updates: [{ id: "box", label: "new" }] });
+    // and it is the same for a shape's label
+    api.updateScene({ appState: { editingTextElement: { id: label.id } } });
+    await expect(
+      handleMcpRequest(ctx, "update_elements", { updates: [{ id: "box", label: "newer" }] }),
+    ).rejects.toThrow(/typing in the label of "box"/);
+  });
+
   it("tidies in one call: spilling labels, loose captions and the layout", async () => {
     const { slide } = await handleMcpRequest(ctx, "draw_table", {
       rows: [["a", "b"]],

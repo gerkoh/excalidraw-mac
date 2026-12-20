@@ -79,21 +79,22 @@ From one long real session (428 calls over three days, the last 181 with the too
 
 Kept so the same detour isn't designed back in.
 
-| What happened                                                      | What fixed it                                                          |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Every change ended with the whole deck zoomed out                  | Writes never move the view; `fit_view` is its own call                 |
-| Moving one slide meant restating every section                     | `update_slides` takes one slide; `arrange_slides` keeps sections       |
-| Deleting a slide took hundreds of element ids                      | A frame's id deletes the slide                                         |
-| An agent mid-session never saw the preferences                     | They come with the next reply, not only with `list_tabs`               |
-| A call in an older shape succeeded and did nothing                 | Unknown arguments are refused                                          |
-| Slides came out wordy and snaking                                  | The user's preferences file, not rules inside the tools                |
-| Two tables drawn one after the other were linked                   | Links only with `continues`; they show as `sameAs` in the read         |
-| A redrawn slide grew over the row below, unnoticed                 | The edit arranges the deck itself and says `arranged`                  |
-| Longer words ran out of their box and their slide                  | `update_elements` grows the box and the slide to fit                   |
-| A skipped slide read by id looked not skipped                      | A frame read by id says `skipped` and `section`                        |
-| Old labels spilling out of boxes went unnoticed                    | The outline lists them under `overflow`                                |
-| "Anything overlapping?" took 17 pictures                           | The outline lists `overlaps` and `overflow` even when empty            |
-| A label that fit but sat off-centre hung out, unlisted             | `overflow` goes by where the label is, not only its size               |
-| A caption lying on a slide stayed behind when slides were arranged | `arrange_slides` takes it along; the outline names what is in no frame |
-| A named section alone put a new slide at the end of the deck       | It goes after that section's last slide                                |
-| Fixing what the outline reported took four calls                   | `arrange_slides` re-fits, frames and arranges in one                   |
+| What happened                                                                                   | What fixed it                                                                                              |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Every change ended with the whole deck zoomed out                                               | Writes never move the view; `fit_view` is its own call                                                     |
+| Moving one slide meant restating every section                                                  | `update_slides` takes one slide; `arrange_slides` keeps sections                                           |
+| Deleting a slide took hundreds of element ids                                                   | A frame's id deletes the slide                                                                             |
+| An agent mid-session never saw the preferences                                                  | They come with the next reply, not only with `list_tabs`                                                   |
+| A call in an older shape succeeded and did nothing                                              | Unknown arguments are refused                                                                              |
+| Slides came out wordy and snaking                                                               | The user's preferences file, not rules inside the tools                                                    |
+| Two tables drawn one after the other were linked                                                | Links only with `continues`; they show as `sameAs` in the read                                             |
+| A redrawn slide grew over the row below, unnoticed                                              | The edit arranges the deck itself and says `arranged`                                                      |
+| A change to a text box the user had open was reported as made, then replaced by what they typed | The call is refused ("The user is typing in …"): leave it to them, or ask them to click away and try again |
+| Longer words ran out of their box and their slide                                               | `update_elements` grows the box and the slide to fit                                                       |
+| A skipped slide read by id looked not skipped                                                   | A frame read by id says `skipped` and `section`                                                            |
+| Old labels spilling out of boxes went unnoticed                                                 | The outline lists them under `overflow`                                                                    |
+| "Anything overlapping?" took 17 pictures                                                        | The outline lists `overlaps` and `overflow` even when empty                                                |
+| A label that fit but sat off-centre hung out, unlisted                                          | `overflow` goes by where the label is, not only its size                                                   |
+| A caption lying on a slide stayed behind when slides were arranged                              | `arrange_slides` takes it along; the outline names what is in no frame                                     |
+| A named section alone put a new slide at the end of the deck                                    | It goes after that section's last slide                                                                    |
+| Fixing what the outline reported took four calls                                                | `arrange_slides` re-fits, frames and arranges in one                                                       |

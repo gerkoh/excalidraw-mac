@@ -171,16 +171,27 @@ const connectPage = async () => {
     }
     return result.value;
   };
-  return { evaluate, errors, close: () => ws.close() };
+  return { evaluate, send, errors, close: () => ws.close() };
 };
 
 const running = new Set();
 const launch = async () => {
   fs.rmSync(path.join(userData, "DevToolsActivePort"), { force: true });
-  const child = spawn(binary, [`--user-data-dir=${userData}`, "--remote-debugging-port=0"], {
-    env: cleanEnv(),
-    stdio: ["ignore", "ignore", "pipe"],
-  });
+  // a window that is covered or in the background is slowed down, and then animations and
+  // pictures the checks wait for never come
+  const awake = [
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-background-timer-throttling",
+  ];
+  const child = spawn(
+    binary,
+    [`--user-data-dir=${userData}`, "--remote-debugging-port=0", ...awake],
+    {
+      env: cleanEnv(),
+      stdio: ["ignore", "ignore", "pipe"],
+    },
+  );
   running.add(child);
   let stderr = "";
   child.stderr.on("data", (chunk) => (stderr += chunk));
@@ -408,7 +419,7 @@ const checkFeatures = async (tabId, { evaluate }) => {
 // A deck built and changed the way Claude does it for the requests in mcp/mcp-how-to-use.md,
 // each in the fewest calls that entry gives, checked through the app's own outline. This is
 // the place to try a change to a tool end to end, instead of a script written for the occasion.
-const checkDeck = async ({ evaluate }) => {
+const checkDeck = async ({ evaluate, send }) => {
   const { tabId } = await ask("open_file", { filePath: deck });
   const outline = () => ask("read_drawing_json", { tabId, scope: "outline" });
   const read = async (ids) => (await ask("read_drawing_json", { tabId, ids })).elements;
@@ -518,6 +529,76 @@ const checkDeck = async ({ evaluate }) => {
       const saved = JSON.parse(textOf(deck)).elements.find((element) => element.id === "rule");
       return saved?.points.at(-1)[0] === 160;
     });
+  });
+
+  await check("deck: a text box the user is typing in is not changed under them", async () => {
+    const [frame] = await read([story.two]);
+    const box = {
+      id: "open",
+      type: "rectangle",
+      x: frame.x,
+      y: frame.y - 500,
+      width: 400,
+      height: 200,
+    };
+    await ask("add_elements", {
+      tabId,
+      elements: [{ ...box, backgroundColor: "#ffc9c9", label: "typed by hand" }],
+    });
+    await ask("fit_view", { tabId, ids: ["open"] });
+    // the view glides there; then double-click the box, as the user does to edit its label
+    await delay(1500);
+    const at = await evaluate(`
+      const canvas = [...document.querySelectorAll("canvas.interactive")].find(
+        (node) => !node.closest("[aria-hidden=true]"),
+      );
+      const area = canvas.getBoundingClientRect();
+      return { x: Math.round(area.left + area.width / 2), y: Math.round(area.top + area.height / 2) };
+    `);
+    const editors = () =>
+      evaluate('return document.querySelectorAll("textarea.excalidraw-wysiwyg").length;');
+    const key = (type) =>
+      send("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+    const change = { tabId, updates: [{ id: "open", label: "changed by Claude" }] };
+    const closeBox = async () => {
+      await key("keyDown");
+      await key("keyUp");
+      await until("the text box to close", async () => (await editors()) === 0);
+    };
+    // a double-click made while the view is still gliding lands beside the box and starts a
+    // new text there: put that right and click again
+    const refused = await until("a double-click on the box", async () => {
+      for (const clickCount of [1, 2]) {
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount });
+        }
+      }
+      await until("a text box to open", editors, 3000);
+      const said = await ask("update_elements", change).then(
+        () => null,
+        (err) => err.message,
+      );
+      if (said) return said;
+      await closeBox();
+      const stray = ((await outline()).unframed.ids ?? []).filter((id) => id !== "open");
+      if (stray.length) await ask("delete_elements", { tabId, ids: stray });
+      await ask("update_elements", { tabId, updates: [{ id: "open", label: "typed by hand" }] });
+      await delay(500);
+      return null;
+    });
+    assert(/typing in the label of "open"/.test(refused), refused);
+    assert((await editors()) === 1, "the user's text box was closed");
+    await closeBox();
+    // once they are done, the change goes through and stays
+    await ask("update_elements", change);
+    const label = (await read(["open"])).find((element) => element.id === "open").label;
+    assert(label === "changed by Claude", `the label is ${label}`);
+    await ask("delete_elements", { tabId, ids: ["open"] });
   });
 
   await check("deck: one call tidies what is loose", async () => {
