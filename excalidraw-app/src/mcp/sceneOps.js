@@ -56,6 +56,10 @@ export const summarizeElements = (elements) => {
           height: round(element.height),
         };
         if (element.type === "text") summary.text = element.text;
+        // a frame is a slide: what the Slides panel says about it
+        const slide = element.type === "frame" ? element.customData?.slide : undefined;
+        if (slide?.section) summary.section = slide.section;
+        if (slide?.skipped) summary.skipped = true;
         // linked to its copy on a neighbouring slide: the two share this, and move as one thing
         // when presented
         if (carryKey(element) !== element.id) summary.sameAs = carryKey(element);

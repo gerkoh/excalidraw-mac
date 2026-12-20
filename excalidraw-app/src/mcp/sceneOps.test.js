@@ -623,6 +623,24 @@ describe("text in frames", () => {
     ]);
     expect(after.filter((element) => element.frameId === "node")).toHaveLength(3);
   });
+
+  it("says in a read that a frame is skipped and which section it is in", () => {
+    const { elements } = addElements(
+      [],
+      [box("a", 0, 0), { id: "s", type: "frame", label: "Slide", children: ["a"] }],
+    );
+    const { elements: after } = updateSlides(elements, {
+      slides: [{ id: "s", skip: true, section: "Reference" }],
+    });
+    expect(summarizeElements(after).find((element) => element.id === "s")).toMatchObject({
+      skipped: true,
+      section: "Reference",
+    });
+    expect(summarizeElements(elements).find((element) => element.id === "s")).not.toHaveProperty(
+      "skipped",
+    );
+  });
+
 });
 
 describe("frames as slides", () => {
