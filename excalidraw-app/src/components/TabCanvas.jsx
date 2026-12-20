@@ -14,7 +14,8 @@ import CarryLinks from "../slides/CarryLinks";
 import SlidesPanel from "../slides/SlidesPanel";
 import useSlides from "../slides/useSlides";
 import { playableSlides, selectedSlideId } from "../slides/slideModel";
-import { linkedId } from "../slides/links";
+import { linkedId, linkedSlideId } from "../slides/links";
+import { reducedMotion } from "../slides/camera";
 
 // The dialogs, and the renderers they preview with (MathJax, highlight.js, the plotter), load
 // the first time one opens rather than at launch.
@@ -81,11 +82,26 @@ const TabCanvas = memo(function TabCanvas({
   useLibraryBinding({ excalidrawAPI });
   const formulas = useFormulaEditor({ api: excalidrawAPI, active: active && !presenting });
   const containerRef = useRef(null);
-  // A link to something in this drawing is followed while presenting, not while drawing.
-  // Without this Excalidraw would try to load it as a page; a web link still opens in the browser.
-  const openLink = useCallback((element, event) => {
-    if (linkedId(element.link)) event.preventDefault();
-  }, []);
+  // A link to something in this drawing shows it: its slide when it is on one, or else the
+  // thing itself. Without this Excalidraw would try to load the link as a page; a web link
+  // still opens in the browser.
+  const openLink = useCallback(
+    (element, event) => {
+      const id = linkedId(element.link);
+      if (!id) return;
+      event.preventDefault();
+      const elements = excalidrawAPI.getSceneElements();
+      const target = elements.find((other) => other.id === (linkedSlideId(elements, id) ?? id));
+      if (!target) return;
+      excalidrawAPI.scrollToContent(target, {
+        fitToViewport: true,
+        viewportZoomFactor: 0.9,
+        animate: !reducedMotion(),
+        duration: 250,
+      });
+    },
+    [excalidrawAPI],
+  );
   const canvases = useCanvasRelease({ api: excalidrawAPI, active, containerRef });
 
   useEffect(() => {

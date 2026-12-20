@@ -149,8 +149,8 @@ const elementUpdate = z.object({
     .string()
     .optional()
     .describe(
-      "Make a click on this element, while presenting, go to the slide another element is on " +
-        '(its id, or a slide\'s id); "none" removes the link. ' +
+      "Make a click on this element go to the slide another element is on (its id, or a " +
+        'slide\'s id): while presenting, and from its link in the drawing; "none" removes the link. ' +
         "Use it to tie a step to the detail it refers to on another slide.",
     ),
   strokeColor: color.optional(),

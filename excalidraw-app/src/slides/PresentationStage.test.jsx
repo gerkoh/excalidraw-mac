@@ -184,6 +184,7 @@ describe("PresentationStage", () => {
       frame("c", 2000),
       box("in-c", "c", 2100),
       hidden,
+      box("d-to-b", "d", 3100, "b"),
     ]);
     const stage = document.querySelector(".stage");
     const over = (x) => {
@@ -218,6 +219,14 @@ describe("PresentationStage", () => {
     fireEvent.click(stage, over(450));
     expect(onSlide).toHaveBeenLastCalledWith("d");
     expect(count()).toMatch(/^1 \/ 3/);
+    press("r");
+    expect(onSlide).toHaveBeenLastCalledWith("a");
+    // links followed in a row are retraced in turn, through the hidden slide too
+    fireEvent.click(stage, over(450));
+    fireEvent.click(stage, over(3150));
+    expect(count()).toBe("2 / 3");
+    press("r");
+    expect(onSlide).toHaveBeenLastCalledWith("d");
     press("r");
     expect(onSlide).toHaveBeenLastCalledWith("a");
     fireEvent.click(stage, over(450));

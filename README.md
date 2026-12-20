@@ -152,6 +152,7 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
 - **Link**: give an element a link to another one (⌘K, **Link to object**, or ask Claude). While presenting,
   a click on it goes to the slide the other one is on, also when that slide is skipped. `R`, or the back button
   that appears in the controls, returns to where you clicked; any other key carries on with the show.
+  In the drawing, a click on the element's link goes there too.
 - **Carry over**: select part of a slide and choose **Edit → Duplicate into Next Slide** (⌃⌘D). It lands in the
   same place on the next slide, linked to the original, for a diagram that builds up from slide to slide.
   **Duplicate Slide** links everything on the copy the same way. While presenting, what two neighbouring slides

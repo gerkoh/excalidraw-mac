@@ -238,20 +238,14 @@ export default function PresentationStage({
     },
     [api, size],
   );
-  // To the slide a link points at. A slide left out of the show is shown all the same, as a
-  // detour: the next key carries on from where the show was.
-  const follow = useCallback(
-    (id) => {
-      const elements = api.getSceneElements();
-      const slideId = linkedSlideId(elements, id);
-      if (!slideId || slideId === live.current.shownId) return false;
+  // To any slide by id. One left out of the show is shown all the same, as a detour: the next
+  // key carries on from where the show was.
+  const showSlide = useCallback(
+    (slideId) => {
       const inDeck = live.current.slides.findIndex((slide) => slide.id === slideId);
-      const aside = slidesOf(elements).find((slide) => slide.id === slideId);
-      if (inDeck === -1 && !aside) return false;
-      // where the link was clicked, to come back to (see goBack)
-      live.current.back = [...(live.current.back ?? []), live.current.index];
-      setCanReturn(true);
       if (inDeck !== -1) return goTo(inDeck);
+      const aside = slidesOf(api.getSceneElements()).find((slide) => slide.id === slideId);
+      if (!aside) return false;
       live.current.aside = true;
       setAside(aside.id);
       moveTo(aside, { glide: true });
@@ -259,15 +253,26 @@ export default function PresentationStage({
     },
     [api, goTo, moveTo],
   );
-
-  // Back to the slide the last link was clicked on.
+  // To the slide a link points at, remembering the slide it was clicked on (see goBack).
+  const follow = useCallback(
+    (id) => {
+      const from = live.current.shownId;
+      const slideId = linkedSlideId(api.getSceneElements(), id);
+      if (!slideId || slideId === from || !showSlide(slideId)) return false;
+      live.current.back = [...(live.current.back ?? []), from];
+      setCanReturn(true);
+      return true;
+    },
+    [api, showSlide],
+  );
+  // Back to the slide the last link was clicked on; links followed in a row are retraced in turn.
   const goBack = useCallback(() => {
     const trail = live.current.back ?? [];
     if (trail.length === 0) return;
     live.current.back = trail.slice(0, -1);
     setCanReturn(live.current.back.length > 0);
-    goTo(trail.at(-1));
-  }, [goTo]);
+    showSlide(trail.at(-1));
+  }, [showSlide]);
 
   const end = useCallback(() => {
     const { slides: deck, index: at } = live.current;

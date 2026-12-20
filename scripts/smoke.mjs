@@ -663,6 +663,53 @@ const checkDeck = async ({ evaluate, send }) => {
     return `slide ${landed}`;
   });
 
+  await check(
+    "deck: in the drawing, a click on an element's link shows the linked slide",
+    async () => {
+      const from = `${story.one}:n0`;
+      const seen = async () =>
+        (await ask("read_drawing_json", { tabId, scope: "view" })).elements.map(
+          (element) => element.id,
+        );
+      await ask("fit_view", { tabId, ids: [from] });
+      await delay(1500);
+      assert(!(await seen()).includes(story.two), "the linked slide is already in view");
+      const middle = await evaluate(`
+      const canvas = [...document.querySelectorAll("canvas.interactive")].find(
+        (node) => !node.closest("[aria-hidden=true]"),
+      );
+      const area = canvas.getBoundingClientRect();
+      return { x: Math.round(area.left + area.width / 2), y: Math.round(area.top + area.height / 2) };
+    `);
+      const click = async (point) => {
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+        }
+      };
+      // selecting the box shows its link; a click on that goes to the slide it points at
+      // the box is at the middle of the view, give or take what the view was fitted around
+      const link = await until("the box's link", async () => {
+        for (const dx of [0, -70, 70, -140, 140]) {
+          await click({ x: middle.x + dx, y: middle.y });
+          const at = await evaluate(`
+            const link = document.querySelector(".excalidraw-hyperlinkContainer-link");
+            if (!link) return null;
+            const box = link.getBoundingClientRect();
+            return { x: Math.round(box.left + 10), y: Math.round(box.top + box.height / 2) };
+          `);
+          if (at) return at;
+        }
+        return null;
+      });
+      await click(link);
+      await until("the linked slide in view", async () => (await seen()).includes(story.two));
+      assert(
+        (await evaluate("return location.href;")).endsWith("index.html"),
+        "the page went elsewhere",
+      );
+    },
+  );
+
   await check("deck: one call tidies what is loose", async () => {
     const [frame] = await read([story.hidden]);
     await ask("add_elements", {
