@@ -662,6 +662,19 @@ describe("text in frames", () => {
     expect(inside(after, "t")).toBe(true);
   });
 
+  it("lists in the outline the shapes whose label doesn't fit", () => {
+    const { elements } = addElements([], [box("a", 0, 0, "Fits"), box("b", 300, 0, "Also fits")]);
+    expect(outlineDrawing(elements)).not.toHaveProperty("overflow");
+    // a label left taller than its box, as by a resize by hand
+    const squeezed = elements.map((element) =>
+      element.containerId === "b" ? { ...element, height: 90 } : element,
+    );
+    expect(outlineDrawing(squeezed).overflow).toEqual(["b"]);
+    // which rewording or resizing the box puts right
+    const fixed = updateElements(squeezed, [{ id: "b", label: "Fits again" }]);
+    expect(outlineDrawing(fixed)).not.toHaveProperty("overflow");
+  });
+
   it("says in a read that a frame is skipped and which section it is in", () => {
     const { elements } = addElements(
       [],

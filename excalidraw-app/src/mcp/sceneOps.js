@@ -1257,6 +1257,7 @@ export const outlineDrawing = (elements) => {
     counts.set(key, tally);
   }
   const count = (frameId) => counts.get(frameId) ?? { boxes: 0, arrows: 0, words: 0 };
+  const overflow = overflowing(live);
   return {
     slides: slidesOf(live).map((frame) => ({
       id: frame.id,
@@ -1271,7 +1272,25 @@ export const outlineDrawing = (elements) => {
       ...count(frame.id),
     })),
     unframed: count(null),
+    ...(overflow.length && { overflow }),
   };
+};
+
+// Shapes whose label doesn't fit inside them: taller or wider than the shape has room for,
+// its padding included (words that only eat into the padding still look inside). A box
+// resized by hand, or drawn too small for its words, shows them cut or spilling out.
+const overflowing = (live) => {
+  const byId = new Map(live.map((element) => [element.id, element]));
+  return live
+    .filter((element) => element.type === "text" && element.containerId)
+    .filter((label) => {
+      const container = byId.get(label.containerId);
+      if (!container || isLinear(container)) return false;
+      const room = innerBox(container);
+      const spare = BOUND_TEXT_PADDING * 2;
+      return label.height > room.height + spare || label.width > room.width + spare;
+    })
+    .map((label) => label.containerId);
 };
 
 // Fields Claude may change on an existing element. Geometry, text and style only:
