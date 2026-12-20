@@ -4,6 +4,7 @@ import "../test/excalidrawTextStubs";
 const {
   addElements,
   arrangeSlides,
+  keepArranged,
   updateSlides,
   deleteElements,
   drawDiagram,
@@ -1193,6 +1194,28 @@ describe("arrangeSlides", () => {
   };
   const frames = (elements) =>
     new Map(elements.filter((e) => e.type === "frame").map((f) => [f.id, f]));
+
+  it("after a change to the deck's order, lays out again a deck that was laid out", () => {
+    const sectioned = updateSlides(deck(), {
+      sections: [
+        { title: "Start", slides: ["slide-1", "slide-2"] },
+        { title: "End", slides: ["slide-3", "slide-4"] },
+      ],
+    }).elements;
+    const toEnd = (elements) =>
+      updateSlides(elements, { slides: [{ id: "slide-1", after: "slide-4", section: "End" }] })
+        .elements;
+    // set out by hand: the change is kept and nothing moves
+    const byHand = toEnd(sectioned);
+    expect(keepArranged(sectioned, byHand)).toBe(byHand);
+    // laid out: the moved slide joins its new section's row
+    const laidOut = arrangeSlides(sectioned).elements;
+    const after = frames(keepArranged(laidOut, toEnd(laidOut)));
+    expect(frames(laidOut).get("slide-1").y).not.toBe(frames(laidOut).get("slide-4").y);
+    expect(after.get("slide-1").y).toBe(after.get("slide-4").y);
+    expect(after.get("slide-1").x).toBeGreaterThan(after.get("slide-4").x);
+    expect(keepArranged(laidOut, laidOut)).toBe(laidOut);
+  });
 
   it("lays slides out in rows in the given order, and presents them in it", () => {
     const before = deck();

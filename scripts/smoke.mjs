@@ -533,19 +533,21 @@ const checkDeck = async ({ evaluate }) => {
     assert(!state.unframed.ids && state.overlaps.length === 0, JSON.stringify(state.unframed));
   });
 
-  await check("deck: the Slides panel shows it, with a line between linked slides", async () => {
-    const next = await ask("draw_diagram", {
-      tabId,
-      title: "One, continued",
-      continues: story.one,
-      after: story.one,
-      ...chain(3),
-      image: false,
-    });
-    await ask("fit_view", { tabId, ids: [story.one, next.slide] });
-    await evaluate("electronAPI.setSlidesShown(true)");
-    const shown = await until("the panel and the link lines", () =>
-      evaluate(`
+  await check(
+    "deck: the Slides panel shows it, links slides, and a move there moves the canvas",
+    async () => {
+      const next = await ask("draw_diagram", {
+        tabId,
+        title: "One, continued",
+        continues: story.one,
+        after: story.one,
+        ...chain(3),
+        image: false,
+      });
+      await ask("fit_view", { tabId, ids: [story.one, next.slide] });
+      await evaluate("electronAPI.setSlidesShown(true)");
+      const shown = await until("the panel and the link lines", () =>
+        evaluate(`
         const visible = (node) => !node.closest("[aria-hidden=true]");
         const panel = [...document.querySelectorAll(".slides-panel")].find(visible);
         // the drawing of the lines is itself hidden from screen readers, so ask its parent
@@ -557,11 +559,47 @@ const checkDeck = async ({ evaluate }) => {
           ? slides.filter((slide) => slide.dataset.skipped).length + " skipped, " + links.length + " links"
           : null;
       `),
-    );
-    await evaluate("electronAPI.setSlidesShown(false)");
-    assert(shown.startsWith("1 skipped"), shown);
-    return shown;
-  });
+      );
+      assert(shown.startsWith("1 skipped"), shown);
+      // moved in the panel into the next section (⌥↓), a slide moves to that section's row too
+      const rowOf = async (title) =>
+        (await outline()).slides.find((slide) => slide.title === title);
+      const was = await rowOf("Last of story");
+      const inPanel = (act) =>
+        evaluate(`
+          const panel = [...document.querySelectorAll(".slides-panel")].find(
+            (node) => !node.closest("[aria-hidden=true]"),
+          );
+          const slide = [...panel.querySelectorAll(".slide")].find(
+            (node) => node.querySelector(".slide-name").textContent === "Last of story",
+          );
+          ${act}
+        `);
+      await inPanel(`
+        const at = { bubbles: true, button: 0, clientX: 20, clientY: slide.getBoundingClientRect().top + 5 };
+        slide.dispatchEvent(new PointerEvent("pointerdown", at));
+        slide.dispatchEvent(new PointerEvent("pointerup", at));
+      `);
+      await until("the slide to be the current one", () =>
+        inPanel('return slide.getAttribute("aria-selected") === "true";'),
+      );
+      await inPanel(
+        'slide.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }));',
+      );
+      const moved = await until("the slide in its new section", async () => {
+        const now = await rowOf("Last of story");
+        return now.section === "Reference" ? now : null;
+      });
+      const hidden = await rowOf("Hidden");
+      await evaluate("electronAPI.setSlidesShown(false)");
+      assert(
+        moved.y === hidden.y && moved.y !== was.y,
+        `still at y ${moved.y}, its section's row is ${hidden.y}`,
+      );
+      assert((await outline()).overlaps.length === 0, "slides overlap");
+      return shown;
+    },
+  );
 };
 
 const checkPage = async ({ evaluate, errors }) => {

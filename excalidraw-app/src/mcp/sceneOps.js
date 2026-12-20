@@ -1079,6 +1079,24 @@ export const overlappedSlides = (elements, frameIds) => {
     .map((frame) => frame.id);
 };
 
+// A deck that was laid out in its rows is laid out again after a change to its order or
+// sections (a slide dragged in the Slides panel, a new section, a slide deleted), so the canvas
+// keeps matching the panel. A deck the user set out by hand is left as they set it out.
+export const keepArranged = (before, after) => {
+  if (after === before) return after;
+  const placeOf = (elements) =>
+    new Map(
+      getNonDeletedElements(elements)
+        .filter((element) => element.type === "frame")
+        .map((frame) => [frame.id, `${Math.round(frame.x)},${Math.round(frame.y)}`]),
+    );
+  const was = placeOf(before);
+  if (was.size === 0 || placeOf(after).size === 0) return after;
+  const tidy = placeOf(arrangeSlides(before).elements);
+  for (const [id, place] of was) if (tidy.get(id) !== place) return after;
+  return arrangeSlides(after).elements;
+};
+
 // An edit never leaves a slide lying over another: when one of the slides these elements are
 // on (or are) now does, the deck is arranged, keeping its order and sections.
 export const keepSlidesClear = (elements, ids) => {

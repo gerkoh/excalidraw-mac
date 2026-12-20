@@ -22,6 +22,7 @@ import {
   startSection,
   withRoomForData,
 } from "./slideModel";
+import { keepArranged } from "../mcp/sceneOps";
 import { reducedMotion } from "./camera";
 
 // Share of the window a slide takes when you go to it from the panel.
@@ -66,7 +67,9 @@ export default function useSlides({ api, enabled }) {
   }, [api, enabled]);
 
   const edit = useCallback(
-    (change) => {
+    // `arrange`: the change is to the deck's order or sections, so its rows are set out again
+    (edited, arrange = false) => {
+      const change = arrange ? (elements) => keepArranged(elements, edited(elements)) : edited;
       const before = api.getSceneElementsIncludingDeleted();
       if (change(before) === before) return;
       // Excalidraw's undo can't take a property away again, so the first order or skip given to a
@@ -139,9 +142,9 @@ export default function useSlides({ api, enabled }) {
         edit((elements) => {
           const moved = moveSlide(elements, id, index);
           return moved === elements ? elements : joinSection(moved, id);
-        }),
+        }, true),
       // sections are named by one of their slides
-      startSection: (id, name) => edit((elements) => startSection(elements, id, name)),
+      startSection: (id, name) => edit((elements) => startSection(elements, id, name), true),
       renameSection: (id, name) => edit((elements) => renameSection(elements, id, name)),
       setSectionSkipped: (id, skipped) =>
         edit((elements) => setSectionSkipped(elements, id, skipped)),
@@ -158,12 +161,12 @@ export default function useSlides({ api, enabled }) {
       // several slides picked in the panel, each as one step
       setManySkipped: (ids, skipped) =>
         edit((elements) => setSlidesSkipped(elements, ids, skipped)),
-      group: (ids, name) => edit((elements) => groupIntoSection(elements, ids, name)),
+      group: (ids, name) => edit((elements) => groupIntoSection(elements, ids, name), true),
       removeMany: (ids) => {
         const order = slidesOf(api.getSceneElements()).map((slide) => slide.id);
         const gone = new Set(ids);
         const last = Math.max(...ids.map((id) => order.indexOf(id)));
-        edit((elements) => deleteSlides(elements, ids));
+        edit((elements) => deleteSlides(elements, ids), true);
         const next =
           order.slice(last + 1).find((id) => !gone.has(id)) ??
           order.findLast((id) => !gone.has(id));
@@ -174,7 +177,7 @@ export default function useSlides({ api, enabled }) {
       remove: (id) => {
         const ids = slidesOf(api.getSceneElements()).map((slide) => slide.id);
         const index = ids.indexOf(id);
-        edit((elements) => deleteSlide(elements, id));
+        edit((elements) => deleteSlide(elements, id), true);
         const next = ids[index + 1] ?? ids[index - 1];
         if (next) show(next);
         else setCurrentId(null);
