@@ -214,6 +214,33 @@ export const fitCamera = (api, elements) => {
   });
 };
 
+// The slide the user is looking at: the one under the middle of the window, or nearest to it.
+const slideInView = (api) => {
+  const { scrollX, scrollY, zoom, width, height } = api.getAppState();
+  const x = width / 2 / zoom.value - scrollX;
+  const y = height / 2 / zoom.value - scrollY;
+  const away = (frame) =>
+    Math.hypot(
+      Math.max(frame.x - x, 0, x - frame.x - frame.width),
+      Math.max(frame.y - y, 0, y - frame.y - frame.height),
+    );
+  const frames = api.getSceneElements().filter((element) => element.type === "frame");
+  const [nearest] = frames.sort((a, b) => away(a) - away(b));
+  return nearest ? { id: nearest.id, x: nearest.x, y: nearest.y } : null;
+};
+
+// Arranging moves slides, not the user: the view goes along with the slide they were looking
+// at, at the same zoom, so it stays where it was on screen and the canvas doesn't jump.
+const followSlide = (api, anchor) => {
+  const now = anchor && api.getSceneElements().find((element) => element.id === anchor.id);
+  if (!now || (now.x === anchor.x && now.y === anchor.y)) return;
+  const { scrollX, scrollY } = api.getAppState();
+  api.updateScene({
+    appState: { scrollX: scrollX - (now.x - anchor.x), scrollY: scrollY - (now.y - anchor.y) },
+    captureUpdate: CaptureUpdateAction.NEVER,
+  });
+};
+
 const showAdded = (api, added) => {
   const shapes = added.filter((element) => !element.containerId);
   if (shapes.length > 0) fitCamera(api, shapes);
@@ -479,6 +506,8 @@ const handlers = {
   // Moves whole slides, so it is one undo step like any edit.
   arrange_slides: async (ctx, { tabId, order, rows, sections, perRow, gap } = {}) => {
     await makeRoomForSlideData(ctx, tabId);
+    const { tab: target } = resolveTab(ctx, tabId);
+    const anchor = slideInView(await ctx.waitForApi(target.id));
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
@@ -486,8 +515,7 @@ const handlers = {
       null,
       (done) => done.ids,
     );
-    const frames = api.getSceneElements().filter((element) => result.ids.includes(element.id));
-    if (frames.length) fitCamera(api, frames);
+    followSlide(api, anchor);
     return { tabId: tab.id, order: result.ids };
   },
 

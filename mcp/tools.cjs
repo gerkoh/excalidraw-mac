@@ -394,7 +394,9 @@ const TOOLS = [
     description:
       "Lay the drawing's slides out in rows, in the order you give, and present them in that " +
       "order: for reordering a deck or tidying slides that overlap or sit far apart. Each " +
-      "slide moves with everything in it; nothing in a slide changes. The first slide goes at " +
+      "slide moves with everything in it; nothing in a slide changes, and the user's view " +
+      "stays on the slide they were looking at. It re-lays out the whole deck, so don't call " +
+      "it for a change to one slide. The first slide goes at " +
       "the deck's current top-left corner. Slides you leave out of `order` or `rows` follow, " +
       "in the order they had, in rows of their own. With `sections`, the deck is grouped " +
       "into named parts (a row each), which can be skipped as a whole or led by a title slide. Don't move frames one by one with update_elements.",

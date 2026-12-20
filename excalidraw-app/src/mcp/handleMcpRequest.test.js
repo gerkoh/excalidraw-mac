@@ -705,9 +705,22 @@ describe("handleMcpRequest", () => {
       });
     });
 
-    it("arranges slides as one undo step and shows them", async () => {
+    it("arranges slides as one undo step, keeping the slide in view where it was", async () => {
       await handleMcpRequest(ctx, "draw_diagram", flow);
       await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
+      const api = apis["tab-1"];
+      const slide = async (id) =>
+        (await handleMcpRequest(ctx, "read_drawing", { scope: "outline" })).slides.find(
+          (one) => one.id === id,
+        );
+      // the user is zoomed in on the first slide
+      const was = await slide("slide-1");
+      api.updateScene({
+        appState: { zoom: { value: 2 }, scrollX: 250 - was.x - 10, scrollY: 200 - was.y - 10 },
+        captureUpdate: "NEVER",
+      });
+      const view = api.getAppState();
+      api.scrollToContent.mockClear();
       const undoable = () =>
         apis["tab-1"].updates.filter((update) => update.captureUpdate !== "NEVER").length;
       const steps = undoable();
@@ -722,7 +735,22 @@ describe("handleMcpRequest", () => {
       expect([second.id, first.id]).toEqual(["slide-2", "slide-1"]);
       expect(first.x).toBe(second.x);
       expect(first.y).toBeGreaterThan(second.y + second.height);
-      expect(apis["tab-1"].scrollToContent).toHaveBeenCalled();
+      // no zooming out to the whole deck: the view goes with the slide, at the same zoom
+      expect(api.scrollToContent).not.toHaveBeenCalled();
+      const now = await slide("slide-1");
+      expect(now.y).not.toBe(was.y);
+      expect(api.getAppState()).toMatchObject({
+        zoom: { value: 2 },
+        scrollX: view.scrollX - (now.x - was.x),
+        scrollY: view.scrollY - (now.y - was.y),
+      });
+      // arranged the same way again, nothing moves and neither does the view
+      const settled = api.getAppState();
+      await handleMcpRequest(ctx, "arrange_slides", { order: ["slide-2"], perRow: 1 });
+      expect(api.getAppState()).toMatchObject({
+        scrollX: settled.scrollX,
+        scrollY: settled.scrollY,
+      });
     });
 
     it("gives the outline of a drawing too big to list, and says a far-off view can't be read", async () => {
