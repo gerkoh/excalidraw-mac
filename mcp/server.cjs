@@ -70,6 +70,9 @@ const createServer = ({
         "fit_view on what you changed or are explaining, with the ids that belong together. " +
         "A slide that grows keeps its corner and can cover its neighbours (`overlaps` in a " +
         "reply names them): call arrange_slides. " +
+        "To check a deck, read its outline: `overlaps`, `overflow` and `unframed` there are " +
+        "measured from the drawing and complete, so an empty list means none; don't render " +
+        "every slide to look for them. " +
         "Check your work through these tools, not by reading the file, which is saved a few " +
         "seconds later. A slide tool's reply shows the slide: look at it before you tell the " +
         "user. A slide is a titled frame, and a frame's id means the slide with everything " +

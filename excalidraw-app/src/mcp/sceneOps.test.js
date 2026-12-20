@@ -711,7 +711,8 @@ describe("text in frames", () => {
 
   it("lists in the outline the shapes whose label doesn't fit", () => {
     const { elements } = addElements([], [box("a", 0, 0, "Fits"), box("b", 300, 0, "Also fits")]);
-    expect(outlineDrawing(elements)).not.toHaveProperty("overflow");
+    // said outright when nothing sticks out, so that no picture is needed to be sure
+    expect(outlineDrawing(elements).overflow).toEqual([]);
     // a label left taller than its box, as by a resize by hand
     const squeezed = elements.map((element) =>
       element.containerId === "b" ? { ...element, height: 90 } : element,
@@ -719,7 +720,52 @@ describe("text in frames", () => {
     expect(outlineDrawing(squeezed).overflow).toEqual(["b"]);
     // which rewording or resizing the box puts right
     const fixed = updateElements(squeezed, [{ id: "b", label: "Fits again" }]);
-    expect(outlineDrawing(fixed)).not.toHaveProperty("overflow");
+    expect(outlineDrawing(fixed).overflow).toEqual([]);
+    // a label that fits but was left off the middle, so that its last line hangs out
+    const slipped = elements.map((element) =>
+      element.containerId === "a" ? { ...element, y: element.y + 30 } : element,
+    );
+    expect(outlineDrawing(slipped).overflow).toEqual(["a"]);
+  });
+
+  it("names in the outline the slides that lie over each other", () => {
+    const slide = (id, x) => [
+      { id: `${id}-box`, type: "rectangle", x, y: 0, width: 200, height: 100 },
+      { id, type: "frame", label: id, children: [`${id}-box`] },
+    ];
+    const { elements } = addElements(
+      [],
+      [...slide("one", 0), ...slide("two", 600), ...slide("three", 1200)],
+    );
+    expect(outlineDrawing(elements).overlaps).toEqual([]);
+    const wider = updateElements(elements, [{ id: "one-box", width: 900 }]);
+    expect(outlineDrawing(wider).overlaps).toEqual([["one", "two"]]);
+  });
+
+  it("takes a caption lying on a slide along when the slides are arranged", () => {
+    const slide = (id, x) => [
+      { id: `${id}-box`, type: "rectangle", x, y: 0, width: 200, height: 100 },
+      { id, type: "frame", label: id, children: [`${id}-box`] },
+    ];
+    const { elements } = addElements(
+      [],
+      [
+        ...slide("one", 0),
+        ...slide("two", 1000),
+        // on slide two, but in no frame; and one well away from any slide
+        { id: "caption", type: "text", x: 1020, y: 40, text: "Loose" },
+        { id: "far", type: "text", x: 5000, y: 5000, text: "Far" },
+      ],
+    );
+    const find = (list, id) => list.find((element) => element.id === id);
+    const before = { two: find(elements, "two"), caption: find(elements, "caption") };
+    const { elements: after } = arrangeSlides(elements, { order: ["two", "one"] });
+    const dx = find(after, "two").x - before.two.x;
+    expect(dx).not.toBe(0);
+    expect(find(after, "caption").x - before.caption.x).toBeCloseTo(dx);
+    expect(find(after, "far")).toMatchObject({ x: 5000, y: 5000 });
+    // and the outline names what is in no frame, so it can be found and framed
+    expect(outlineDrawing(after).unframed.ids).toEqual(["caption", "far"]);
   });
 
   it("says in a read that a frame is skipped and which section it is in", () => {
@@ -1070,7 +1116,7 @@ describe("outlineDrawing", () => {
       arrows: 1,
       words: 4,
     });
-    expect(outline.unframed).toEqual({ boxes: 1, arrows: 0, words: 1 });
+    expect(outline.unframed).toEqual({ boxes: 1, arrows: 0, words: 1, ids: ["loose"] });
   });
 });
 

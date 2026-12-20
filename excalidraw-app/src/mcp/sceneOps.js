@@ -1169,6 +1169,25 @@ export const arrangeSlides = (existing, { order, rows, perRow, gap = ARRANGE_GAP
     }
     y += Math.max(...row.map((frame) => frame.height)) + gap;
   }
+  // What lies on a slide without being in its frame (a caption dropped on it by hand) goes
+  // along with it, instead of being left where the slide was.
+  const moves = new Map(updates.map((update) => [update.id, update]));
+  for (const element of getNonDeletedElements(existing)) {
+    if (element.frameId || element.containerId || element.type === "frame") continue;
+    if (isSectionLabel(element)) continue;
+    const middle = centerOf(element);
+    const home = before.find(
+      (slide) =>
+        middle.x >= slide.x &&
+        middle.x <= slide.x + slide.width &&
+        middle.y >= slide.y &&
+        middle.y <= slide.y + slide.height,
+    );
+    const to = home && moves.get(home.id);
+    if (to) {
+      updates.push({ id: element.id, x: element.x + to.x - home.x, y: element.y + to.y - home.y });
+    }
+  }
   if (updates.length) elements = updateElements(elements, updates);
   return { elements: [...elements, ...labels], ids: layout.flat() };
 };
@@ -1279,7 +1298,12 @@ export const outlineDrawing = (elements) => {
     counts.set(key, tally);
   }
   const count = (frameId) => counts.get(frameId) ?? { boxes: 0, arrows: 0, words: 0 };
-  const overflow = overflowing(live);
+  // what is in no frame, by id: a few can be found and framed, many is a drawing without slides
+  const loose = live
+    .filter((element) => !element.frameId && !element.containerId && element.type !== "frame")
+    .filter((element) => !isSectionLabel(element))
+    .map((element) => element.id);
+  const frames = live.filter((element) => element.type === "frame");
   return {
     slides: slidesOf(live).map((frame) => ({
       id: frame.id,
@@ -1293,14 +1317,24 @@ export const outlineDrawing = (elements) => {
       height: Math.round(frame.height),
       ...count(frame.id),
     })),
-    unframed: count(null),
-    ...(overflow.length && { overflow }),
+    unframed: {
+      ...count(null),
+      ...(loose.length > 0 && loose.length <= UNFRAMED_IDS_LIMIT && { ids: loose }),
+    },
+    // the two things that look wrong in a deck, said outright so that no picture is needed to
+    // check: pairs of slides lying over each other, and shapes whose label sticks out of them
+    overlaps: frames.flatMap((frame, i) =>
+      overlappedSlides(frames.slice(i), [frame.id]).map((other) => [frame.id, other]),
+    ),
+    overflow: overflowing(live),
   };
 };
 
-// Shapes whose label doesn't fit inside them: taller or wider than the shape has room for,
-// its padding included (words that only eat into the padding still look inside). A box
-// resized by hand, or drawn too small for its words, shows them cut or spilling out.
+const UNFRAMED_IDS_LIMIT = 30;
+
+// Shapes whose label sticks out of them: too big for the shape, or sitting off its middle (as
+// after an edit that changed the words without placing them again). Words that only eat into
+// the shape's padding still look inside, and aren't listed.
 const overflowing = (live) => {
   const byId = new Map(live.map((element) => [element.id, element]));
   return live
@@ -1309,8 +1343,13 @@ const overflowing = (live) => {
       const container = byId.get(label.containerId);
       if (!container || isLinear(container)) return false;
       const room = innerBox(container);
-      const spare = BOUND_TEXT_PADDING * 2;
-      return label.height > room.height + spare || label.width > room.width + spare;
+      const spare = BOUND_TEXT_PADDING + 1;
+      return (
+        label.x < room.x - spare ||
+        label.y < room.y - spare ||
+        label.x + label.width > room.x + room.width + spare ||
+        label.y + label.height > room.y + room.height + spare
+      );
     })
     .map((label) => label.containerId);
 };

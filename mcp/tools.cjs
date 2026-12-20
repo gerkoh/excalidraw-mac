@@ -186,8 +186,10 @@ const TOOLS = [
       'else the one chosen in the Slides panel (null when none is). It is what "this slide" ' +
       'means, and scope "selection" lists its contents when nothing on the canvas is selected. ' +
       "A large drawing comes back as an outline: its slides (frames) with their ids, titles, " +
-      "sections and how much each holds, and under `overflow` any shapes whose label doesn't " +
-      "fit in them (reword the label or resize the shape). Read one slide by passing its id in `ids`, or find " +
+      "sections and how much each holds. It also says what looks wrong, so no picture is " +
+      "needed to check a deck: `overlaps` (pairs of slides lying over each other; call " +
+      "arrange_slides), `overflow` (shapes whose label sticks out; send the label again) and " +
+      "`unframed.ids` (what is on no slide). Read one slide by passing its id in `ids`, or find " +
       "elements by their words with `find`. For how something looks, use view_drawing_image.",
     inputSchema: z.object({
       tabId,
