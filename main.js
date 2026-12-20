@@ -265,6 +265,7 @@ const registerIpcHandlers = () => {
   ipcMain.handle("get-slides-shown", () => slidesShown());
   ipcMain.on("set-slides-shown", (_event, shown) => setSlidesShown(shown === true));
   ipcMain.handle("get-slide-links-shown", () => slideLinksShown());
+  ipcMain.on("set-slide-links-shown", (_event, shown) => setSlideLinksShown(shown === true));
 
   ipcMain.handle("show-slide-menu", (event, slide) => {
     const win = BrowserWindow.fromWebContents(event.sender);

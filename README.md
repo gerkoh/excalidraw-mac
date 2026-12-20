@@ -152,7 +152,7 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
   share moves to its new place and changes into its new self, and the rest fades; slides that share nothing are
   glided between as before. With the panel open, a blue line runs from each
   element to its copy on the next slide (only a selected element's, when one is selected); **View → Show Slide
-  Links** turns the lines off and on.
+  Links** (also in the ☰ menu) turns the lines off and on.
 - **Present**: click **Present** or press ⌥⌘P. It starts at the current slide, full screen;
   ⌥⇧⌘P, or ⌥-clicking Present, starts from the first. **View → Present in Window** (⌃⌥⌘P) presents in the
   window as it is, so the slides can sit beside your notes; F swaps between the two at any time.

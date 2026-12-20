@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   setSlidesShown: (shown) => ipcRenderer.send("set-slides-shown", shown),
   onSlidesShownChanged: subscribe("slides-shown-changed"),
   getSlideLinksShown: () => ipcRenderer.invoke("get-slide-links-shown"),
+  setSlideLinksShown: (shown) => ipcRenderer.send("set-slide-links-shown", shown),
   onSlideLinksShownChanged: subscribe("slide-links-shown-changed"),
   // Right-click menu of a slide: "present" | "add-after" | "duplicate" |
   // "rename" | "toggle-skip" | "delete" | null

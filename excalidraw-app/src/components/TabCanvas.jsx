@@ -141,10 +141,12 @@ const TabCanvas = memo(function TabCanvas({
       <CanvasMenu
         slidesShown={slidesShown}
         onToggleSlides={() => window.electronAPI.setSlidesShown(!slidesShown)}
+        slideLinksShown={slideLinksShown}
+        onToggleSlideLinks={() => window.electronAPI.setSlideLinksShown(!slideLinksShown)}
         onPresent={() => present()}
       />
     ),
-    [slidesShown, present],
+    [slidesShown, slideLinksShown, present],
   );
 
   const focusCanvas = useCallback(

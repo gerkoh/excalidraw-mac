@@ -16,7 +16,13 @@ const Icon = ({ children }) => (
 
 // The ☰ menu: Excalidraw's own, with the slides on top. Giving Excalidraw a menu replaces its
 // whole default one, so the rest is listed here in the same order.
-export default function CanvasMenu({ slidesShown, onToggleSlides, onPresent }) {
+export default function CanvasMenu({
+  slidesShown,
+  onToggleSlides,
+  slideLinksShown,
+  onToggleSlideLinks,
+  onPresent,
+}) {
   const { DefaultItems, Group, Item, Separator } = MainMenu;
   return (
     <MainMenu>
@@ -32,6 +38,21 @@ export default function CanvasMenu({ slidesShown, onToggleSlides, onPresent }) {
       >
         {slidesShown ? "Hide Slides" : "Show Slides"}
       </Item>
+      {/* the lines are drawn beside the panel, so this is only offered with it */}
+      {slidesShown && (
+        <Item
+          icon={
+            <Icon>
+              <rect x="2.5" y="6.5" width="5" height="4" rx="1" />
+              <rect x="12.5" y="9.5" width="5" height="4" rx="1" />
+              <path d="M7.5 8.5c2.5 0 2.5 3 5 3" />
+            </Icon>
+          }
+          onSelect={onToggleSlideLinks}
+        >
+          {slideLinksShown ? "Hide Slide Links" : "Show Slide Links"}
+        </Item>
+      )}
       <Item
         icon={
           <Icon>

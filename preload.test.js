@@ -58,6 +58,7 @@ describe("preload", () => {
         "setSlidesShown",
         "onSlidesShownChanged",
         "getSlideLinksShown",
+        "setSlideLinksShown",
         "onSlideLinksShownChanged",
         "showSlideMenu",
         "setPresenting",
