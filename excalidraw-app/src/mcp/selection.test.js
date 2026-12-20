@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import "../test/excalidrawTextStubs";
 
 const { addElements, summarizeElements } = await import("./sceneOps");
-const { describeSelection, describeView, highlightState, MAX_LISTED } = await import("./selection");
+const { describeSelection, describeView, MAX_LISTED } = await import("./selection");
 
 const box = (id, x, y, label, extra = {}) => ({
   id,
@@ -144,40 +144,6 @@ describe("describeView", () => {
     const width = (MAX_LISTED + 9) * 150 - 10;
     expect(describeView(many, view(0, 0, width, 500)).inView).toEqual({
       count: MAX_LISTED + 9,
-    });
-  });
-});
-
-describe("highlightState", () => {
-  it("selects the given elements without touching the elements themselves", () => {
-    const elements = scene();
-    const before = JSON.stringify(elements);
-    expect(highlightState(elements, ["db", "note"])).toEqual({
-      selectedElementIds: { db: true, note: true },
-      selectedGroupIds: {},
-      editingGroupId: null,
-    });
-    expect(JSON.stringify(elements)).toBe(before);
-  });
-
-  it("selects a whole group as a group, and labels as their shape", () => {
-    const elements = scene();
-    const label = elements.find((element) => element.containerId === "db");
-    expect(highlightState(elements, ["api", "worker", label.id])).toEqual({
-      selectedElementIds: { api: true, worker: true, db: true },
-      selectedGroupIds: { svc: true },
-      editingGroupId: null,
-    });
-    // part of a group is just those elements
-    expect(highlightState(elements, ["api"]).selectedGroupIds).toEqual({});
-  });
-
-  it("skips unknown and deleted ids", () => {
-    const elements = scene().map((element) =>
-      element.id === "db" ? { ...element, isDeleted: true } : element,
-    );
-    expect(highlightState(elements, ["db", "nope", "api"]).selectedElementIds).toEqual({
-      api: true,
     });
   });
 });

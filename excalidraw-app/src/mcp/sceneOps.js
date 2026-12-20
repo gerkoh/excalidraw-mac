@@ -13,13 +13,15 @@ import {
   addSectionTitle,
   deleteSlide,
   isSectionLabel,
-  moveSlide,
   newSectionLabel,
+  joinSection,
   renameSection,
   sectionsOf,
+  setSectionSkipped,
   setSlideSection,
   setSlideSkipped,
   slidesOf,
+  withOrder,
 } from "../slides/slideModel";
 
 // Scene edits Claude asks for over MCP, kept free of React and Electron so they can be tested.
@@ -99,15 +101,17 @@ const FRAME_PADDING = 28;
 
 // Every element needs a position, except a frame drawn around its children and an arrow
 // attached at both ends (it runs between the two shapes).
-const checkPositions = (specs) => {
-  for (const spec of specs) {
+const checkPositions = (specs, given = specs) => {
+  for (const [index, spec] of specs.entries()) {
     const sizedByChildren = spec.type === "frame" && spec.children?.length;
     const attached = spec.type === "arrow" && spec.from && spec.to && !spec.points;
     if (sizedByChildren || attached) continue;
     if (typeof spec.x !== "number" || typeof spec.y !== "number") {
       const hint =
         spec.type === "arrow" ? " (or both from and to, without points, to attach it)" : "";
-      throw new Error(`Element ${spec.id ?? `(${spec.type})`} needs x and y${hint}.`);
+      // by its place in the list: an id made up here means nothing to the caller
+      const name = given[index]?.id ? `"${given[index].id}"` : `${index + 1} (${spec.type})`;
+      throw new Error(`Element ${name} needs x and y${hint}.`);
     }
   }
 };
@@ -447,7 +451,7 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
       ? spec
       : { ...spec, id: generatedId() },
   );
-  checkPositions(prepared);
+  checkPositions(prepared, specs);
   checkReferences(prepared, existingById);
   checkFrames(prepared, existingById);
 
@@ -896,115 +900,11 @@ export const layoutTable = ({ columns = [], rows = [], slide }) => {
   return asSlide(slide, specs);
 };
 
-const MAX_CELL_WORDS = 8;
-const MAX_TABLE_ROWS = 8;
-
-export const reviewTable = ({ columns = [], rows = [] }) => {
-  const advice = [];
-  const long = rows.flat().filter((cell) => wordCount(cell) > MAX_CELL_WORDS).length;
-  if (long) {
-    advice.push(
-      `${long} cells hold more than ${MAX_CELL_WORDS} words. A cell is a phrase, not a ` +
-        "sentence; say the rest in your reply.",
-    );
-  }
-  if (rows.length > MAX_TABLE_ROWS || columns.length > 5) {
-    advice.push(
-      `${rows.length} rows by ${Math.max(columns.length, ...rows.map((row) => row.length))} ` +
-        "columns is a spreadsheet, not a slide. Keep the rows that make the point.",
-    );
-  }
-  return advice;
-};
-
 const wordCount = (text) =>
   String(text ?? "")
     .trim()
     .split(/\s+/)
     .filter(Boolean).length;
-
-// What a reader takes in at a glance. Past these, a drawing explains less, not more.
-const MAX_LABEL_WORDS = 6;
-const MAX_EDGE_WORDS = 3;
-const MAX_SLIDE_BOXES = 12;
-
-const quoted = (ids) => ids.map((id) => `"${id}"`).join(", ");
-
-// Advice sent back with a drawn diagram, so wordy or crowded slides get fixed while the agent
-// still has the structure at hand. Empty when the diagram reads well.
-export const reviewDiagram = ({ nodes, edges = [] }) => {
-  const advice = [];
-  const wordyNotes = nodes.filter((node) => wordCount(node.note) > 12);
-  if (wordyNotes.length) {
-    advice.push(
-      `Notes over 12 words: ${quoted(wordyNotes.map((node) => node.id))}. A note is one ` +
-        "short line beside its box.",
-    );
-  }
-  const long = nodes.filter((node) => wordCount(node.label ?? node.id) > MAX_LABEL_WORDS);
-  if (long.length) {
-    advice.push(
-      `Labels over ${MAX_LABEL_WORDS} words: ${quoted(long.map((node) => node.id))}. Cut each ` +
-        "to the few words that name the step, and say the rest in your reply.",
-    );
-  }
-  const longEdges = edges.filter((edge) => wordCount(edge.label) > MAX_EDGE_WORDS);
-  if (longEdges.length) {
-    advice.push(
-      `Arrow labels over ${MAX_EDGE_WORDS} words: ` +
-        `${longEdges.map((edge) => `${edge.from} -> ${edge.to}`).join(", ")}. ` +
-        'An arrow label is a word or two ("yes", "on error").',
-    );
-  }
-  const highlighted = nodes.filter((node) => node.highlight).length;
-  if (highlighted > 2) {
-    advice.push(`${highlighted} boxes are highlighted, so none stands out. Keep it to one.`);
-  }
-  if (nodes.length > MAX_SLIDE_BOXES) {
-    advice.push(
-      `${nodes.length} boxes is more than a reader follows at once. Show the main path in 5 to ` +
-        "9 boxes, and put a branch that needs detail on a slide of its own.",
-    );
-  }
-  return advice;
-};
-
-// The same for hand-placed elements, which is where slides get crowded: nothing lays them out,
-// so nothing stops a paragraph in every box.
-export const reviewElements = (specs) => {
-  const advice = [];
-  const shapes = specs.filter((spec) => ["rectangle", "ellipse", "diamond"].includes(spec.type));
-  const arrows = specs.filter((spec) => spec.type === "arrow");
-  if (shapes.length >= 4 && arrows.length >= 3) {
-    advice.push(
-      `${shapes.length} boxes and ${arrows.length} arrows placed by hand: draw_diagram lays a ` +
-        "flow out in one direction from nodes and edges, as a titled slide you can redraw. " +
-        "Keep add_elements for notes on top of a drawing.",
-    );
-  }
-  const long = shapes.filter((spec) => wordCount(spec.label) > MAX_LABEL_WORDS + 2);
-  if (long.length) {
-    advice.push(
-      `${long.length} boxes hold more than ${MAX_LABEL_WORDS + 2} words. A box names one thing ` +
-        "in a few words; say the rest in your reply.",
-    );
-  }
-  const words = specs.reduce((sum, spec) => sum + wordCount(spec.label ?? spec.text), 0);
-  if (words > 120) {
-    advice.push(
-      `${words} words in one call is a page to read, not a picture. Halve it, or split it ` +
-        "into slides.",
-    );
-  }
-  const loose = arrows.filter((spec) => !spec.from && !spec.to);
-  if (loose.length >= 3) {
-    advice.push(
-      `${loose.length} arrows are not attached to anything: give them from and to (then they ` +
-        "need no x, y or points) so they follow the shapes.",
-    );
-  }
-  return advice;
-};
 
 const slideIdFor = (existing) => {
   const taken = new Set(existing.map((element) => element.id));
@@ -1033,10 +933,16 @@ const drawSlide = (existing, { title, replace }, layout) => {
   if (replace === undefined) {
     const slide = { id: slideIdFor(existing), title };
     const { elements, added } = addElements(existing, layout(slide));
-    // Last in the deck, like a slide the user adds. Reading order alone would put a tall
-    // slide after shorter ones drawn later, since it reaches into the "row" below them.
-    const ordered = moveSlide(elements, slide.id, Infinity);
+    // Last in the deck, like a slide the user adds. Every slide's place is written down, as
+    // reading order alone would put a tall slide after shorter ones drawn later.
     const addedIds = new Set(added.map((element) => element.id));
+    // marked as the tool's own, so that a redraw replaces these and nothing else
+    const deck = slidesOf(getNonDeletedElements(existing)).map((other) => other.id);
+    const ordered = withOrder(elements, [...deck, slide.id]).map((element) =>
+      addedIds.has(element.id) && element.id !== slide.id
+        ? { ...element, customData: { ...element.customData, drawn: true } }
+        : element,
+    );
     return {
       elements: ordered,
       added: ordered.filter((element) => addedIds.has(element.id)),
@@ -1050,9 +956,22 @@ const drawSlide = (existing, { title, replace }, layout) => {
       `"${replace}" is not a slide in this drawing. read_drawing_json with scope "outline" lists them.`,
     );
   }
-  const old = existing
-    .filter((element) => element.frameId === replace && !element.isDeleted)
-    .map((element) => element.id);
+  // Only what a slide tool drew is redrawn: notes and shapes added to the slide by hand stay.
+  // A slide drawn before elements were marked has none marked, so its own ids are used.
+  const inside = existing.filter((element) => element.frameId === replace && !element.isDeleted);
+  const marked = inside.some((element) => element.customData?.drawn);
+  const kept = [];
+  const old = [];
+  for (const element of inside) {
+    const drawn = marked ? element.customData?.drawn : element.id.startsWith(`${replace}:`);
+    const label = inside.find((other) => other.id === element.containerId);
+    if (
+      drawn ||
+      (label && (marked ? label.customData?.drawn : label.id.startsWith(`${replace}:`)))
+    ) {
+      old.push(element.id);
+    } else kept.push(element);
+  }
   const cleared = old.length ? deleteElements(existing, old) : existing;
   const laidOut = layout({ id: replace, existing: true });
   const corner = specBounds(laidOut);
@@ -1063,7 +982,7 @@ const drawSlide = (existing, { title, replace }, layout) => {
   );
   const { elements, added } = addElements(cleared, specs, { placement: "exact" });
   const addedIds = new Set(added.map((element) => element.id));
-  const [x1, y1, x2, y2] = getCommonBounds(added);
+  const [x1, y1, x2, y2] = getCommonBounds([...added, ...kept]);
   // The frame keeps its corner and takes the size of what it now holds.
   const x = Math.min(frame.x, x1 - FRAME_PADDING);
   const y = Math.min(frame.y, y1 - FRAME_PADDING);
@@ -1074,8 +993,10 @@ const drawSlide = (existing, { title, replace }, layout) => {
     }
     // a node drawn again under its old id is the same element changing, so it must not
     // look older than the one it replaces
-    const previous = addedIds.has(element.id) && before.get(element.id);
-    return previous ? { ...element, version: previous.version + 2 } : element;
+    if (!addedIds.has(element.id)) return element;
+    const previous = before.get(element.id);
+    const drawn = { ...element, customData: { ...element.customData, drawn: true } };
+    return previous ? { ...drawn, version: previous.version + 2 } : drawn;
   });
   return {
     elements: redrawn,
@@ -1087,107 +1008,70 @@ const drawSlide = (existing, { title, replace }, layout) => {
 const NOT_A_SLIDE = (id) =>
   `"${id}" is not a slide in this drawing. read_drawing_json with scope "outline" lists them.`;
 
-// Slides laid out in rows, in the order given, and presented in that order: `rows` says which
-// slides share a row, or `order` with `perRow` fills rows evenly. With `sections`, each one is a
-// row of its own under its name: its slides are put in that section, skipped or not as asked,
-// and led by a title slide when `divider` says so. Slides that aren't named follow in the order
-// they already had. Everything in a slide moves with it.
+// Slides laid out in rows, without changing what is in them or which section they are in.
+// `order` puts the named slides first in the deck (the rest follow as they were) and `rows`
+// says which slides share a row. Otherwise each section is a row of its own, named by its
+// title slide or else by a label above it, and slides in no section fill rows evenly.
+// Everything in a slide moves with it. Arranged the same way twice, nothing moves.
 const ARRANGE_GAP = 120;
-export const arrangeSlides = (
-  existing,
-  { order, rows, sections, perRow, gap = ARRANGE_GAP } = {},
-) => {
+export const arrangeSlides = (existing, { order, rows, perRow, gap = ARRANGE_GAP } = {}) => {
   const before = slidesOf(getNonDeletedElements(existing));
   if (before.length === 0) throw new Error("This drawing has no slides to arrange.");
   const known = new Set(before.map((slide) => slide.id));
-  const named = sections?.length
-    ? sections.flatMap((section) => section.slides ?? [])
-    : (rows?.flat() ?? order ?? []);
+  const named = rows?.flat() ?? order ?? [];
   const seen = new Set();
   for (const id of named) {
     if (!known.has(id)) throw new Error(NOT_A_SLIDE(id));
     if (seen.has(id)) throw new Error(`Slide "${id}" is listed twice.`);
     seen.add(id);
   }
-
   // labels name rows, so they are redrawn with the rows
   let elements = existing.map((element) =>
     isSectionLabel(element) ? newElementWith(element, { isDeleted: true }) : element,
   );
-  // each row to lay out, with the section it starts (if it starts one)
+  const rest = before.map((slide) => slide.id).filter((id) => !seen.has(id));
+  // every slide gets its place, so the order no longer depends on where slides sit
+  elements = withOrder(elements, [...named, ...rest]);
+  const slides = slidesOf(getNonDeletedElements(elements));
+  const sections = sectionsOf(slides);
+  const evenly = (ids) =>
+    chunk(ids, Math.max(1, Math.round(perRow ?? Math.ceil(Math.sqrt(ids.length)))));
   let layout;
-  if (sections?.length) {
-    const titles = new Map(
-      before
-        .filter((slide) => slide.title && slide.section)
-        .map((slide) => [slide.section, slide.id]),
-    );
-    const parts = sections.map((section) => {
-      const title = section.title?.trim();
-      if (!title) throw new Error("Every section needs a title.");
-      if (!section.slides?.length) throw new Error(`Section "${title}" has no slides.`);
-      // the title slide it already has stays in front, unless it is no longer wanted
-      let titleId = seen.has(titles.get(title)) ? null : (titles.get(title) ?? null);
-      if (titleId && section.divider === false) {
-        elements = deleteSlide(elements, titleId);
-        titleId = null;
-      }
-      return {
-        ...section,
-        title,
-        ids: [...(titleId ? [titleId] : []), ...section.slides],
-        titleId,
-      };
-    });
-    const inSections = new Set(parts.flatMap((part) => part.ids));
-    const outside = slidesOf(getNonDeletedElements(elements))
-      .map((slide) => slide.id)
-      .filter((id) => !inSections.has(id));
-    elements = setSlideSection(elements, outside, null);
-    for (const part of parts) {
-      elements = setSlideSection(elements, part.ids, part.title);
-      if (typeof part.skip === "boolean") {
-        for (const id of part.ids) elements = setSlideSkipped(elements, id, part.skip);
-      }
-    }
-    // put in order first, so that each section is one run a title slide can be added to
-    [...parts.flatMap((part) => part.ids), ...outside].forEach((id, index) => {
-      elements = moveSlide(elements, id, index);
-    });
-    for (const part of parts) {
-      if (part.divider !== true || part.titleId) continue;
-      const added = addSectionTitle(elements, part.slides[0]);
-      elements = added.elements;
-      part.ids.unshift(added.id);
-      part.titleId = added.id;
-    }
-    const columns = Math.max(1, Math.round(perRow ?? Infinity));
-    const restColumns = Math.max(1, Math.round(perRow ?? Math.ceil(Math.sqrt(outside.length))));
+  if (rows?.length) {
+    const widest = Math.max(...rows.map((row) => row.length));
     layout = [
-      ...parts.flatMap((part) =>
-        // a title slide already names its row: a label over it would say the same thing twice
-        chunk(part.ids, columns).map((ids, index) => ({
-          ids,
-          section: index === 0 && !part.titleId && part.title,
-        })),
-      ),
-      ...chunk(outside, restColumns).map((ids) => ({ ids })),
+      ...rows.filter((row) => row.length),
+      ...chunk(rest, Math.max(1, Math.round(perRow ?? widest))),
     ];
-  } else {
-    const rest = before.map((slide) => slide.id).filter((id) => !seen.has(id));
-    const widest = rows?.length ? Math.max(...rows.map((row) => row.length)) : null;
-    const columns = Math.max(
-      1,
-      Math.round(perRow ?? widest ?? Math.ceil(Math.sqrt(before.length))),
+  } else if (sections.length) {
+    // the deck in order: each section a row (wrapped at perRow), and each run of slides
+    // between sections in even rows
+    const inSection = new Map(
+      sections.flatMap((section) => section.ids.map((id) => [id, section])),
     );
-    const given = rows?.length
-      ? [...rows.filter((row) => row.length), ...chunk(rest, columns)]
-      : chunk([...named, ...rest], columns);
-    layout = given.map((ids) => ({ ids }));
+    layout = [];
+    let loose = [];
+    const flush = () => {
+      layout.push(...evenly(loose));
+      loose = [];
+    };
+    for (const slide of slides) {
+      const section = inSection.get(slide.id);
+      if (!section) loose.push(slide.id);
+      else if (section.ids[0] === slide.id) {
+        flush();
+        layout.push(...chunk(section.ids, Math.max(1, Math.round(perRow ?? Infinity))));
+      }
+    }
+    flush();
+  } else {
+    layout = evenly(slides.map((slide) => slide.id));
   }
 
-  const frames = new Map(
-    slidesOf(getNonDeletedElements(elements)).map((slide) => [slide.id, slide]),
+  const frames = new Map(slides.map((slide) => [slide.id, slide]));
+  // a row that starts a section is named: by its title slide, or else by a label over it
+  const unnamed = new Map(
+    sections.filter((section) => !section.titleId).map((section) => [section.ids[0], section.name]),
   );
   const left = Math.min(...before.map((slide) => slide.x));
   // the top of the deck includes the label over its first row, so that arranging the same way
@@ -1198,9 +1082,9 @@ export const arrangeSlides = (
   );
   const updates = [];
   const labels = [];
-  for (const { ids, section } of layout) {
-    if (section) {
-      labels.push(newSectionLabel(section, left, y));
+  for (const ids of layout) {
+    if (unnamed.has(ids[0])) {
+      labels.push(newSectionLabel(unnamed.get(ids[0]), left, y));
       y += SECTION_LABEL_SPACE;
     }
     const row = ids.map((id) => frames.get(id));
@@ -1212,31 +1096,88 @@ export const arrangeSlides = (
     y += Math.max(...row.map((frame) => frame.height)) + gap;
   }
   if (updates.length) elements = updateElements(elements, updates);
-  const ids = layout.flatMap((row) => row.ids);
-  ids.forEach((id, index) => {
-    elements = moveSlide(elements, id, index);
-  });
-  return { elements: [...elements, ...labels], ids };
+  return { elements: [...elements, ...labels], ids: layout.flat() };
 };
 
-// A slide's section and whether it is skipped, without moving anything. `rename` gives a whole
-// section another name (and its label and title slide with it); no new name removes the section.
-export const updateSlides = (existing, { slides = [], rename } = {}) => {
-  const known = new Set(slidesOf(getNonDeletedElements(existing)).map((slide) => slide.id));
-  for (const { id } of slides) if (!known.has(id)) throw new Error(NOT_A_SLIDE(id));
+// The deck's order (the same list with `ids` moved together to start at `at`).
+const reorder = (elements, ids, at) => {
+  const moving = new Set(ids);
+  const others = slidesOf(getNonDeletedElements(elements))
+    .map((slide) => slide.id)
+    .filter((id) => !moving.has(id));
+  const index = Math.max(0, Math.min(others.length, at));
+  return withOrder(elements, [...others.slice(0, index), ...ids, ...others.slice(index)]);
+};
+
+// What a deck says about its slides, without moving any of them: which section a slide is in,
+// whether it is skipped when presenting, and where it comes in the order. `sections` works on
+// a whole section: who is in it, skipping it, its title slide, its name.
+export const updateSlides = (existing, { slides = [], sections = [] } = {}) => {
+  const listed = () => slidesOf(getNonDeletedElements(elements));
   let elements = existing;
-  if (rename) {
-    const named = sectionsOf(slidesOf(getNonDeletedElements(existing))).filter(
-      (section) => section.name === rename.from?.trim(),
-    );
-    if (named.length === 0) throw new Error(`There is no section called "${rename.from}".`);
-    for (const section of named) elements = renameSection(elements, section.ids[0], rename.to);
-  }
-  for (const { id, section, skip } of slides) {
+  const known = new Set(listed().map((slide) => slide.id));
+  const check = (id) => {
+    if (!known.has(id)) throw new Error(NOT_A_SLIDE(id));
+  };
+  const touched = [];
+  for (const { id, section, skip, after } of slides) {
+    check(id);
+    touched.push(id);
+    if (after !== undefined) {
+      if (after !== null) check(after);
+      if (after === id) throw new Error(`Slide "${id}" can't come after itself.`);
+      const others = listed()
+        .map((slide) => slide.id)
+        .filter((other) => other !== id);
+      elements = reorder(elements, [id], after === null ? 0 : others.indexOf(after) + 1);
+      // like a slide dragged in the panel, it joins the section it lands in
+      if (section === undefined) elements = joinSection(elements, id);
+    }
     if (section !== undefined) elements = setSlideSection(elements, [id], section);
     if (typeof skip === "boolean") elements = setSlideSkipped(elements, id, skip);
   }
-  return { elements, ids: slides.map((slide) => slide.id) };
+  for (const change of sections) {
+    const title = change.title?.trim();
+    if (!title) throw new Error("Every section needs a title.");
+    const current = sectionsOf(listed()).find((section) => section.name === title);
+    if (!current && !change.slides?.length) {
+      throw new Error(`There is no section called "${title}". Give its slides to make it.`);
+    }
+    if (change.slides?.length) {
+      const wanted = new Set(change.slides);
+      if (wanted.size !== change.slides.length)
+        throw new Error(`Section "${title}" lists a slide twice.`);
+      change.slides.forEach(check);
+      // its title slide stays in front; slides no longer listed leave the section
+      const titleId = current?.titleId && !wanted.has(current.titleId) ? current.titleId : null;
+      const members = [...(titleId ? [titleId] : []), ...change.slides];
+      const order = listed().map((slide) => slide.id);
+      const start = order.indexOf(current?.ids[0] ?? change.slides[0]);
+      const at = order.slice(0, start).filter((id) => !members.includes(id)).length;
+      const leaving = (current?.ids ?? []).filter((id) => !members.includes(id));
+      elements = setSlideSection(elements, leaving, null);
+      elements = setSlideSection(elements, members, title);
+      elements = reorder(elements, members, at);
+    }
+    const section = () => sectionsOf(listed()).find((one) => one.name === title);
+    if (typeof change.skip === "boolean") {
+      elements = setSectionSkipped(elements, section().ids[0], change.skip);
+    }
+    if (change.titleSlide === true && !section().titleId) {
+      const added = addSectionTitle(elements, section().ids[0]);
+      elements = added.elements;
+      known.add(added.id);
+    }
+    if (change.titleSlide === false && section().titleId) {
+      known.delete(section().titleId);
+      elements = deleteSlide(elements, section().titleId);
+    }
+    touched.push(...(section()?.ids ?? []));
+    if (change.rename !== undefined) {
+      elements = renameSection(elements, section().ids[0], change.rename ?? "");
+    }
+  }
+  return { elements, ids: [...new Set(touched)] };
 };
 
 const chunk = (list, size) =>
@@ -1269,6 +1210,7 @@ export const outlineDrawing = (elements) => {
       id: frame.id,
       title: frame.name ?? "",
       ...(frame.section && { section: frame.section }),
+      ...(frame.title && { titleSlide: true }),
       ...(frame.skipped && { skipped: true }),
       x: Math.round(frame.x),
       y: Math.round(frame.y),
@@ -1645,13 +1587,17 @@ export const deleteElements = (existing, ids) => {
   const wanted = new Set(ids);
   const known = new Set(existing.filter((e) => !e.isDeleted).map((e) => e.id));
   for (const id of wanted) if (!known.has(id)) throw new Error(`No element with id "${id}".`);
-  // Deleting a shape also deletes its label.
+  // A frame's id means the slide: deleting it deletes what is in it, as it does in the Slides
+  // panel. Deleting a shape also deletes its label.
+  for (const element of existing) {
+    if (!element.isDeleted && wanted.has(element.frameId)) wanted.add(element.id);
+  }
   for (const element of existing) {
     if (element.containerId && wanted.has(element.containerId)) wanted.add(element.id);
   }
-  return existing.map((element) => {
-    if (wanted.has(element.id)) return newElementWith(element, { isDeleted: true });
-    // what was in a deleted frame stays in the drawing, no longer in a frame
-    return wanted.has(element.frameId) ? newElementWith(element, { frameId: null }) : element;
-  });
+  return existing.map((element) =>
+    wanted.has(element.id) && !element.isDeleted
+      ? newElementWith(element, { isDeleted: true })
+      : element,
+  );
 };

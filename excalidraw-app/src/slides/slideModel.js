@@ -117,7 +117,7 @@ export const withRoomForData = (elements) =>
     : elements;
 
 // Gives every slide its place in `ids`, touching only the frames whose place changes.
-const withOrder = (elements, ids) => {
+export const withOrder = (elements, ids) => {
   const place = new Map(ids.map((id, index) => [id, index]));
   return elements.map((element) =>
     place.has(element.id) && slideData(element).order !== place.get(element.id)

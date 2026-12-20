@@ -104,27 +104,3 @@ export const describeView = (elements, appState) => {
     inView,
   };
 };
-
-// The appState that selects exactly these elements in Excalidraw's UI, so the user sees
-// which ones Claude means. A group whose members are all given is selected as a group, the
-// way clicking it would. Only selection changes; the elements are left alone.
-export const highlightState = (elements, ids) => {
-  const chosen = resolveIds(elements, ids);
-  const live = getNonDeletedElements(elements);
-  const selectedGroupIds = {};
-  for (const element of live) {
-    if (!chosen.has(element.id)) continue;
-    // the outermost group, as Excalidraw selects it
-    const group = element.groupIds?.at(-1);
-    if (!group || selectedGroupIds[group]) continue;
-    const members = live.filter((other) => other.groupIds?.includes(group));
-    if (members.every((member) => chosen.has(member.id) || member.containerId)) {
-      selectedGroupIds[group] = true;
-    }
-  }
-  return {
-    selectedElementIds: Object.fromEntries([...chosen].map((id) => [id, true])),
-    selectedGroupIds,
-    editingGroupId: null,
-  };
-};

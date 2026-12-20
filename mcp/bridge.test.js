@@ -16,7 +16,7 @@ const {
   launchCommand,
 } = require("./socketClient.cjs");
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
-const { createServer } = require("./server.cjs");
+const { createServer, readPreferences } = require("./server.cjs");
 const { createMcpSocketServer, MCP_METHODS } = require("../electron/mcpBridge");
 
 describe("socketClient", () => {
@@ -225,6 +225,19 @@ describe("tools", () => {
       isError: true,
       content: [{ type: "text", text: "nope" }],
     });
+  });
+
+  it("reads the preferences file of the folder the agent works in", () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "prefs-"));
+    expect(readPreferences(folder)).toBeNull();
+    fs.writeFileSync(path.join(folder, "excalidraw.preferences.md"), "\n One point per slide.\n");
+    expect(readPreferences(folder)).toEqual({
+      path: path.join(folder, "excalidraw.preferences.md"),
+      text: "One point per slide.",
+    });
+    // Claude Desktop starts the server in "/"
+    expect(readPreferences("/")).toBeNull();
+    fs.rmSync(folder, { recursive: true });
   });
 
   it("builds an MCP server that registers every tool", () => {

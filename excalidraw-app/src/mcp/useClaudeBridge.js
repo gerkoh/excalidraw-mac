@@ -85,14 +85,21 @@ const useClaudeBridge = ({
     [sessionRef],
   );
 
+  // Outlines these elements for a moment: what Claude changed, or what it is pointing at.
+  const outline = useCallback(
+    (tabId, ids = []) => {
+      if (ids.length === 0) return;
+      const unseen = unseenRef.current.get(tabId) ?? new Set();
+      ids.forEach((id) => unseen.add(id));
+      unseenRef.current.set(tabId, unseen);
+      showUnseen(tabId);
+    },
+    [showUnseen],
+  );
+
   const markClaudeEdit = useCallback(
     (tabId, ids = []) => {
-      if (ids.length > 0) {
-        const unseen = unseenRef.current.get(tabId) ?? new Set();
-        ids.forEach((id) => unseen.add(id));
-        unseenRef.current.set(tabId, unseen);
-        showUnseen(tabId);
-      }
+      outline(tabId, ids);
 
       const setStatus = (status) =>
         setClaudeTabs((current) => {
@@ -118,7 +125,7 @@ const useClaudeBridge = ({
         later(MARKER_EXIT_MS, () => setStatus(null));
       });
     },
-    [showUnseen],
+    [outline],
   );
 
   useEffect(() => {
@@ -166,6 +173,7 @@ const useClaudeBridge = ({
       getSession: () => sessionRef.current,
       waitForApi,
       markClaudeEdit,
+      outline,
       selectTab: (tabId) => {
         const current = sessionRef.current;
         if (current?.tabs.some((tab) => tab.id === tabId)) commit({ ...current, activeId: tabId });
@@ -211,7 +219,7 @@ const useClaudeBridge = ({
       },
     );
     return unsubscribe;
-  }, [sessionRef, commit, markClaudeEdit]);
+  }, [sessionRef, commit, markClaudeEdit, outline]);
 
   // Ready once the tabs are restored, so a first list_tabs (e.g. right after Claude started
   // the app) sees them; main holds requests until then.

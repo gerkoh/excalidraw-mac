@@ -30,19 +30,10 @@ import {
   drawDiagram,
   drawTable,
   outlineDrawing,
-  reviewDiagram,
-  reviewElements,
-  reviewTable,
   summarizeElements,
   updateElements,
 } from "./sceneOps";
-import {
-  describeSelection,
-  describeView,
-  highlightState,
-  idsInView,
-  selectionScopeIds,
-} from "./selection";
+import { describeSelection, describeView, idsInView, selectionScopeIds } from "./selection";
 
 // Runs one request from Claude (relayed by main over IPC) against this window's tabs.
 // Tab ids here are this window's own ("tab-3"); main adds the window prefix.
@@ -78,14 +69,26 @@ const describeTab = (tab, activeId) => ({
 const round = (value) => Math.round(value * 100) / 100;
 const drawingPath = (filePath) => (/\.(png|svg)$/i.test(filePath ?? "") ? null : filePath);
 
-// Puts a new or redrawn formula, graph or code block into the scene as one undo step and shows it.
+// Puts a new or redrawn formula, graph or code block into the scene as one undo step.
 const placeMathImage = (ctx, api, tab, result) => {
   api.addFiles([result.file]);
   applyScene(api, result.elements);
   ctx.markClaudeEdit(tab.id, [result.element.id]);
-  fitCamera(api, [result.element]);
   const { id, width, height } = result.element;
-  return { tabId: tab.id, id, width: round(width), height: round(height) };
+  return {
+    tabId: tab.id,
+    id,
+    width: round(width),
+    height: round(height),
+    ...inViewOf(api, [id]),
+  };
+};
+
+// Whether the user can see any of these elements now. An edit never moves their view, so this
+// is how Claude knows that showing it takes a fit_view.
+const inViewOf = (api, ids) => {
+  const seen = new Set(idsInView(api.getSceneElements(), api.getAppState()));
+  return { inView: ids.some((id) => seen.has(id)) };
 };
 
 const resolveTab = (ctx, tabId) => {
@@ -241,23 +244,18 @@ const followSlide = (api, anchor) => {
   });
 };
 
-const showAdded = (api, added) => {
-  const shapes = added.filter((element) => !element.containerId);
-  if (shapes.length > 0) fitCamera(api, shapes);
-};
-
 // Ids Claude can use: shapes, text and arrows, not the label text Excalidraw binds to them.
 const idsOf = (added) => added.filter((element) => !element.containerId).map((e) => e.id);
 
 // What a drawn slide says back: its frame id (to look at it or redraw it), how its parts are
-// named, and advice when it is wordy or crowded.
+// named.
 // It comes with a picture of the slide, so what was drawn is seen without another call.
-const slideReply = async (ctx, api, tab, frameId, part, advice, image) => {
+const slideReply = async (ctx, api, tab, frameId, part, image) => {
   const reply = {
     tabId: tab.id,
     slide: frameId,
     ids: `${frameId}:${part}`,
-    ...(advice.length && { advice, fix: `Redraw with replace: "${frameId}".` }),
+    ...inViewOf(api, [frameId]),
   };
   if (image === false) return reply;
   try {
@@ -275,31 +273,9 @@ const slideReply = async (ctx, api, tab, frameId, part, advice, image) => {
   }
 };
 
-// The reply with a picture of the elements it lists, when Claude asked for one: how a slide
-// looks (an arrow through a box, a crowded corner) isn't in its list of elements.
 const sectionOfSlide = (elements, id) => {
   const section = elements.find((element) => element.id === id)?.customData?.slide?.section;
   return section ? { section } : {};
-};
-
-const withPicture = async (ctx, api, reply, wanted) => {
-  const shown = new Set(reply.elements.map((summary) => summary.id));
-  const elements = api
-    .getSceneElements()
-    .filter((element) => shown.has(element.id) || shown.has(element.containerId));
-  if (!wanted || elements.length === 0) return reply;
-  try {
-    const { data } = await (ctx.renderDrawing ?? defaultRenderDrawing)(api, {
-      format: "png",
-      scale: 2,
-      maxSide: SLIDE_PREVIEW_MAX_SIDE,
-      elements,
-    });
-    return { ...reply, image: data, mimeType: "image/png" };
-  } catch (err) {
-    console.warn("[mcp] Could not render what was read:", err);
-    return reply;
-  }
 };
 
 // Slide data (order, section, skipped) is new data on a frame, which undo can only take back if
@@ -346,7 +322,7 @@ const handlers = {
 
   // The elements, plus what the user has selected and what the window shows, so "explain
   // this" needs no ids. scope "selection" or "view" reads just that part of a big drawing.
-  read_drawing_json: async (ctx, { tabId, scope = "all", ids, find, image } = {}) => {
+  read_drawing_json: async (ctx, { tabId, scope = "all", ids, find } = {}) => {
     if (!READ_SCOPES.includes(scope)) {
       throw new Error(`Unknown scope "${scope}": use ${READ_SCOPES.join(", ")}.`);
     }
@@ -375,8 +351,7 @@ const handlers = {
     if (Array.isArray(ids) && ids.length) {
       const wanted = new Set(withContents(api.getSceneElements(), ids).map((e) => e.id));
       if (wanted.size === 0) throw new Error("None of those ids are in the drawing.");
-      const listed = summaries.filter((summary) => wanted.has(summary.id));
-      return withPicture(ctx, api, { ...about, ids, elements: listed }, image);
+      return { ...about, ids, elements: summaries.filter((summary) => wanted.has(summary.id)) };
     }
     // Finding something by its words, in a drawing of any size; frameId says which slide.
     if (typeof find === "string" && find.trim()) {
@@ -413,8 +388,7 @@ const handlers = {
       }
       shown = summaries.filter((summary) => scoped.has(summary.id));
     }
-    const reply = { ...about, ...(scope !== "all" && { scope }), elements: shown };
-    return withPicture(ctx, api, reply, image && scope === "selection");
+    return { ...about, ...(scope !== "all" && { scope }), elements: shown };
   },
 
   // The whole drawing, or with ids just those elements (a frame id: that slide), so that one
@@ -473,13 +447,13 @@ const handlers = {
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
-      (scene) => addElements(scene, elements, { placement }),
+      // where the caller said: only "auto" moves a drawing clear of what is already there
+      (scene) => addElements(scene, elements, { placement: placement ?? "exact" }),
       elements,
       (done) => idsOf(done.added),
     );
-    showAdded(api, result.added);
-    const advice = reviewElements(elements);
-    return { tabId: tab.id, addedIds: idsOf(result.added), ...(advice.length && { advice }) };
+    const addedIds = idsOf(result.added);
+    return { tabId: tab.id, addedIds, ...inViewOf(api, addedIds) };
   },
 
   // With a title the diagram is one slide; the reply names its frame, which is what to pass
@@ -495,23 +469,20 @@ const handlers = {
       { nodes, edges, groups, title },
       (done) => idsOf(done.added),
     );
-    showAdded(api, result.added);
-    const advice = reviewDiagram({ nodes, edges });
-    if (result.frameId) {
-      return slideReply(ctx, api, tab, result.frameId, "<node id>", advice, image);
-    }
-    return { tabId: tab.id, addedIds: idsOf(result.added), ...(advice.length && { advice }) };
+    if (result.frameId) return slideReply(ctx, api, tab, result.frameId, "<node id>", image);
+    const addedIds = idsOf(result.added);
+    return { tabId: tab.id, addedIds, ...inViewOf(api, addedIds) };
   },
 
   // Moves whole slides, so it is one undo step like any edit.
-  arrange_slides: async (ctx, { tabId, order, rows, sections, perRow, gap } = {}) => {
+  arrange_slides: async (ctx, { tabId, order, rows, perRow, gap } = {}) => {
     await makeRoomForSlideData(ctx, tabId);
     const { tab: target } = resolveTab(ctx, tabId);
     const anchor = slideInView(await ctx.waitForApi(target.id));
     const { api, tab, result } = await editTab(
       ctx,
       tabId,
-      (scene) => arrangeSlides(scene, { order, rows, sections, perRow, gap }),
+      (scene) => arrangeSlides(scene, { order, rows, perRow, gap }),
       null,
       (done) => done.ids,
     );
@@ -519,19 +490,25 @@ const handlers = {
     return { tabId: tab.id, order: result.ids };
   },
 
-  update_slides: async (ctx, { tabId, slides, rename } = {}) => {
+  update_slides: async (ctx, { tabId, slides, sections } = {}) => {
     await makeRoomForSlideData(ctx, tabId);
     const { api, tab } = await editTab(
       ctx,
       tabId,
-      (scene) => updateSlides(scene, { slides, rename }),
+      (scene) => updateSlides(scene, { slides, sections }),
       null,
       (done) => done.ids,
     );
     return {
       tabId: tab.id,
       slides: outlineDrawing(api.getSceneElements()).slides.map(
-        ({ id, title, section, skipped }) => ({ id, title, section, skipped }),
+        ({ id, title, section, skipped, titleSlide }) => ({
+          id,
+          title,
+          section,
+          skipped,
+          titleSlide,
+        }),
       ),
     };
   },
@@ -544,21 +521,20 @@ const handlers = {
       { columns, rows, title },
       (done) => idsOf(done.added),
     );
-    showAdded(api, result.added);
-    const advice = reviewTable({ columns, rows });
-    return slideReply(ctx, api, tab, result.frameId, "r<row>c<column>", advice, image);
+    return slideReply(ctx, api, tab, result.frameId, "r<row>c<column>", image);
   },
 
   update_elements: async (ctx, { tabId, updates } = {}) => {
     if (!Array.isArray(updates) || updates.length === 0) throw new Error("No updates given.");
-    const { tab } = await editTab(
+    const updatedIds = updates.map((update) => update.id);
+    const { api, tab } = await editTab(
       ctx,
       tabId,
       (scene) => ({ elements: updateElements(scene, updates) }),
       updates,
-      () => updates.map((update) => update.id),
+      () => updatedIds,
     );
-    return { tabId: tab.id, updatedIds: updates.map((update) => update.id) };
+    return { tabId: tab.id, updatedIds, ...inViewOf(api, updatedIds) };
   },
 
   // Renders first, so LaTeX that can't be read fails before anything changes.
@@ -649,9 +625,10 @@ const handlers = {
     return { tabId: tab.id, deletedIds: ids };
   },
 
-  // Zooms and scrolls so the drawing (or the given elements) fits the window, never past
-  // 100%, and shows that tab, so the user sees the finished result. With highlight, the
-  // elements are also selected, so the user sees exactly which ones Claude means.
+  // The one tool that moves the user's view: zooms and scrolls so the drawing (or the given
+  // elements) fits the window, never past 100%, and shows that tab. With highlight, the
+  // elements are also outlined for a moment, so the user sees exactly which ones Claude means.
+  // Their selection is left alone: it is how they say "this".
   fit_view: async (ctx, { tabId, ids, highlight = false } = {}) => {
     const wanted = Array.isArray(ids) && ids.length ? new Set(ids) : null;
     if (highlight && !wanted) throw new Error("Give the ids of the elements to highlight.");
@@ -665,13 +642,11 @@ const handlers = {
       throw new Error(wanted ? "None of those ids are in the drawing." : "The drawing is empty.");
     if (session.activeId !== tab.id) ctx.selectTab?.(tab.id);
     const result = { tabId: tab.id, shown: targets.length };
-    if (highlight) {
-      const appState = highlightState(live, [...wanted]);
-      // Selection only, and never an undo step: the drawing is unchanged, so nothing to save.
-      api.updateScene({ appState, captureUpdate: CaptureUpdateAction.NEVER });
-      result.highlighted = Object.keys(appState.selectedElementIds);
-    }
     fitCamera(api, targets);
+    if (highlight) {
+      result.highlighted = live.filter((element) => wanted.has(element.id)).map((e) => e.id);
+      ctx.outline?.(tab.id, result.highlighted);
+    }
     if (wanted) {
       const known = new Set(live.map((element) => element.id));
       const notFound = [...wanted].filter((id) => !known.has(id));

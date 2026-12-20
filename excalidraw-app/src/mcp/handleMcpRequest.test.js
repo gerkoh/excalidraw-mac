@@ -101,7 +101,9 @@ describe("handleMcpRequest", () => {
     const api = apis["tab-1"];
     expect(api.updates).toHaveLength(1);
     expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
-    expect(api.scrollToContent).toHaveBeenCalled();
+    // an edit never moves the user's view: the reply says whether they can see it
+    expect(api.scrollToContent).not.toHaveBeenCalled();
+    expect(result.inView).toBe(true);
     // the new shapes and arrow are outlined for the user
     expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1", ["a", "b", "a-to-b-0"]);
     // the drawing font loads, with the request's text, before anything is measured
@@ -289,8 +291,9 @@ describe("handleMcpRequest", () => {
       ).rejects.toThrow(/scope/);
     });
 
-    it("highlights elements by selecting and showing them, without an undo step or edit", async () => {
+    it("highlights elements by outlining and showing them, leaving the selection alone", async () => {
       ctx.selectTab = vi.fn();
+      ctx.outline = vi.fn();
       await drawThree();
       const api = apis["tab-1"];
       const scene = api.getSceneElementsIncludingDeleted();
@@ -308,26 +311,18 @@ describe("handleMcpRequest", () => {
         highlighted: ["api", "db"],
         notFound: ["ghost"],
       });
-      // selection only: never captured for undo, no elements passed, so nothing to save
-      expect(api.updates).toEqual([
-        {
-          appState: {
-            selectedElementIds: { api: true, db: true },
-            selectedGroupIds: {},
-            editingGroupId: null,
-          },
-          captureUpdate: "NEVER",
-        },
-      ]);
+      // nothing in the drawing or the selection changes, so nothing to undo or save
+      expect(api.updates).toEqual([]);
+      expect(ctx.outline).toHaveBeenCalledWith("tab-1", ["api", "db"]);
       expect(api.getSceneElementsIncludingDeleted()).toBe(scene);
       expect(ctx.markClaudeEdit).not.toHaveBeenCalled();
       expect(api.scrollToContent).toHaveBeenCalledWith(
         [expect.objectContaining({ id: "api" }), expect.objectContaining({ id: "db" })],
         expect.objectContaining({ fitToViewport: true }),
       );
-      // and read_drawing_json now sees the highlight as the selection
+      // the user's selection is still what they mean by "this"
       const read = await handleMcpRequest(ctx, "read_drawing_json");
-      expect(read.selection.map((entry) => entry.id)).toEqual(["api", "db"]);
+      expect(read.selection).toEqual([]);
     });
 
     it("leaves the selection alone without highlight, and needs ids to highlight", async () => {
@@ -357,7 +352,7 @@ describe("handleMcpRequest", () => {
       const [[files]] = api.addFiles.mock.calls;
       expect(files[0].id).toBe(formula.fileId);
       expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1", [result.id]);
-      expect(api.scrollToContent).toHaveBeenCalled();
+      expect(api.scrollToContent).not.toHaveBeenCalled();
       expect(result).toMatchObject({
         tabId: "tab-1",
         width: formula.width,
@@ -558,6 +553,7 @@ describe("handleMcpRequest", () => {
         tabId: "tab-1",
         slide: "slide-1",
         ids: "slide-1:<node id>",
+        inView: true,
         // the slide as a picture, so it is seen without another call
         image: "iVBORw0KGgo=",
         mimeType: "image/png",
@@ -568,9 +564,9 @@ describe("handleMcpRequest", () => {
       const wordy = { ...flow, replace: "slide-1" };
       wordy.nodes = [{ id: "a", label: "One two three four five six seven" }];
       wordy.edges = [];
+      // how much a slide says is the caller's business: no advice comes back
       const reply = await handleMcpRequest(ctx, "draw_diagram", wordy);
-      expect(reply.advice[0]).toMatch(/over 6 words: "a"/);
-      expect(reply.fix).toBe('Redraw with replace: "slide-1".');
+      expect(reply.advice).toBeUndefined();
       const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.elements.map((e) => e.id)).toEqual(["slide-1", "slide-1:a"]);
     });
@@ -585,14 +581,14 @@ describe("handleMcpRequest", () => {
         tabId: "tab-1",
         slide: "slide-1",
         ids: "slide-1:r<row>c<column>",
+        inView: true,
       });
       expect(ctx.renderDrawing).not.toHaveBeenCalled();
       const wordy = {
         replace: "slide-1",
         rows: [["One two three four five six seven eight nine"]],
       };
-      const reply = await handleMcpRequest(ctx, "draw_table", wordy);
-      expect(reply.advice[0]).toMatch(/1 cells hold more than 8 words/);
+      await handleMcpRequest(ctx, "draw_table", wordy);
       const read = await handleMcpRequest(ctx, "read_drawing_json");
       expect(read.elements.map((e) => e.id)).toEqual(["slide-1", "slide-1:r1c1"]);
       expect(read.elements[0].label).toBe("Reply A or B");
@@ -601,24 +597,20 @@ describe("handleMcpRequest", () => {
       );
     });
 
-    it("says so when hand-placed elements should have been a diagram", async () => {
-      const elements = [
-        ...Array.from({ length: 4 }, (_, i) => ({
-          id: `b${i}`,
-          type: "rectangle",
-          x: i * 200,
-          y: 0,
-          label: "Step",
-        })),
-        ...Array.from({ length: 3 }, (_, i) => ({ type: "arrow", from: `b${i}`, to: `b${i + 1}` })),
-      ];
-      const reply = await handleMcpRequest(ctx, "add_elements", { elements });
-      expect(reply.advice).toHaveLength(1);
-      expect(reply.advice[0]).toMatch(/draw_diagram/);
+    it("deletes a slide by its id, and adds where it is told to", async () => {
+      await handleMcpRequest(ctx, "draw_diagram", flow);
+      // coordinates are kept unless asked otherwise
       const note = await handleMcpRequest(ctx, "add_elements", {
-        elements: [{ type: "text", x: 0, y: 0, text: "A note" }],
+        elements: [{ id: "note", type: "text", x: 5000, y: 7000, text: "Far away" }],
       });
-      expect(note.advice).toBeUndefined();
+      const read = await handleMcpRequest(ctx, "read_drawing_json", { ids: ["note"] });
+      expect(read.elements[0]).toMatchObject({ x: 5000, y: 7000 });
+      // and the view does not follow it there
+      expect(note.inView).toBe(false);
+      expect(apis["tab-1"].scrollToContent).not.toHaveBeenCalled();
+      await handleMcpRequest(ctx, "delete_elements", { ids: ["slide-1"] });
+      const left = await handleMcpRequest(ctx, "read_drawing_json");
+      expect(left.elements.map((e) => e.id)).toEqual(["note"]);
     });
 
     it("shows and reads one slide, with everything in it", async () => {
@@ -665,17 +657,6 @@ describe("handleMcpRequest", () => {
         "slide-2:b",
         "slide-2:a-to-b-0",
       ]);
-      expect(read.image).toBeUndefined();
-      const seen = await handleMcpRequest(ctx, "read_drawing_json", {
-        scope: "selection",
-        image: true,
-      });
-      expect(seen.image).toEqual(expect.any(String));
-      expect(seen.elements).toEqual(read.elements);
-      // a picture comes only with one part of the drawing
-      expect(
-        (await handleMcpRequest(ctx, "read_drawing_json", { image: true })).image,
-      ).toBeUndefined();
       // something selected on the canvas is what "this" means instead
       apis["tab-1"].updateScene({ appState: { selectedElementIds: { "slide-1:a": true } } });
       const picked = await handleMcpRequest(ctx, "read_drawing_json", { scope: "selection" });
@@ -689,27 +670,29 @@ describe("handleMcpRequest", () => {
     it("groups slides into sections, and reports the picked slide's section", async () => {
       await handleMcpRequest(ctx, "draw_diagram", flow);
       await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });
-      await handleMcpRequest(ctx, "arrange_slides", {
+      const steps = apis["tab-1"].updates.filter((u) => u.captureUpdate !== "NEVER").length;
+      const reply = await handleMcpRequest(ctx, "update_slides", {
         sections: [{ title: "Story", slides: ["slide-2"] }],
+        slides: [{ id: "slide-1", skip: true }],
       });
+      expect(reply).toEqual({
+        tabId: "tab-1",
+        slides: [
+          { id: "slide-1", title: flow.title, skipped: true },
+          { id: "slide-2", title: "Second", section: "Story" },
+        ],
+      });
+      // one undo step, and nothing shown: the view is the caller's to move
+      expect(apis["tab-1"].updates.filter((u) => u.captureUpdate !== "NEVER")).toHaveLength(
+        steps + 1,
+      );
       apis["tab-1"].getCurrentSlideId = () => "slide-2";
       expect((await handleMcpRequest(ctx, "read_drawing_json")).slide).toEqual({
         id: "slide-2",
         title: "Second",
         section: "Story",
       });
-      const reply = await handleMcpRequest(ctx, "update_slides", {
-        slides: [{ id: "slide-1", section: "Story", skip: true }],
-      });
-      expect(reply).toEqual({
-        tabId: "tab-1",
-        slides: [
-          { id: "slide-2", title: "Second", section: "Story" },
-          { id: "slide-1", title: flow.title, section: "Story", skipped: true },
-        ],
-      });
     });
-
     it("arranges slides as one undo step, keeping the slide in view where it was", async () => {
       await handleMcpRequest(ctx, "draw_diagram", flow);
       await handleMcpRequest(ctx, "draw_diagram", { ...flow, title: "Second" });

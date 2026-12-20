@@ -6,12 +6,35 @@
 //   ELECTRON_RUN_AS_NODE=1 /Applications/excalidraw-mac.app/Contents/MacOS/excalidraw-mac \
 //     /Applications/excalidraw-mac.app/Contents/Resources/mcp/excalidraw-mac-mcp.cjs
 
+const fs = require("node:fs");
+const path = require("node:path");
 const { McpServer } = require("@modelcontextprotocol/server");
 const { StdioServerTransport } = require("@modelcontextprotocol/server/stdio");
 const { callApp, defaultSocketPath } = require("./socketClient.cjs");
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
 
-const createServer = ({ socketPath = defaultSocketPath(), call = callApp } = {}) => {
+// How the user wants drawings made, in their own words: a file in the folder the agent works
+// in (where Claude Code starts this server). Taste lives there, not in the tools, and it is
+// read on every list_tabs so an edit to it counts at once.
+const PREFERENCES_FILE = "excalidraw.preferences.md";
+const MAX_PREFERENCES_CHARS = 8000;
+const readPreferences = (folder = process.cwd()) => {
+  // Claude Desktop starts the server in "/", which is nobody's project
+  if (!folder || folder === path.parse(folder).root) return null;
+  const file = path.join(folder, PREFERENCES_FILE);
+  try {
+    const text = fs.readFileSync(file, "utf8").trim();
+    return text ? { path: file, text: text.slice(0, MAX_PREFERENCES_CHARS) } : null;
+  } catch {
+    return null;
+  }
+};
+
+const createServer = ({
+  socketPath = defaultSocketPath(),
+  call = callApp,
+  preferences = readPreferences,
+} = {}) => {
   const server = new McpServer(
     { name: "excalidraw-mac", version: "1.0.0" },
     {
@@ -21,32 +44,38 @@ const createServer = ({ socketPath = defaultSocketPath(), call = callApp } = {})
         "and each tool call is one undo step for the user (⌘Z). " +
         "Keep related work in one drawing, call new_tab only when about to draw in it, and " +
         "close_tab any tab you opened but left empty. " +
-        "Call list_tabs first and read_drawing_json before changing an existing drawing. " +
-        "read_drawing_json also says what the user has selected, which is what they mean by " +
-        '"this"; fit_view with highlight points at elements for them. ' +
-        "A drawing is for a person to take in at a glance, so draw less than you know: one " +
-        "point per slide, 5 to 9 boxes, 2 to 5 words in a box, one direction of flow. What " +
-        "doesn't fit goes in your reply or on another slide, never in smaller text or more " +
-        "columns. Match the plainest slide the user drew themselves. " +
-        "Draw boxes and arrows with draw_diagram and a title: the app lays them out as one " +
-        "slide and you redraw it with replace when it changes; rows and columns (a comparison, " +
-        "steps with results, a timeline) with draw_table. add_elements is for notes on top. " +
+        "Call list_tabs first. If its reply has `preferences`, they are the user's own notes " +
+        "on how they want drawings made: follow them over your own habits. " +
+        "The tools read, write or show, one job each. Read: read_drawing_json gives ids and " +
+        "text (and what the user has selected or picked, which is what they mean by " +
+        '"this"); view_drawing_image gives a picture for you to judge layout. Write: ' +
+        "draw_diagram (boxes and arrows) and draw_table (rows and columns) lay out one slide " +
+        "from its content and redraw it with replace; add_elements and update_elements place " +
+        "things where you say; update_slides sets sections, skipping and order; " +
+        "arrange_slides lays the slides out in rows. Show: no write moves the user's view, " +
+        "so they may not be looking at what you changed (`inView` in a reply says). Call " +
+        "fit_view on what you changed or are explaining, with the ids that belong together. " +
         "Check your work through these tools, not by reading the file, which is saved a few " +
-        "seconds later. A slide tool's reply shows the slide: look at it, and act on any advice " +
-        "before you tell the user; view_drawing_image (ids: [a slide's id]) shows any other slide. " +
-        "A slide is a titled frame: the user presents them (View > Present Slides) in reading " +
-        "order (row by row, left to right) unless they reordered them, so frames shouldn't " +
-        "overlap. To frame what is already drawn, pass its ids as a frame's children; never " +
-        "delete and redraw what the user drew.",
+        "seconds later. A slide tool's reply shows the slide: look at it before you tell the " +
+        "user. A slide is a titled frame, and a frame's id means the slide with everything " +
+        "in it. The user presents slides (View > Present Slides) in the deck's order, so " +
+        "frames shouldn't overlap. To frame what is already drawn, pass its ids as a frame's " +
+        "children; never delete and redraw what the user drew.",
     },
   );
   for (const tool of TOOLS) {
     server.registerTool(
       tool.name,
-      { description: tool.description, inputSchema: tool.inputSchema },
+      {
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        ...(tool.annotations && { annotations: tool.annotations }),
+      },
       async (args) => {
         try {
-          return toToolResult(tool, await call(socketPath, tool.name, args ?? {}));
+          const result = await call(socketPath, tool.name, args ?? {});
+          const mine = tool.name === "list_tabs" && preferences();
+          return toToolResult(tool, mine ? { ...result, preferences: mine } : result);
         } catch (err) {
           return toToolError(err);
         }
@@ -65,4 +94,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { createServer };
+module.exports = { createServer, readPreferences };

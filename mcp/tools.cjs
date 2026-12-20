@@ -132,26 +132,32 @@ const elementUpdate = z.object({
 const TOOLS = [
   {
     name: "list_tabs",
+    annotations: { readOnlyHint: true },
     description:
       "List the drawings open in excalidraw-mac: tab id, name, file path, whether it has unsaved " +
-      "changes, which tab is active, and `empty: true` for an Untitled tab with nothing in it. Start here to find the drawing to work on.",
+      "changes, which tab is active, and `empty: true` for an Untitled tab with nothing in it. " +
+      "Start here to find the drawing to work on. `preferences` is what the user wrote down " +
+      "about how they want drawings made (how much goes on a slide, wording, layout): follow it " +
+      "in everything you draw. It comes from excalidraw.preferences.md in the folder you are " +
+      "working in (`preferences.path`); when the user tells you a lasting preference, offer to " +
+      "write it there.",
     inputSchema: z.object({}),
   },
   {
     name: "read_drawing_json",
+    annotations: { readOnlyHint: true },
     description:
-      "Read a drawing's elements (id, type, position, size, text or label, colors, arrow " +
-      "connections), what the user has selected, and what part of the canvas they can see. " +
-      'Use it before editing an existing drawing. When the user says "this", "these" or ' +
-      '"here" ("explain this", "expand this part"), they mean `selection`; if nothing is ' +
-      'selected, they mean what is in `view` (its inView is "all", the ids in view, or a ' +
+      "Read a drawing as data: its elements (id, type, position, size, text or label, colors, " +
+      "arrow connections), what the user has selected, the slide they have picked and what part " +
+      "of the canvas they can see. Use it before editing an existing drawing: it is where ids " +
+      'come from. When the user says "this", "these" or "here", they mean `selection`; if ' +
+      'nothing is selected, what is in `view` (its inView is "all", the ids in view, or a ' +
       "count). `slide` is the slide they have picked: the one on screen while presenting, or " +
       'else the one chosen in the Slides panel (null when none is). It is what "this slide" ' +
       'means, and scope "selection" lists its contents when nothing on the canvas is selected. ' +
-      "A large drawing comes back as an outline: its slides (frames) with their " +
-      "ids, titles and how much each holds. Read one slide by passing its id in `ids`, or " +
-      "find elements by their words with `find`. To see how a slide looks, use view_drawing_image: " +
-      "a picture shows layout that a list of elements doesn't.",
+      "A large drawing comes back as an outline: its slides (frames) with their ids, titles, " +
+      "sections and how much each holds. Read one slide by passing its id in `ids`, or find " +
+      "elements by their words with `find`. For how something looks, use view_drawing_image.",
     inputSchema: z.object({
       tabId,
       scope: z
@@ -166,13 +172,6 @@ const TOOLS = [
         .array(z.string())
         .optional()
         .describe("Only these elements; a frame id lists that slide with everything in it."),
-      image: z
-        .boolean()
-        .optional()
-        .describe(
-          'With ids or scope "selection": also return a picture of those elements, to judge ' +
-            "how a slide looks in the same call.",
-        ),
       find: z
         .string()
         .optional()
@@ -184,10 +183,12 @@ const TOOLS = [
   },
   {
     name: "view_drawing_image",
+    annotations: { readOnlyHint: true },
     description:
-      "Render a drawing to a PNG image so you can check how it looks after editing it. Pass the " +
-      "id of the slide you just drew: one slide fills the image and its text can be read, " +
-      "while the whole of a large drawing comes out too small to check.",
+      "Render a drawing to a PNG image that you look at: how it looks, which a list of elements " +
+      "does not show (an arrow through a box, a crowded corner, text that wraps badly). The " +
+      "user sees nothing change. Pass the id of one slide: it fills the image and its text can " +
+      "be read, while the whole of a large drawing comes out too small to check.",
     inputSchema: z.object({
       tabId,
       ids: z
@@ -198,19 +199,22 @@ const TOOLS = [
   },
   {
     name: "fit_view",
+    annotations: { readOnlyHint: true },
     description:
-      "Zoom and scroll the drawing so everything (or the given element or frame ids) fits in " +
-      "the window, never past 100%, and switch to that tab. Use it when you finish, so the user " +
-      "sees the whole result. With highlight, it also selects the given elements so the user " +
-      'sees exactly which ones you mean: use it to point while explaining ("these three ' +
-      'boxes"). Highlighting only changes the selection: no undo step, nothing to save.',
+      "Show the user part of the drawing: the only tool that moves their view. It zooms and " +
+      "scrolls so the given element or frame ids (or the whole drawing) fit in the window, " +
+      "never past 100%, and switches to that tab. No other tool moves the view, so call this " +
+      "when the user should look at something: what you changed, or what you are explaining. " +
+      "Give the ids that belong together, so related things are on screen at once. With " +
+      'highlight, those elements are also outlined for a moment, to point at them ("these three ' +
+      "boxes\"). Nothing in the drawing or the user's selection changes.",
     inputSchema: z.object({
       tabId,
       ids: z.array(z.string()).optional().describe("Only fit these elements (or frames)."),
       highlight: z
         .boolean()
         .optional()
-        .describe("Also select the given ids in the app, replacing the user's selection."),
+        .describe("Also outline the given ids for a moment, so the user sees which you mean."),
     }),
   },
   {
@@ -242,15 +246,14 @@ const TOOLS = [
   {
     name: "draw_diagram",
     description:
-      "Draw anything with boxes and arrows (a flow, a process, a decision tree, an architecture) " +
-      "from nodes and edges. You give the structure; the app does the layout, in one direction " +
-      "with no crossing back and forth, and places it beside what is already in the drawing. " +
-      "Give a `title` and it is one slide: a titled frame whose id comes back as `slide`. To " +
-      "change a slide, send the whole diagram again with `replace`: it is redrawn in the same " +
-      "place, so never patch coordinates by hand. Write for a reader who glances: a label names " +
-      "the step in 2 to 5 words, a slide has 5 to 9 boxes, and one slide makes one point. " +
-      "Detail and reasoning belong in your reply, not in the boxes. The reply shows the slide " +
-      "as a picture, and carries `advice` when it is wordy or crowded: act on it.",
+      "Draw anything with boxes and arrows (a flow, a process, a decision tree, an " +
+      "architecture) from nodes and edges. You give the structure; the app does the layout, in " +
+      "one direction with no crossing back and forth, and places it beside what is already in " +
+      "the drawing. Give a `title` and it is one slide: a titled frame whose id comes back as " +
+      "`slide`, last in the deck. To change a slide, send the whole diagram again with " +
+      "`replace`: what this tool drew is redrawn in the same place, and anything added to the " +
+      "slide by hand is kept. The reply shows the slide as a picture, and `inView` says whether " +
+      "the user can see it.",
     inputSchema: z.object({
       tabId,
       nodes: z
@@ -259,17 +262,17 @@ const TOOLS = [
             id: z.string(),
             label: z
               .string()
-              .max(90)
+              .max(400)
               .optional()
-              .describe("2 to 5 words naming the step. Defaults to the id; long ones are wrapped."),
+              .describe("The words in the box. Defaults to the id; long ones are wrapped."),
             note: z
               .string()
-              .max(100)
+              .max(400)
               .optional()
               .describe(
-                "One short line beside the box (to its right when the flow runs down, under it " +
-                  "when it runs across), for the one thing its label can't say " +
-                  '("12-hour preview, not logged"). Most boxes need none.',
+                "Smaller text beside the box (to its right when the flow runs down, under it " +
+                  "when it runs across), for what its label doesn't say " +
+                  '("12-hour preview, not logged").',
               ),
             kind: z
               .enum(["step", "start", "end", "decision", "data"])
@@ -280,7 +283,7 @@ const TOOLS = [
               ),
             actor: z
               .string()
-              .max(30)
+              .max(80)
               .optional()
               .describe(
                 'Who does this step ("Customer", "Agent", "Database"). Each actor gets its own ' +
@@ -308,7 +311,7 @@ const TOOLS = [
           z.object({
             from: z.string(),
             to: z.string(),
-            label: z.string().max(40).optional().describe('A word or two: "yes", "on error".'),
+            label: z.string().max(200).optional().describe('Words on the arrow: "yes".'),
             style: z.enum(["solid", "dashed", "dotted"]).optional(),
             twoWay: z
               .boolean()
@@ -345,11 +348,9 @@ const TOOLS = [
         ),
       title: z
         .string()
-        .max(60)
+        .max(200)
         .optional()
-        .describe(
-          "Makes the diagram one slide with this title: the point it makes, in a few words.",
-        ),
+        .describe("Makes the diagram one slide with this title."),
       replace: z
         .string()
         .optional()
@@ -364,26 +365,24 @@ const TOOLS = [
     name: "draw_table",
     description:
       "Draw a table as one slide, for what is rows and columns rather than a flow: steps with " +
-      "what each found, two options compared side by side, events in order, a list of tools " +
-      "with what each returns. You give the cells; the app sizes and places them. A cell is a " +
-      "phrase of a few words, and a slide holds about 6 rows. Redraw with `replace`, as with " +
-      "draw_diagram.",
+      "what each found, options compared side by side, events in order. You give the cells; the " +
+      "app sizes and places them. Redraw with `replace`, as with draw_diagram.",
     inputSchema: z.object({
       tabId,
       title: z
         .string()
-        .max(60)
+        .max(200)
         .optional()
         .describe("The slide's title. Required unless replacing."),
       columns: z
-        .array(z.string().max(40))
-        .max(6)
+        .array(z.string().max(200))
+        .max(12)
         .optional()
         .describe('Column headings, drawn as a coloured row; "" leaves one out.'),
       rows: z
-        .array(z.array(z.string().max(120)).max(6))
+        .array(z.array(z.string().max(1000)).max(12))
         .min(1)
-        .max(14)
+        .max(60)
         .describe('Rows of cells, left to right; "" leaves a cell empty.'),
       replace: z.string().optional().describe("Id of a slide (frame) to redraw with this table."),
       image: slideImage,
@@ -392,27 +391,30 @@ const TOOLS = [
   {
     name: "arrange_slides",
     description:
-      "Lay the drawing's slides out in rows, in the order you give, and present them in that " +
-      "order: for reordering a deck or tidying slides that overlap or sit far apart. Each " +
-      "slide moves with everything in it; nothing in a slide changes, and the user's view " +
-      "stays on the slide they were looking at. It re-lays out the whole deck, so don't call " +
-      "it for a change to one slide. The first slide goes at " +
-      "the deck's current top-left corner. Slides you leave out of `order` or `rows` follow, " +
-      "in the order they had, in rows of their own. With `sections`, the deck is grouped " +
-      "into named parts (a row each), which can be skipped as a whole or led by a title slide. Don't move frames one by one with update_elements.",
+      "Lay the deck's slides out in rows so none overlap: after slides were added, removed or " +
+      "resized, or to change how the deck is set out. It only moves slides. Each slide moves " +
+      "with everything in it, nothing in a slide changes, no slide changes section, and the " +
+      "user's view stays on the slide they were looking at. With no arguments each section is a " +
+      "row of its own (named by its title slide, or else by a label above the row) and slides " +
+      "in no section fill rows evenly; arranged the same way twice, nothing moves. `order` also " +
+      "changes the order slides are presented in. Sections, skipping and title slides are set " +
+      "with update_slides.",
     inputSchema: z.object({
       tabId,
       order: z
         .array(z.string())
         .optional()
-        .describe("Slide (frame) ids, first to last. Leave out to keep the current order."),
+        .describe(
+          "Slide (frame) ids to put first in the deck, in this order; the rest follow as they " +
+            "were. Leave out to keep the current order.",
+        ),
       rows: z
         .array(z.array(z.string()).max(20))
         .max(30)
         .optional()
         .describe(
-          "Instead of order and perRow, the slides of each row, for rows of different lengths " +
-            '(a row per topic): [["a", "b", "c"], ["d", "e"]].',
+          "Instead of order: the slides of each row, when rows should not follow the " +
+            'sections: [["a", "b", "c"], ["d", "e"]].',
         ),
       perRow: z
         .number()
@@ -420,47 +422,21 @@ const TOOLS = [
         .min(1)
         .max(20)
         .optional()
-        .describe("Slides in a row; by default about as many rows as columns."),
-      sections: z
-        .array(
-          z.object({
-            title: z.string().min(1).max(60).describe("The section's name."),
-            slides: z.array(z.string()).min(1).max(40).describe("Its slide ids, in order."),
-            skip: z
-              .boolean()
-              .optional()
-              .describe(
-                "true leaves the whole section out when presenting (reference material); " +
-                  "false puts it back. Left out, each slide stays as it was.",
-              ),
-            divider: z
-              .boolean()
-              .optional()
-              .describe(
-                "true gives the section a title slide at its start (just its name, shown " +
-                  "between parts when presenting); false removes the one it has. The title " +
-                  "slide is a slide of the section; don't list it in slides.",
-              ),
-          }),
-        )
-        .max(20)
-        .optional()
-        .describe(
-          "Instead of order or rows: the deck in named parts, each a row of its own, named " +
-            "by its title slide or else by a label above the row. The Slides panel shows the names as headings. Slides left out are in " +
-            "no section.",
-        ),
+        .describe("The most slides in a row; a longer section wraps."),
       gap: z.number().min(40).max(600).optional().describe("Space between slides, default 120."),
     }),
   },
   {
     name: "update_slides",
     description:
-      "Change which section slides are in, or whether they are skipped when presenting, " +
-      "without moving anything: to mark slides as reference only, to rename or remove a " +
-      "section, or to put a slide in one. Neighbouring slides with the same section name " +
-      'form a section; read_drawing_json with scope "outline" shows each slide\'s section and ' +
-      "which are skipped. To group and lay out a whole deck, use arrange_slides with sections.",
+      "Change what the deck says about its slides without moving any of them: which section a " +
+      "slide is in, whether it is skipped when presenting (reference material stays in the " +
+      "drawing but is not shown), and where it comes in the order. Neighbouring slides with the " +
+      "same section name form a section, which the Slides panel shows under a heading. " +
+      "`sections` works on whole sections: who is in one, skipping it, its title slide, its " +
+      'name. read_drawing_json with scope "outline" shows each slide\'s section, which are ' +
+      "skipped and which are title slides. Nothing moves on the canvas: call arrange_slides " +
+      "afterwards if the rows should follow.",
     inputSchema: z.object({
       tabId,
       slides: z
@@ -469,45 +445,77 @@ const TOOLS = [
             id: z.string().describe("A slide (frame) id."),
             section: z
               .string()
-              .max(60)
+              .max(120)
               .nullable()
               .optional()
               .describe("The section to put it in; null takes it out of its section."),
             skip: z.boolean().optional().describe("true leaves it out when presenting."),
+            after: z
+              .string()
+              .nullable()
+              .optional()
+              .describe(
+                "Present it right after this slide (null: first). It joins that slide's " +
+                  "section unless you give one.",
+              ),
           }),
         )
         .max(100)
         .optional(),
-      rename: z
-        .object({
-          from: z.string().describe("The section's current name."),
-          to: z
-            .string()
-            .max(60)
-            .optional()
-            .describe("Its new name. Leave out to remove the section; its slides stay."),
-        })
-        .optional()
-        .describe("Rename a whole section, with its label and title slide."),
+      sections: z
+        .array(
+          z.object({
+            title: z.string().min(1).max(120).describe("The section's name."),
+            slides: z
+              .array(z.string())
+              .max(60)
+              .optional()
+              .describe(
+                "Its slides, in order: they are put in the section and next to each other in " +
+                  "the deck, and slides of the section left out leave it. Needed to make a " +
+                  "new section. Don't list its title slide.",
+              ),
+            skip: z.boolean().optional().describe("Skip, or stop skipping, all of its slides."),
+            titleSlide: z
+              .boolean()
+              .optional()
+              .describe(
+                "true adds a slide showing just the section's name, first in the section " +
+                  "(placed beside it; nothing else moves); false deletes the one it has.",
+              ),
+            rename: z
+              .string()
+              .max(120)
+              .nullable()
+              .optional()
+              .describe("Its new name; null removes the section and keeps its slides."),
+          }),
+        )
+        .max(30)
+        .optional(),
     }),
   },
   {
     name: "add_elements",
     description:
       "Add shapes, text, arrows, lines and frames to a drawing at the coordinates you give: for " +
-      "notes and callouts on top of a drawing, or a layout the other tools can't make. For " +
-      "boxes and arrows use draw_diagram, and for rows and columns draw_table: they place " +
-      "things for you. Arrows " +
+      "notes and callouts on a drawing, or a layout the other tools can't make. For boxes and " +
+      "arrows draw_diagram places things for you, and for rows and columns draw_table. Arrows " +
       "attach to shapes named by `from`/`to`, whether made in this call or already in the " +
-      "drawing (ids from read_drawing_json), so they follow the shapes when moved. By default the " +
-      "new elements are moved as a group beside the existing drawing, unless an arrow or a frame " +
-      'connects them to it; pass placement "exact" to keep your coordinates (for example to ' +
-      "annotate existing elements). Every frame is a slide: to turn part of a drawing into one, " +
-      "add a frame with the ids of what is there as its `children`.",
+      "drawing (ids from read_drawing_json), so they follow the shapes when moved. Every frame " +
+      "is a slide: to turn part of a drawing into one, add a frame with the ids of what is " +
+      "there as its `children`. `inView` in the reply says whether the user can see what was " +
+      "added.",
     inputSchema: z.object({
       tabId,
       elements: z.array(elementSpec).min(1).max(200),
-      placement: z.enum(["auto", "exact"]).optional(),
+      placement: z
+        .enum(["exact", "auto"])
+        .optional()
+        .describe(
+          '"exact" (default) keeps your coordinates. "auto" moves the new elements as a group ' +
+            "beside the existing drawing, unless an arrow or a frame connects them to it.",
+        ),
     }),
   },
   {
@@ -519,9 +527,10 @@ const TOOLS = [
   },
   {
     name: "delete_elements",
+    annotations: { destructiveHint: true },
     description:
-      "Delete elements by id. Deleting a shape also deletes its label; deleting a frame keeps " +
-      "what was in it.",
+      "Delete elements by id. Deleting a shape also deletes its label. A frame's id means the " +
+      "slide: deleting it deletes everything in it.",
     inputSchema: z.object({ tabId, ids: z.array(z.string()).min(1).max(500) }),
   },
   {
@@ -630,6 +639,7 @@ const TOOLS = [
   },
   {
     name: "close_tab",
+    annotations: { destructiveHint: true },
     description:
       "Close an empty Untitled tab, such as one you got from new_tab and then didn't draw in. " +
       "Fails for a tab with a file or any content, and for the window's only tab. Another " +

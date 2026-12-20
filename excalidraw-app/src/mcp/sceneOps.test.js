@@ -10,9 +10,6 @@ const {
   drawTable,
   layoutDiagram,
   outlineDrawing,
-  reviewDiagram,
-  reviewElements,
-  reviewTable,
   summarizeElements,
   updateElements,
   wrapLabel,
@@ -417,8 +414,12 @@ describe("richer drawing", () => {
 
   it("asks for positions except on frames sized by their children", () => {
     expect(() => addElements([], [{ id: "x", type: "rectangle", width: 10, height: 10 }])).toThrow(
-      /needs x and y/,
+      /Element "x" needs x and y/,
     );
+    // one without an id is named by its place in the list, not by an id made up for it
+    expect(() =>
+      addElements([], [box("a", 0, 0), { type: "frame", label: "Slide", width: 10, height: 10 }]),
+    ).toThrow(/Element 2 \(frame\) needs x and y/);
     expect(() => addElements([], [{ id: "f", type: "frame", children: ["missing"] }])).toThrow(
       /neither in this call nor in the drawing/,
     );
@@ -698,9 +699,12 @@ describe("frames as slides", () => {
     expect(() => updateElements(scene, [{ id: "c", frameId: "a" }])).toThrow(/not a frame/);
   });
 
-  it("keeps what was in a deleted frame", () => {
+  it("deletes a frame as a slide: what is in it goes too", () => {
     const elements = deleteElements(framed(), ["s"]);
-    expect(get(elements, "a")).toMatchObject({ isDeleted: false, frameId: null });
+    expect(get(elements, "s").isDeleted).toBe(true);
+    expect(get(elements, "a").isDeleted).toBe(true);
+    // what is outside it stays
+    expect(get(elements, "c").isDeleted).toBe(false);
   });
 });
 
@@ -764,14 +768,11 @@ describe("a diagram as a slide", () => {
     expect(arrow.startBinding.elementId).toBe("slide-1:sure");
   });
 
-  it("outlines the one highlighted box in red, and objects to several", () => {
+  it("outlines the one highlighted box in red", () => {
     const nodes = [{ id: "a", highlight: true }, { id: "b" }];
     const all = byId(drawDiagram([], { title: "T", nodes }).elements);
     expect(all.get("slide-1:a")).toMatchObject({ strokeColor: "#e03131", strokeWidth: 4 });
     expect(all.get("slide-1:b").strokeColor).toBe("#1e1e1e");
-    expect(reviewDiagram({ nodes })).toEqual([]);
-    const many = ["a", "b", "c"].map((id) => ({ id, highlight: true }));
-    expect(reviewDiagram({ nodes: many })[0]).toMatch(/3 boxes are highlighted/);
   });
 
   it("draws a second slide beside the first, with the same node ids", () => {
@@ -792,6 +793,56 @@ describe("a diagram as a slide", () => {
       "slide-2",
       "slide-3",
     ]);
+  });
+
+  it("redraws only what it drew: a note added to the slide by hand stays", () => {
+    const drawn = drawDiagram([], flow).elements;
+    const frame = byId(drawn).get("slide-1");
+    const withNote = addElements(
+      drawn,
+      [
+        {
+          id: "mine",
+          type: "text",
+          x: frame.x + 10,
+          y: frame.y + frame.height + 40,
+          text: "Ask Sam",
+        },
+        {
+          id: "box",
+          type: "rectangle",
+          x: frame.x + 10,
+          y: frame.y + frame.height + 90,
+          label: "Mine",
+        },
+      ].map((spec) => ({ ...spec, frameId: "slide-1" })),
+      { placement: "exact" },
+    ).elements;
+    const redraw = { replace: "slide-1", nodes: [{ id: "ticket", label: "Ticket" }] };
+    const live = (elements) => byId(elements.filter((e) => !e.isDeleted));
+    const after = live(drawDiagram(withNote, redraw).elements);
+    expect(after.has("slide-1:work")).toBe(false);
+    expect(after.get("mine")).toMatchObject({ text: "Ask Sam", frameId: "slide-1" });
+    expect(after.get("box").frameId).toBe("slide-1");
+    expect([...after.values()].filter((e) => e.containerId === "box")).toHaveLength(1);
+    // the frame still holds it
+    const redrawn = after.get("slide-1");
+    expect(redrawn.y + redrawn.height).toBeGreaterThan(
+      after.get("box").y + after.get("box").height,
+    );
+    // a slide drawn before its elements were marked: its own ids say what the tool drew
+    const unmarked = withNote.map((e) => {
+      if (!e.customData?.drawn) return e;
+      return { ...e, customData: { ...e.customData, drawn: undefined } };
+    });
+    const legacy = live(drawDiagram(unmarked, redraw).elements);
+    expect(legacy.has("mine")).toBe(true);
+    expect([...legacy.keys()].filter((id) => id.startsWith("slide-1:"))).toEqual([
+      "slide-1:ticket",
+    ]);
+    expect([...legacy.values()].filter((e) => e.frameId === "slide-1")).toHaveLength(
+      [...after.values()].filter((e) => e.frameId === "slide-1").length,
+    );
   });
 
   it("redraws a slide in place, keeping the frame and dropping what was in it", () => {
@@ -844,45 +895,6 @@ describe("a diagram as a slide", () => {
   });
 });
 
-describe("advice on what was drawn", () => {
-  it("is empty for a short, small diagram", () => {
-    expect(
-      reviewDiagram({
-        nodes: [{ id: "a", label: "Agent drafts report" }, { id: "b" }],
-        edges: [{ from: "a", to: "b", label: "yes" }],
-      }),
-    ).toEqual([]);
-  });
-
-  it("names wordy labels and crowded slides", () => {
-    const advice = reviewDiagram({
-      nodes: [
-        { id: "a", label: "Two stories fit: another account joined, or it was a preview" },
-        ...Array.from({ length: 12 }, (_, i) => ({ id: `n${i}` })),
-      ],
-      edges: [{ from: "a", to: "n0", label: "if the records settle it" }],
-    });
-    expect(advice).toHaveLength(3);
-    expect(advice[0]).toMatch(/over 6 words: "a"/);
-    expect(advice[1]).toMatch(/a -> n0/);
-    expect(advice[2]).toMatch(/13 boxes/);
-  });
-
-  it("points hand-placed flows at draw_diagram, and counts words and loose arrows", () => {
-    const boxes = Array.from({ length: 4 }, (_, i) =>
-      box(`b${i}`, i * 200, 0, "Two stories fit: another account joined, or it was a preview"),
-    );
-    const arrows = Array.from({ length: 3 }, (_, i) => ({ type: "arrow", x: i * 200, y: 0 }));
-    const advice = reviewElements([...boxes, ...arrows]);
-    expect(advice[0]).toMatch(/draw_diagram/);
-    expect(advice[1]).toMatch(/4 boxes hold more than 8 words/);
-    expect(advice[2]).toMatch(/3 arrows are not attached/);
-    expect(reviewElements([box("a", 0, 0, "A note"), { type: "text", x: 0, y: 0 }])).toEqual([]);
-    const page = reviewElements([{ type: "text", x: 0, y: 0, text: "word ".repeat(121) }]);
-    expect(page[0]).toMatch(/121 words/);
-  });
-});
-
 describe("outlineDrawing", () => {
   it("lists the slides with how much each holds, and what is outside them", () => {
     const slide = drawDiagram([], {
@@ -928,13 +940,6 @@ describe("notes beside nodes", () => {
     expect(note.y).toBeGreaterThan(a.y + a.height);
     expect(a.y + a.height / 2).toBeCloseTo(b.y + b.height / 2);
   });
-
-  it("are kept to a line", () => {
-    const wordy = [
-      { id: "a", note: "one two three four five six seven eight nine ten eleven twelve more" },
-    ];
-    expect(reviewDiagram({ nodes: wordy })[0]).toMatch(/Notes over 12 words: "a"/);
-  });
 });
 
 describe("a table as a slide", () => {
@@ -963,16 +968,6 @@ describe("a table as a slide", () => {
     expect(history.backgroundColor).toBeUndefined();
     // an empty cell is left out
     expect(cells.has("slide-1:r2c2")).toBe(false);
-  });
-
-  it("asks for shorter cells and fewer rows", () => {
-    expect(reviewTable(table)).toEqual([]);
-    const advice = reviewTable({
-      columns: ["A"],
-      rows: Array.from({ length: 9 }, () => ["one two three four five six seven eight nine"]),
-    });
-    expect(advice[0]).toMatch(/9 cells hold more than 8 words/);
-    expect(advice[1]).toMatch(/9 rows by 1 columns/);
   });
 });
 
@@ -1048,88 +1043,110 @@ describe("arrangeSlides", () => {
       .filter((e) => !e.isDeleted && e.customData?.sectionLabel)
       .map((e) => [e.text, e.x, e.y]);
 
-  it("groups the deck into sections, each a row under its name", () => {
+  // the two calls an agent makes to group a deck: say what is in each section, then lay it out
+  const group = (elements, sections) =>
+    arrangeSlides(updateSlides(elements, { sections }).elements);
+
+  it("lays each section out as a row under its name", () => {
     const before = deck();
     const top = Math.min(
       ...frames(before)
         .values()
         .map((f) => f.y),
     );
-    const { elements, ids } = arrangeSlides(before, {
-      sections: [
-        { title: "Story", slides: ["slide-3", "slide-1"] },
-        { title: "Reference", slides: ["slide-4"], skip: true },
-      ],
-    });
-    expect(ids).toEqual(["slide-3", "slide-1", "slide-4", "slide-2"]);
+    const { elements, ids } = group(before, [
+      { title: "Story", slides: ["slide-3", "slide-1"] },
+      { title: "Reference", slides: ["slide-4"], skip: true },
+    ]);
+    // a section's slides come together in the order given, where its first slide was
+    expect(ids).toEqual(["slide-2", "slide-3", "slide-1", "slide-4"]);
     expect(brief(elements)).toEqual([
+      ["slide-2", "Two", undefined, undefined],
       ["slide-3", "Three", "Story", undefined],
       ["slide-1", "One", "Story", undefined],
       ["slide-4", "Four", "Reference", true],
-      ["slide-2", "Two", undefined, undefined],
     ]);
     const at = frames(elements);
-    const [third, first, fourth, second] = ids.map((id) => at.get(id));
+    const [second, third, first, fourth] = ids.map((id) => at.get(id));
+    expect(second.y).toBe(top);
     expect(first.y).toBe(third.y);
-    expect(fourth.x).toBe(third.x);
+    expect(third.x).toBe(second.x);
+    expect(third.y).toBeGreaterThan(second.y + second.height);
     expect(fourth.y).toBeGreaterThan(third.y + Math.max(third.height, first.height));
-    expect(second.y).toBeGreaterThan(fourth.y + fourth.height);
     // each name sits above its row, clear of the slides
     const labels = labelsOf(elements);
     expect(labels.map(([text]) => text)).toEqual(["Story", "Reference"]);
-    expect(labels[0]).toEqual(["Story", third.x, top]);
+    expect(labels[0][1]).toBe(third.x);
     expect(labels[0][2]).toBeLessThan(third.y - 40);
     expect(labels[1][2]).toBeLessThan(fourth.y - 40);
     expect(outlineDrawing(elements).unframed.words).toBe(0);
-    // arranged again, the labels are replaced, not added to
-    const again = arrangeSlides(elements, {
-      sections: [{ title: "Story", slides: ["slide-3", "slide-1", "slide-4"], skip: false }],
-    }).elements;
-    expect(labelsOf(again).map(([text]) => text)).toEqual(["Story"]);
-    expect(brief(again).map(([, , section, skipped]) => [section, skipped])).toEqual([
-      ["Story", undefined],
-      ["Story", undefined],
-      ["Story", undefined],
-      [undefined, undefined],
+    // arranged again with nothing said, the deck keeps its sections and nothing moves
+    const again = arrangeSlides(elements);
+    const places = (all) => [...frames(all).values()].map((f) => [f.id, f.x, f.y]);
+    expect(places(again.elements)).toEqual(places(elements));
+    expect(labelsOf(again.elements)).toEqual(labels);
+    expect(brief(again.elements)).toEqual(brief(elements));
+    // rows given by hand keep the sections too
+    const byHand = arrangeSlides(elements, { rows: [["slide-3", "slide-1", "slide-4"]] });
+    expect(brief(byHand.elements).map(([id, , section]) => [id, section])).toEqual([
+      ["slide-3", "Story"],
+      ["slide-1", "Story"],
+      ["slide-4", "Reference"],
+      ["slide-2", undefined],
     ]);
   });
 
-  it("gives a section a title slide once, and takes it away again", () => {
-    const sections = [{ title: "Story", slides: ["slide-2", "slide-1"], divider: true }];
-    const first = arrangeSlides(deck(), { sections });
-    const titleId = first.ids[0];
-    expect(first.ids).toEqual([titleId, "slide-2", "slide-1", "slide-3", "slide-4"]);
-    expect(brief(first.elements)[0]).toEqual([titleId, "Story", "Story", undefined]);
-    const at = frames(first.elements);
+  it("gives a section a title slide without moving the others, and takes it away", () => {
+    const grouped = group(deck(), [{ title: "Story", slides: ["slide-2", "slide-1"] }]).elements;
+    expect(labelsOf(grouped).map(([text]) => text)).toEqual(["Story"]);
+    const places = (all) => new Map([...frames(all).values()].map((f) => [f.id, [f.x, f.y]]));
+    const titled = updateSlides(grouped, { sections: [{ title: "Story", titleSlide: true }] });
+    const [titleId] = outlineDrawing(titled.elements).slides.map((slide) => slide.id);
+    expect(outlineDrawing(titled.elements).slides[0]).toMatchObject({
+      title: "Story",
+      section: "Story",
+      titleSlide: true,
+    });
+    for (const [id, place] of places(grouped))
+      expect(places(titled.elements).get(id)).toEqual(place);
+    // the title slide names the row, so the label over it goes
+    expect(labelsOf(titled.elements)).toEqual([]);
+    expect(titled.elements.find((e) => e.frameId === titleId).text).toBe("Story");
+    // asked for again, there is still one; laid out, it leads its row
+    const twice = updateSlides(titled.elements, {
+      sections: [{ title: "Story", titleSlide: true }],
+    });
+    expect(outlineDrawing(twice.elements).slides.filter((slide) => slide.titleSlide)).toHaveLength(
+      1,
+    );
+    const laid = arrangeSlides(titled.elements);
+    expect(laid.ids.slice(0, 3)).toEqual([titleId, "slide-2", "slide-1"]);
+    const at = frames(laid.elements);
     expect(at.get(titleId).y).toBe(at.get("slide-2").y);
     expect(at.get("slide-2").x).toBeGreaterThan(at.get(titleId).x + at.get(titleId).width);
-    const words = first.elements.find((e) => e.frameId === titleId);
-    expect(words.text).toBe("Story");
-    // the title slide names the row, so no label is drawn over it
-    expect(labelsOf(first.elements)).toEqual([]);
-    expect(words.x).toBeGreaterThan(at.get(titleId).x);
-    // asked for again, or not mentioned, it is kept; refused, it goes
-    const same = arrangeSlides(first.elements, { sections });
-    expect(same.ids).toEqual(first.ids);
-    // and arranging the same way twice moves nothing
-    const places = (elements) => [...frames(elements).values()].map((f) => [f.id, f.x, f.y]);
-    expect(places(same.elements)).toEqual(places(first.elements));
-    expect(labelsOf(same.elements)).toEqual(labelsOf(first.elements));
-    const kept = arrangeSlides(first.elements, {
-      sections: [{ title: "Story", slides: ["slide-1", "slide-2"] }],
+    expect(labelsOf(laid.elements)).toEqual([]);
+    // the section's slides can change around its title slide
+    const fewer = updateSlides(laid.elements, {
+      sections: [{ title: "Story", slides: ["slide-1"] }],
     });
-    expect(kept.ids.slice(0, 3)).toEqual([titleId, "slide-1", "slide-2"]);
-    const gone = arrangeSlides(first.elements, {
-      sections: [{ ...sections[0], divider: false }],
-    });
-    expect(gone.ids).toEqual(["slide-2", "slide-1", "slide-3", "slide-4"]);
-    expect(labelsOf(gone.elements).map(([text]) => text)).toEqual(["Story"]);
+    expect(brief(fewer.elements).map(([id, , section]) => [id, section])).toEqual([
+      [titleId, "Story"],
+      ["slide-1", "Story"],
+      ["slide-2", undefined],
+      ["slide-3", undefined],
+      ["slide-4", undefined],
+    ]);
+    const gone = updateSlides(laid.elements, { sections: [{ title: "Story", titleSlide: false }] });
+    expect(outlineDrawing(gone.elements).slides.map((slide) => slide.id)).toEqual([
+      "slide-2",
+      "slide-1",
+      "slide-3",
+      "slide-4",
+    ]);
   });
 
-  it("changes sections and skipping without moving slides", () => {
-    const before = arrangeSlides(deck(), {
-      sections: [{ title: "Story", slides: ["slide-1", "slide-2"], divider: true }],
-    }).elements;
+  it("changes a slide's section, skipping and place in the order without moving it", () => {
+    const before = group(deck(), [{ title: "Story", slides: ["slide-1", "slide-2"] }]).elements;
     const places = (elements) => [...frames(elements).values()].map((f) => [f.id, f.x, f.y]);
     const { elements } = updateSlides(before, {
       slides: [
@@ -1139,32 +1156,44 @@ describe("arrangeSlides", () => {
       ],
     });
     expect(places(elements)).toEqual(places(before));
-    expect(brief(elements).slice(1)).toEqual([
+    expect(brief(elements)).toEqual([
       ["slide-1", "One", "Story", undefined],
       ["slide-2", "Two", undefined, undefined],
       ["slide-3", "Three", "Story", undefined],
       ["slide-4", "Four", undefined, true],
     ]);
-    const renamed = updateSlides(before, { rename: { from: "Story", to: "The story" } }).elements;
-    expect(
-      brief(renamed)
-        .slice(0, 3)
-        .map(([, title, section]) => [title, section]),
-    ).toEqual([
-      ["The story", "The story"],
-      ["One", "The story"],
-      ["Two", "The story"],
+    // after another slide, it joins that slide's section; after nothing, it is first
+    const moved = updateSlides(before, { slides: [{ id: "slide-4", after: "slide-1" }] });
+    expect(places(moved.elements)).toEqual(places(before));
+    expect(brief(moved.elements).map(([id, , section]) => [id, section])).toEqual([
+      ["slide-1", "Story"],
+      ["slide-4", "Story"],
+      ["slide-2", "Story"],
+      ["slide-3", undefined],
     ]);
-    // a section named by a label has its label renamed
-    const labelled = arrangeSlides(deck(), {
-      sections: [{ title: "Story", slides: ["slide-1", "slide-2"] }],
-    }).elements;
-    const relabelled = updateSlides(labelled, { rename: { from: "Story", to: "The story" } });
-    expect(labelsOf(relabelled.elements).map(([text]) => text)).toEqual(["The story"]);
-    const removed = updateSlides(before, { rename: { from: "Story" } }).elements;
-    expect(brief(removed).every(([, , section]) => section === undefined)).toBe(true);
-    expect(labelsOf(removed)).toEqual([]);
-    expect(() => updateSlides(before, { rename: { from: "Nope", to: "x" } })).toThrow(/no section/);
+    const first = updateSlides(before, { slides: [{ id: "slide-4", after: null, section: null }] });
+    expect(outlineDrawing(first.elements).slides[0]).toMatchObject({ id: "slide-4" });
+    // a whole section: skipped, renamed (its label with it), removed
+    const skipped = updateSlides(before, { sections: [{ title: "Story", skip: true }] });
+    expect(brief(skipped.elements).map(([, , , skip]) => skip)).toEqual([
+      true,
+      true,
+      undefined,
+      undefined,
+    ]);
+    const renamed = updateSlides(before, { sections: [{ title: "Story", rename: "The story" }] });
+    expect(
+      brief(renamed.elements)
+        .slice(0, 2)
+        .map(([, , section]) => section),
+    ).toEqual(["The story", "The story"]);
+    expect(labelsOf(renamed.elements).map(([text]) => text)).toEqual(["The story"]);
+    const removed = updateSlides(before, { sections: [{ title: "Story", rename: null }] });
+    expect(brief(removed.elements).every(([, , section]) => section === undefined)).toBe(true);
+    expect(labelsOf(removed.elements)).toEqual([]);
+    expect(() => updateSlides(before, { sections: [{ title: "Nope", skip: true }] })).toThrow(
+      /no section called "Nope"/,
+    );
     expect(() => updateSlides(before, { slides: [{ id: "nope" }] })).toThrow(/not a slide/);
   });
 
