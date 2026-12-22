@@ -29,7 +29,8 @@ vi.mock("@excalidraw/excalidraw", async () => {
         onChange: () => () => {},
       });
     }, [excalidrawAPI, tabKey]);
-    return null;
+    // the element the real editor listens for keys on
+    return <div className="excalidraw-container" data-tab={tabKey} tabIndex={0} />;
   };
   return {
     Excalidraw: FakeExcalidraw,
@@ -591,6 +592,74 @@ describe("App: hidden tabs stay still", () => {
         tabs: expect.arrayContaining([expect.objectContaining({ id: firstTab, dirty: true })]),
       }),
     );
+  });
+});
+
+describe("App: the keyboard focus goes to the canvas", () => {
+  const scene = JSON.stringify({ elements: [], appState: {} });
+  const twoTabs = {
+    openTabs: {
+      blank: false,
+      openDialog: false,
+      tabs: [{ filePath: "/a.excalidraw" }, { filePath: "/b.excalidraw" }],
+      activeIndex: 0,
+    },
+    files: { "/a.excalidraw": scene, "/b.excalidraw": scene },
+  };
+  const shownCanvas = () => document.querySelector("div:not([inert]) > * .excalidraw-container");
+
+  it("focuses the canvas at launch, with no click", async () => {
+    await renderReady();
+    await waitFor(() => expect(document.activeElement).toBe(shownCanvas()));
+    expect(document.activeElement.className).toBe("excalidraw-container");
+  });
+
+  it("moves the focus to a tab's canvas when it is shown, and back again", async () => {
+    await renderReady(twoTabs);
+    await waitFor(() => expect(document.activeElement.className).toBe("excalidraw-container"));
+    const first = document.activeElement;
+
+    await act(async () => selectTabHandler({}, { number: 2 }));
+    await waitFor(() => expect(canvases.size).toBe(2));
+    await waitFor(() => expect(document.activeElement).not.toBe(first));
+    const second = document.activeElement;
+    expect(second.className).toBe("excalidraw-container");
+    expect(second.closest("[inert]")).toBeNull();
+    expect(first.closest("[inert]")).not.toBeNull();
+
+    await act(async () => selectTabHandler({}, { number: 1 }));
+    await waitFor(() => expect(document.activeElement).toBe(first));
+  });
+
+  it("keeps the focus on the canvas when a tab is picked with the mouse", async () => {
+    await renderReady(twoTabs);
+    await waitFor(() => expect(document.activeElement.className).toBe("excalidraw-container"));
+    const tab = screen.getAllByRole("tab")[1];
+    // the tab button doesn't take the focus on the way
+    expect(fireEvent.mouseDown(tab)).toBe(false);
+    await act(async () => fireEvent.click(tab));
+    await waitFor(() => expect(canvases.size).toBe(2));
+    await waitFor(() => expect(document.activeElement.closest("[inert]")).toBeNull());
+    expect(document.activeElement.className).toBe("excalidraw-container");
+  });
+
+  it("gives the focus back to the canvas when the window returns from another app", async () => {
+    await renderReady();
+    await waitFor(() => expect(document.activeElement.className).toBe("excalidraw-container"));
+    const canvas = document.activeElement;
+    canvas.blur();
+    expect(document.activeElement).toBe(document.body);
+    act(() => void window.dispatchEvent(new window.FocusEvent("focus")));
+    expect(document.activeElement).toBe(canvas);
+  });
+
+  it("leaves the focus on a tab reached with the keyboard", async () => {
+    await renderReady(twoTabs);
+    await waitFor(() => expect(document.activeElement.className).toBe("excalidraw-container"));
+    const tab = screen.getAllByRole("tab")[0];
+    tab.focus();
+    act(() => void window.dispatchEvent(new window.FocusEvent("focus")));
+    expect(document.activeElement).toBe(tab);
   });
 });
 

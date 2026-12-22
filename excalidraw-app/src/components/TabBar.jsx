@@ -133,6 +133,9 @@ const TabBar = ({ theme, tabs, activeId, claudeTabs, trafficLights, onSelect, on
       aria-label="Drawings"
       className={`drawing-tabs drawing-tabs-${theme === "dark" ? "dark" : "light"}`}
       data-shortcuts={commandHeld ? "true" : "false"}
+      // A click here leaves the keyboard focus where it was, on the canvas, so a tool key works
+      // straight after picking a tab. The Tab key still reaches these buttons.
+      onMouseDown={(event) => event.preventDefault()}
       style={{
         height: TITLE_BAR_HEIGHT,
         paddingLeft: trafficLights ? TRAFFIC_LIGHT_INSET : 8,

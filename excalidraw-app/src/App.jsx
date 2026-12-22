@@ -35,14 +35,12 @@ const hiddenLayer = {
   pointerEvents: "none",
 };
 
+// inert is set as the layer renders, not in an effect: the canvas takes the keyboard focus in an
+// effect of its own, which runs first and can't focus anything in a layer that is still inert
 const CanvasLayer = ({ active, children }) => {
-  const ref = useRef(null);
-  useEffect(() => {
-    if (ref.current) ref.current.inert = !active;
-  }, [active]);
   return (
     <div
-      ref={ref}
+      inert={!active}
       aria-hidden={active ? undefined : true}
       style={active ? shownLayer : hiddenLayer}
     >

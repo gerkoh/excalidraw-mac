@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import useAutoSave from "../hooks/useAutoSave";
+import useCanvasFocus from "../hooks/useCanvasFocus";
 import useCanvasRelease from "../hooks/useCanvasRelease";
 import useFileOperations from "../hooks/useFileOperations";
 import { useLibraryBinding } from "../hooks/useLibrary";
@@ -172,9 +173,15 @@ const TabCanvas = memo(function TabCanvas({
   );
 
   const focusCanvas = useCallback(
-    () => containerRef.current?.querySelector(".excalidraw-container")?.focus(),
+    () =>
+      containerRef.current?.querySelector(".excalidraw-container")?.focus({ preventScroll: true }),
     [],
   );
+  useCanvasFocus({
+    enabled: active && !presenting && Boolean(excalidrawAPI) && !formulas.dialog,
+    focusCanvas,
+    slidesShown,
+  });
 
   const endPresentation = useCallback(
     (slideId) => {
