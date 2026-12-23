@@ -1,0 +1,210 @@
+// Runs a copy of the app that nobody sees, to try a change by hand without taking over the
+// screen or the keyboard of whoever is at the computer:
+//
+//   npm run try -- start [path/to/excalidraw-mac.app]   a copy with a throwaway data folder
+//   npm run try -- call list_tabs '{}'                  one of Claude's tools, over its socket
+//   npm run try -- eval 'return document.title'         code in the page
+//   npm run try -- shot /tmp/x.png [css selector]       a picture of the page, or of one part
+//   npm run try -- click 400 300 [2]                    a click (or double-click) in the page
+//   npm run try -- key Escape                           a key press in the page
+//   npm run try -- stop                                 quits it and deletes its data
+//
+// The copy is started with --test-in-background (electron/backgroundRun.js): its window is
+// transparent and never comes forward. Pictures come from the page itself, not the screen.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// short: a Unix socket path must fit in 104 bytes
+const home = path.join(os.tmpdir(), "xtry");
+const stateFile = path.join(home, "state.json");
+const [command, ...args] = process.argv.slice(2);
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const until = async (what, probe, timeoutMs = 20000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const value = await probe();
+      if (value) return value;
+    } catch {
+      // not there yet
+    }
+    await delay(100);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+};
+
+const readState = () => {
+  if (!fs.existsSync(stateFile)) throw new Error("No copy is running: npm run try -- start");
+  return JSON.parse(fs.readFileSync(stateFile, "utf8"));
+};
+
+// One request to the app over the socket Claude's tools use.
+const call = (socketPath, method, params = {}) =>
+  new Promise((resolve, reject) => {
+    const socket = net.createConnection(socketPath);
+    let buffer = "";
+    socket.setEncoding("utf8");
+    socket.setTimeout(20000, () => socket.destroy(new Error(`${method}: no answer`)));
+    socket.on("connect", () => socket.write(`${JSON.stringify({ id: 1, method, params })}\n`));
+    socket.on("data", (chunk) => {
+      buffer += chunk;
+      const end = buffer.indexOf("\n");
+      if (end === -1) return;
+      socket.destroy();
+      const reply = JSON.parse(buffer.slice(0, end));
+      if (reply.error) reject(new Error(reply.error.message));
+      else resolve(reply.result);
+    });
+    socket.on("error", reject);
+  });
+
+// A DevTools session with the page.
+const connect = async ({ userData }) => {
+  const port = fs.readFileSync(path.join(userData, "DevToolsActivePort"), "utf8").split("\n")[0];
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const ws = new WebSocket(targets.find((entry) => entry.type === "page").webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = () => reject(new Error("could not attach to the page"));
+  });
+  let nextId = 1;
+  const pending = new Map();
+  ws.onmessage = ({ data }) => {
+    const { id, result, error } = JSON.parse(data);
+    if (!id) return;
+    const { resolve, reject } = pending.get(id);
+    pending.delete(id);
+    if (error) reject(new Error(error.message));
+    else resolve(result);
+  };
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  // a window that is never in front has no keyboard focus of its own
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const evaluate = async (expression) => {
+    const { result, exceptionDetails } = await send("Runtime.evaluate", {
+      expression: `(async () => { ${expression} })()`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (exceptionDetails) {
+      throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    }
+    return result.value;
+  };
+  return { send, evaluate, close: () => ws.close() };
+};
+
+const commands = {
+  async start(appPath = path.join(repoRoot, `dist/mac-${process.arch}/excalidraw-mac.app`)) {
+    if (fs.existsSync(stateFile)) await commands.stop();
+    const userData = path.join(home, "ud");
+    fs.mkdirSync(userData, { recursive: true });
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = spawn(
+      path.join(path.resolve(appPath), "Contents/MacOS/excalidraw-mac"),
+      [
+        `--user-data-dir=${userData}`,
+        "--remote-debugging-port=0",
+        "--test-in-background",
+        // a window nobody sees is otherwise slowed down
+        "--disable-renderer-backgrounding",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-background-timer-throttling",
+      ],
+      { env, detached: true, stdio: "ignore" },
+    );
+    child.unref();
+    const state = { pid: child.pid, userData, socket: path.join(userData, "mcp.sock") };
+    fs.writeFileSync(stateFile, JSON.stringify(state));
+    const { tabs } = await until("the app to answer", () => call(state.socket, "list_tabs"));
+    console.log(JSON.stringify({ ...state, tabs }, null, 2));
+  },
+
+  async stop() {
+    const { pid } = readState();
+    try {
+      process.kill(pid, "SIGTERM");
+      await until("the app to quit", () => {
+        try {
+          process.kill(pid, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      });
+    } catch {
+      // already gone
+    }
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  },
+
+  async call(method, json = "{}") {
+    console.log(JSON.stringify(await call(readState().socket, method, JSON.parse(json)), null, 2));
+  },
+
+  async eval(expression) {
+    const page = await connect(readState());
+    console.log(JSON.stringify(await page.evaluate(expression), null, 2));
+    page.close();
+  },
+
+  async shot(file, selector) {
+    if (!file) throw new Error("shot needs a file to write");
+    const page = await connect(readState());
+    const clip = selector
+      ? await page.evaluate(`
+          const node = document.querySelector(${JSON.stringify(selector)});
+          if (!node) throw new Error("Nothing matches ${selector.replaceAll('"', "'")}");
+          const { x, y, width, height } = node.getBoundingClientRect();
+          return { x, y, width, height, scale: 1 };
+        `)
+      : undefined;
+    const { data } = await page.send("Page.captureScreenshot", { format: "png", clip });
+    fs.writeFileSync(file, Buffer.from(data, "base64"));
+    page.close();
+    console.log(file);
+  },
+
+  async click(x, y, count = "1") {
+    const page = await connect(readState());
+    const at = { x: Number(x), y: Number(y), button: "left" };
+    for (let clickCount = 1; clickCount <= Number(count); clickCount += 1) {
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await page.send("Input.dispatchMouseEvent", { type, ...at, clickCount });
+      }
+    }
+    page.close();
+  },
+
+  async key(name) {
+    const page = await connect(readState());
+    const codes = { Escape: 27, Enter: 13, Tab: 9, Backspace: 8 };
+    const key = { key: name, code: name, windowsVirtualKeyCode: codes[name] ?? 0 };
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    page.close();
+  },
+};
+
+if (!commands[command]) {
+  console.error(`Use one of: ${Object.keys(commands).join(", ")}`);
+  process.exit(2);
+}
+try {
+  await commands[command](...args);
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}

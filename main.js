@@ -86,6 +86,16 @@ const {
 } = require("./electron/config");
 const { writeFileAtomic } = require("./electron/atomicWrite");
 const {
+  backgroundWindowOptions,
+  hideFromDock,
+  isBackgroundRun,
+  showInBackground,
+} = require("./electron/backgroundRun");
+
+// A copy started by a test (scripts/smoke.mjs) while the user works: unseen and never in front.
+const inBackground = isBackgroundRun();
+if (inBackground) hideFromDock(app);
+const {
   registerLibraryProtocolClient,
   createLibraryInstallQueue,
   handleLibraryInstallUrl,
@@ -390,12 +400,14 @@ const createWindow = ({ blank = false, openDialog = false } = {}) => {
     // The renderer draws the tabs in the title-bar row. hiddenInset keeps the
     // traffic lights and drops the centered window title, which would repeat the tab.
     ...windowChromeOptions(),
+    ...(inBackground && backgroundWindowOptions()),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
     },
   });
 
-  if (maximized) win.maximize();
+  if (inBackground) showInBackground(win);
+  else if (maximized) win.maximize();
 
   // remembered for the next launch: after a resize/move settles, and on close
   const boundsPersister = createBoundsPersister({

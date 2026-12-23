@@ -187,6 +187,9 @@ const connectPage = async () => {
       pending.set(id, { resolve, reject });
       ws.send(JSON.stringify({ id, method, params }));
     });
+  // the page is told it has the keyboard, which a window that is never in front would not:
+  // what follows the focus (a text box opening, a field taking what is typed) works as usual
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   // both replay what was logged before we attached
   await send("Runtime.enable");
   await send("Log.enable");
@@ -214,9 +217,12 @@ const launch = async () => {
     "--disable-backgrounding-occluded-windows",
     "--disable-background-timer-throttling",
   ];
+  // unseen and never in front, so a run doesn't take over the screen or the keyboard of
+  // whoever is at the computer; SMOKE_SHOW=1 shows the window, to watch a run
+  const quiet = process.env.SMOKE_SHOW ? [] : ["--test-in-background"];
   const child = spawn(
     binary,
-    [`--user-data-dir=${userData}`, "--remote-debugging-port=0", ...awake],
+    [`--user-data-dir=${userData}`, "--remote-debugging-port=0", ...awake, ...quiet],
     {
       env: cleanEnv(),
       stdio: ["ignore", "ignore", "pipe"],

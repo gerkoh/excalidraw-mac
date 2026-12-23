@@ -438,18 +438,19 @@ If no file is open (an untitled drawing), nothing is auto-saved. Use ⌘S to pic
 
 ### Scripts
 
-| Command                | Description                                       |
-| ---------------------- | ------------------------------------------------- |
-| `npm start`            | Launch the Electron app (requires a prior build)  |
-| `npm run build`        | Build the renderer app for production             |
-| `npm run dmg`          | Package the app and a DMG (`scripts/package.mjs`) |
-| `npm run smoke`        | Test the packaged app (see [Testing](#testing))   |
-| `npm run compile`      | Lint → Test → Format → Build → Package DMG        |
-| `npm run lint`         | Run ESLint                                        |
-| `npm run format`       | Run Prettier                                      |
-| `npm run format:check` | Check formatting without writing (used in CI)     |
-| `npm test`             | Run the unit tests once                           |
-| `npm run test:watch`   | Run the unit tests in watch mode                  |
+| Command                | Description                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| `npm start`            | Launch the Electron app (requires a prior build)                                |
+| `npm run build`        | Build the renderer app for production                                           |
+| `npm run dmg`          | Package the app and a DMG (`scripts/package.mjs`)                               |
+| `npm run smoke`        | Test the packaged app (see [Testing](#testing))                                 |
+| `npm run try`          | Run an unseen copy of the app to try a change by hand (see [Testing](#testing)) |
+| `npm run compile`      | Lint → Test → Format → Build → Package DMG                                      |
+| `npm run lint`         | Run ESLint                                                                      |
+| `npm run format`       | Run Prettier                                                                    |
+| `npm run format:check` | Check formatting without writing (used in CI)                                   |
+| `npm test`             | Run the unit tests once                                                         |
+| `npm run test:watch`   | Run the unit tests in watch mode                                                |
 
 ### Testing
 
@@ -460,7 +461,9 @@ Unit tests use [Vitest](https://vitest.dev/) and sit next to the code they cover
 
 Unit tests never launch Electron or touch your real drawings or electron-store. File I/O tests write to a temp directory.
 
-`npm run smoke` covers what they can't: it runs the packaged app from `dist/` (after `npm run build && npm run dmg`) and checks drawing, autosave, formulas, exports, tab restore, the MCP bridge and the protections in [#6](#6-security). It uses a copy of the app with throwaway data and drawings, so it is safe to run while your own app is open.
+`npm run smoke` covers what they can't: it runs the packaged app from `dist/` (after `npm run build && npm run dmg`) and checks drawing, autosave, formulas, exports, tab restore, the MCP bridge and the protections in [#6](#6-security). It uses a copy of the app with throwaway data and drawings, so it is safe to run while your own app is open. The copy runs unseen (`--test-in-background`, see `electron/backgroundRun.js`): its window is transparent, never comes to the front and takes neither the keyboard nor the mouse, so you can keep working while it runs. `SMOKE_SHOW=1 npm run smoke` shows the window.
+
+`npm run try` runs the same kind of unseen copy to try a change by hand: `start [app]`, then `call <tool> '<json>'` for one of Claude's tools, `eval '<js>'` for code in the page, `click x y [2]`, `key Escape`, `shot file.png [selector]` for a picture of the page (not of the screen), and `stop`.
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, tests and the renderer build on every pull request and on pushes to `main`. Renovate only automerges once that check is green.
 
