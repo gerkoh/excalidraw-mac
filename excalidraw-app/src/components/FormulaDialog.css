@@ -283,10 +283,26 @@
   font-weight: 600;
 }
 
-.table-dialog-heading select {
+/* a column's two settings, each on a line of its own with what it sets in front */
+.table-dialog-setting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 190px;
+  margin-bottom: 3px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  text-align: left;
+}
+
+.table-dialog-setting span {
+  flex: 0 0 58px;
+  white-space: nowrap;
+}
+
+.table-dialog-setting select {
   flex: 1;
   padding: 3px 4px;
-  color: var(--fd-muted);
   font-size: 12px;
 }
 

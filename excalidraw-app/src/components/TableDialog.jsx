@@ -219,10 +219,10 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                         ×
                       </button>
                     </div>
-                    <div className="table-dialog-heading">
+                    <label className="table-dialog-setting" title={TYPE_HINT}>
+                      <span>Drawn as</span>
                       <select
                         aria-label={`Column ${at + 1} type`}
-                        title={TYPE_HINT}
                         value={column.type}
                         onChange={(event) =>
                           setDraft(setColumn(draft, at, { type: event.target.value }))
@@ -234,9 +234,11 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                           </option>
                         ))}
                       </select>
+                    </label>
+                    <label className="table-dialog-setting" title={CALCULATION_HINT}>
+                      <span>Under it</span>
                       <select
                         aria-label={`Column ${at + 1} calculation`}
-                        title={CALCULATION_HINT}
                         value={column.calculate ?? ""}
                         onChange={(event) =>
                           setDraft(
@@ -244,14 +246,14 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                           )
                         }
                       >
-                        <option value="">Nothing under it</option>
+                        <option value="">Nothing</option>
                         {CALCULATIONS.map((how) => (
                           <option key={how} value={how}>
                             {CALCULATION_LABELS[how]}
                           </option>
                         ))}
                       </select>
-                    </div>
+                    </label>
                   </th>
                 ))}
                 <th>
@@ -361,8 +363,8 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
             Row numbers
           </label>
           <span className="formula-dialog-hint">
-            Under each heading: how its cells are drawn, and a result to show under the column.
-            Click a row's number to highlight it. Cells copied from a spreadsheet can be pasted in.
+            "Under it" adds a row of results (a count, a sum) below the table. Click a row's number
+            to highlight it. Cells copied from a spreadsheet can be pasted in.
           </span>
         </div>
         <div className="formula-dialog-preview">
