@@ -62,8 +62,13 @@ const createServer = ({
         "The tools read, write or show, one job each. Read: read_drawing_json gives ids and " +
         "text (and what the user has selected or picked, which is what they mean by " +
         '"this"); view_drawing_image gives a picture for you to judge layout. Write: ' +
-        "draw_diagram (boxes and arrows) and draw_table (rows and columns) lay out one slide " +
-        "from its content and redraw it with replace; add_elements and update_elements place " +
+        "draw_diagram (boxes and arrows) lays out one slide from its content and redraws it " +
+        "with replace; insert_table is the tool for a table (things compared, steps and what " +
+        "each found, cases and outcomes, rows of data): one picture with coloured statuses, " +
+        "ticks, marked rows and totals, redrawn with replace; draw_table is only for a few " +
+        "cells that must each be a box of its own, for arrows to point at; insert_image, " +
+        "insert_math, insert_code and plot_graph put in a picture, a formula, code or a " +
+        "graph; add_elements and update_elements place " +
         "things where you say; update_slides sets sections, skipping and order; " +
         "arrange_slides lays the slides out in rows. Show: no write moves the user's view, " +
         "so they may not be looking at what you changed (`inView` in a reply says). Call " +

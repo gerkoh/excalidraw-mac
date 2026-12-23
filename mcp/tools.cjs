@@ -436,8 +436,11 @@ const TOOLS = [
   {
     name: "draw_table",
     description:
-      "Draw a table as one slide, for what is rows and columns rather than a flow: steps with " +
-      "what each found, options compared side by side, events in order. You give the cells; the " +
+      "Draw a small table as one slide with every cell a box of its own. Use it only when the " +
+      "cells have to be separate shapes: arrows point at single cells, or the user will " +
+      "restyle them one by one. For any other table (things compared, steps with what each " +
+      "found, cases and outcomes, rows of data) use insert_table, which draws one picture " +
+      "with coloured statuses, ticks, marked rows and totals. You give the cells; the " +
       "app sizes and places them. Redraw with `replace`, as with draw_diagram.",
     inputSchema: z.object({
       tabId,
@@ -709,9 +712,9 @@ const TOOLS = [
   {
     name: "insert_table",
     description:
-      "Put a general-purpose table into a drawing as one picture: things compared by their " +
-      "attributes, a log of steps and what each found, cases and their outcomes, or rows of " +
-      "data. Columns have a type that decides how cells are drawn: text (wraps), code (ids, " +
+      "The tool for a table. Puts a general-purpose table into a drawing as one picture: " +
+      "things compared by their attributes, a log of steps and what each found, cases and " +
+      "their outcomes, or rows of data. Columns have a type that decides how cells are drawn: text (wraps), code (ids, " +
       "tool names, dates: monospace), number (right-aligned, digits grouped), badge (a " +
       "coloured pill for a value from a small set, such as a status: the same value always " +
       "gets the same colour, and yes/ok/no/denied/medium/low get the colours they suggest) " +
@@ -722,9 +725,11 @@ const TOOLS = [
       "and `totalRows`. The picture keeps its table: read_drawing_json lists it with `table`, and " +
       "the user can double-click it to edit the cells themselves. " +
       "Without x/y it goes in the middle of the user's view, or with `frameId` under what " +
-      "that slide holds. To change a table, pass its id as `replace` with the full new table; " +
-      "it is redrawn in place, at the size the user gave it. Use draw_table instead when each " +
-      "cell should be a box of its own that arrows can point at. Each call is one undo step.",
+      "that slide holds; for a slide of its own, add a titled frame with add_elements first " +
+      "and pass its id. To change a table (a row added or taken out, a status changed, a " +
+      "total wanted), pass its id as `replace` with the full new table; " +
+      "it is redrawn in place, at the size the user gave it. Use draw_table instead only when " +
+      "each cell must be a box of its own that arrows can point at. Each call is one undo step.",
     inputSchema: z.object({
       tabId,
       kind: z
