@@ -137,8 +137,9 @@ undo all work unchanged. Only the current user can connect to the socket.
 
 `insert_image` is the one tool that reads a file for the agent. The MCP server reads it, not the
 app, so the file is read with the agent's own access, and the app is sent only its bytes (at most
-16 MB). The app then treats it like a pasted image: shrunk to 1440 px on its longer side, refused
-if still over 4 MB, and stored inside the drawing.
+16 MB). The app stores it inside the drawing, shrunk if its longer side is over `imageMaxSide`
+(see [Configuration](#configuration-configjson)), and shrunk further if it would still take over
+4 MB of the file.
 
 ## Presenting
 
@@ -364,11 +365,12 @@ Excalidraw's font code uses `new Function` in three places, which the policy blo
 | `defaultOpenDir`             | string  | (none)  | Default directory for file open/save dialogs (`~/` allowed); where Claude's `save_as` saves drawings; also where `export_image` writes if `exportDir` is unset |
 | `exportDir`                  | string  | (none)  | Folder for images from Claude's `export_image` (`~/` allowed), see [Exported images](#exported-images)                                                         |
 | `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back                                                                  |
+| `imageMaxSide`               | number  | 3840    | Longer side, in pixels, of an image Claude inserts with `insert_image`; a larger one is shrunk to this. Images you paste are shrunk to 1440 by Excalidraw      |
 | `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)                                                                       |
 
 `config.json` lives in the project folder. Set your options there before you build: `npm run compile` copies it into the app (`Contents/Resources/config.json`), so after changing it, rebuild and reinstall the DMG. With `npm start` the app reads the project file directly. The shipped file has no folder set (`"defaultOpenDir": ""`); put your own folder there.
 
-Window size, the auto-save options, `keepTextEditingOnAppSwitch` and `newDrawingDefaults` are read when the app starts; `defaultOpenDir` and `exportDir` are read each time they're used.
+Window size, the auto-save options, `keepTextEditingOnAppSwitch`, `imageMaxSide` and `newDrawingDefaults` are read when the app starts; `defaultOpenDir` and `exportDir` are read each time they're used.
 
 #### Launch check
 
@@ -376,7 +378,7 @@ Each launch `config.json` is checked, and anything wrong is reported in **one** 
 
 - **Not valid JSON:** the sheet shows the parser's error with its line and column, and the app runs with the built-in defaults.
 - **Unknown option** (such as `exportdir`): ignored, with the closest known option suggested ("Did you mean `exportDir`?").
-- **Wrong type or out of range** (such as `"windowWidth": "big"` or `"autoSaveIntervalMs": -5`): that option is ignored and its default used. Ranges: `windowWidth` 900–10000, `windowHeight` 400–10000, `autoSaveDebounceMs` 0–600000, `autoSaveIntervalMs` 0–3600000; folders must be a full path or start with `~/` (`""` means unset).
+- **Wrong type or out of range** (such as `"windowWidth": "big"` or `"autoSaveIntervalMs": -5`): that option is ignored and its default used. Ranges: `windowWidth` 900–10000, `windowHeight` 400–10000, `autoSaveDebounceMs` 0–600000, `autoSaveIntervalMs` 0–3600000, `imageMaxSide` 256–8192; folders must be a full path or start with `~/` (`""` means unset).
 - **`newDrawingDefaults`** is checked key by key with the same rules a new tab uses (see below).
 
 Keys starting with `_` or `//` are treated as comments and ignored, as are `$schema` and the retired `autoSaveCheckIntervalMs`. The schema (known options, types, ranges) is `CONFIG_SCHEMA` in `electron/config.js`, and a test checks that the repo's own `config.json` passes it.

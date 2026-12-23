@@ -337,6 +337,7 @@ export default function App() {
     saveTabTo: (tabId, filePath) => actionsRef.current.get(tabId)?.saveTo(filePath) ?? null,
     sessionLoaded: session !== null,
     activeId: session?.activeId,
+    config,
   });
 
   if (!session || theme === undefined || !configLoaded || slidesShown === null) return null;

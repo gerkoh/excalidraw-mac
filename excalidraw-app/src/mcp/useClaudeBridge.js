@@ -29,6 +29,7 @@ const useClaudeBridge = ({
   saveTabTo,
   sessionLoaded,
   activeId,
+  config,
 }) => {
   const apisRef = useRef(new Map());
   const reportersRef = useRef(new Map());
@@ -42,6 +43,7 @@ const useClaudeBridge = ({
   const openPathRef = useRef(openPath);
   const loadTabRef = useRef(loadTab);
   const saveTabToRef = useRef(saveTabTo);
+  const configRef = useRef(config);
   // tabId -> "editing" while the marker shows, "leaving" while it fades out.
   const [claudeTabs, setClaudeTabs] = useState(() => new Map());
   const [flash, setFlash] = useState(null);
@@ -50,6 +52,7 @@ const useClaudeBridge = ({
     openPathRef.current = openPath;
     loadTabRef.current = loadTab;
     saveTabToRef.current = saveTabTo;
+    configRef.current = config;
   });
 
   // One stable callback per tab, so TabCanvas's effect doesn't rerun on every render.
@@ -171,6 +174,7 @@ const useClaudeBridge = ({
 
     const ctx = {
       getSession: () => sessionRef.current,
+      getConfig: () => configRef.current,
       waitForApi,
       markClaudeEdit,
       outline,

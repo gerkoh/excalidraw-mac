@@ -44,6 +44,7 @@ describe("validateConfig", () => {
       defaultOpenDir: "~/Drawings",
       exportDir: "/Users/me/Exports",
       keepTextEditingOnAppSwitch: false,
+      imageMaxSide: 2560,
       newDrawingDefaults: { font: "Nunito", grid: true },
     };
     expect(validateConfig(valid)).toEqual({ config: valid, problems: [] });
@@ -57,12 +58,13 @@ describe("validateConfig", () => {
       autoSaveIntervalMs: -5,
       autoSaveDebounceMs: NaN,
       keepTextEditingOnAppSwitch: "yes",
+      imageMaxSide: 100,
       defaultOpenDir: "relative/folder",
       exportDir: 3,
       newDrawingDefaults: "Nunito",
     });
     expect(config).toEqual({});
-    expect(problems).toHaveLength(8);
+    expect(problems).toHaveLength(9);
     expect(problems[0]).toMatch(/windowWidth = "big" is invalid \(expected a number from 900/);
     expect(problems.join("\n")).toMatch(/autoSaveIntervalMs = -5/);
   });

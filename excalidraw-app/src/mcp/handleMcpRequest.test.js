@@ -706,7 +706,7 @@ describe("handleMcpRequest", () => {
         x: 30,
         y: 40,
       });
-      expect(ctx.loadImage).toHaveBeenCalledWith("AA", "image/png");
+      expect(ctx.loadImage).toHaveBeenCalledWith("AA", "image/png", {});
       const api = apis["tab-1"];
       expect(api.updates).toHaveLength(1);
       expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
@@ -777,6 +777,12 @@ describe("handleMcpRequest", () => {
       expect(image.frameId).toBe(slide);
       expect(image.y).toBeGreaterThan(find(`${slide}:r1c1`).y);
       expect(image.y + image.height).toBeLessThanOrEqual(frame.y + frame.height);
+    });
+
+    it("keeps the picture as large as config.json says", async () => {
+      ctx.getConfig = () => ({ imageMaxSide: 2560 });
+      await handleMcpRequest(ctx, "insert_image", { data: "AA", mimeType: "image/png" });
+      expect(ctx.loadImage).toHaveBeenCalledWith("AA", "image/png", { maxSide: 2560 });
     });
 
     it("changes nothing when the file can't be read as an image", async () => {

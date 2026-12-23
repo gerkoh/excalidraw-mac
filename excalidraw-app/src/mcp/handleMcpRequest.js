@@ -57,8 +57,9 @@ import { describeSelection, describeView, idsInView, selectionScopeIds } from ".
 //   markClaudeEdit(tabId, ids): void                      flashes the "Claude" marker on the tab
 //                                                         and outlines ids once the user sees it
 //   exportPng?(api): Promise<string>                      base64 PNG (injectable for tests)
-//   loadImage?(data, mimeType): Promise<{ file, width, height }>   an image file made ready
-//                                                         for the drawing (injectable for tests)
+//   getConfig?(): object | null                           config.json, as the app read it
+//   loadImage?(data, mimeType, { maxSide? }): Promise<{ file, width, height }>   an image file
+//                                                         made ready for the drawing (for tests)
 // }
 
 // What Claude is told when a full window can't take another tab. Nothing is replaced.
@@ -770,7 +771,11 @@ const handlers = {
   ) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
-    const { file, ...stored } = await (ctx.loadImage ?? loadImage)(data, mimeType);
+    // config.json `imageMaxSide`: how large a picture is kept
+    const maxSide = ctx.getConfig?.()?.imageMaxSide;
+    const { file, ...stored } = await (ctx.loadImage ?? loadImage)(data, mimeType, {
+      ...(maxSide !== undefined && { maxSide }),
+    });
     if (frameId !== undefined) await makeRoomForSlideData(ctx, tab.id);
     const scene = api.getSceneElementsIncludingDeleted();
     const note = imageNote({ description, source });

@@ -45,6 +45,8 @@ const CONFIG_SCHEMA = {
   defaultOpenDir: folder,
   exportDir: folder,
   keepTextEditingOnAppSwitch: boolean,
+  // the longer side, in pixels, of an image Claude inserts (excalidraw-app/src/mcp/imageInsert.js)
+  imageMaxSide: number(256, 8192),
   // checked key by key with the renderer's own rules (shared/newDrawingDefaults.mjs)
   newDrawingDefaults: {
     check: (value) => isPlainObject(value),

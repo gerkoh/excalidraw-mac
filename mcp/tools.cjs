@@ -711,8 +711,9 @@ const TOOLS = [
     description:
       "Put an image file into a drawing: a screenshot you took, a photo, a chart you rendered. " +
       "Pass the path of a PNG, JPEG, GIF or WebP file of at most 16 MB. The picture is copied " +
-      "into the drawing, so the file can be deleted afterwards; one over 1440 px on its longer " +
-      "side is shrunk to that, as when the user pastes one. Always give `description`: it is " +
+      "into the drawing, so the file can be deleted afterwards; one larger than the user " +
+      "allows (3840 px on its longer side unless they changed it) is shrunk, and `pixels` in " +
+      "the reply is the size kept. Always give `description`: it is " +
       "kept with the picture and read_drawing_json lists it, which is how you or another agent " +
       "later know what the picture shows without rendering it. Without x/y it goes in the " +
       "middle of the user's view, or with `frameId` under what that slide holds. Move, resize " +

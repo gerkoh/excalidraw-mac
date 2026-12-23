@@ -370,7 +370,10 @@ const checkFeatures = async (tabId, { evaluate }) => {
   await check("inserts an image file through the bridge, shrunk and described", async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-image-"));
     const file = path.join(folder, "wide.png");
-    fs.writeFileSync(file, pngOf(2880, 1800));
+    // larger than a picture may be kept (config.json `imageMaxSide`, 3840 unless set)
+    fs.writeFileSync(file, pngOf(4800, 3000));
+    const { imageMaxSide = 3840 } = JSON.parse(textOf(path.join(resources, "config.json")));
+    const kept = Math.min(1, imageMaxSide / 4800);
     const call = (id, name, args) => ({
       id,
       method: "tools/call",
@@ -404,7 +407,11 @@ const checkFeatures = async (tabId, { evaluate }) => {
     const reply = replies.get(3).result;
     assert(reply && !reply.isError, JSON.stringify(replies.get(3)));
     const placed = JSON.parse(reply.content[0].text);
-    assert(placed.pixels.width === 1440 && placed.pixels.height === 900, JSON.stringify(placed));
+    assert(
+      placed.pixels.width === Math.round(4800 * kept) &&
+        placed.pixels.height === Math.round(3000 * kept),
+      JSON.stringify(placed),
+    );
     assert(placed.width === 720 && placed.height === 450, JSON.stringify(placed));
     assert(replies.get(2).result.isError, "a missing file was not refused");
     // the file is gone, and the drawing has the picture: it is read back, and saved
