@@ -1,14 +1,16 @@
 import { useEffect, useRef } from "react";
 import { hashElementsVersion } from "@excalidraw/excalidraw";
-import { highlightRects } from "../mcp/editHighlight";
+import { canvasArea, highlightRects } from "../mcp/editHighlight";
 import "./EditHighlight.css";
 
 // How long the outline stays, fading in and out (matches EditHighlight.css).
 export const FLASH_MS = 1400;
 
 // Outlines the elements Claude just changed, then fades. It lays over the canvas and never
-// touches the drawing. The outlines follow every frame, so they ride along with the
-// camera as it glides to the new content.
+// touches the drawing. Nothing about where an outline goes is remembered: every frame it is
+// placed again from where the element and the view are at that moment, so it rides along
+// while the user pans or zooms, the camera glides to the new content, an element is moved, or
+// the canvas itself moves (the Slides panel opening beside it, the window being resized).
 const EditHighlight = ({ flash, theme, onDone }) => {
   const layerRef = useRef(null);
 
@@ -19,13 +21,20 @@ const EditHighlight = ({ flash, theme, onDone }) => {
     let frame;
     // the elements by id, made again only when the drawing changes, not on each of ~170 frames
     let indexed = { version: null, byId: null };
-    const draw = () => {
+    const place = () => {
+      const appState = flash.api.getAppState();
+      // the layer sits exactly on the canvas, wherever in the tab's area that is
+      const area = canvasArea(appState, layer.parentElement.getBoundingClientRect());
+      layer.style.left = `${area.left}px`;
+      layer.style.top = `${area.top}px`;
+      layer.style.width = `${area.width}px`;
+      layer.style.height = `${area.height}px`;
       const elements = flash.api.getSceneElementsIncludingDeleted();
       const version = `${elements.length}:${hashElementsVersion(elements)}`;
       if (version !== indexed.version) {
         indexed = { version, byId: new Map(elements.map((element) => [element.id, element])) };
       }
-      const rects = highlightRects(elements, flash.ids, flash.api.getAppState(), indexed.byId);
+      const rects = highlightRects(elements, flash.ids, appState, indexed.byId);
       const seen = new Set();
       for (const rect of rects) {
         let box = boxes.get(rect.id);
@@ -45,6 +54,18 @@ const EditHighlight = ({ flash, theme, onDone }) => {
           box.remove();
           boxes.delete(id);
         }
+      }
+    };
+    const draw = () => {
+      try {
+        place();
+      } catch (error) {
+        // an outline left where it last was would mark nothing once the view moves: none at
+        // all is better than a wrong one
+        console.warn("[highlight] Could not place the outlines:", error);
+        boxes.forEach((box) => box.remove());
+        boxes.clear();
+        return;
       }
       frame = window.requestAnimationFrame(draw);
     };

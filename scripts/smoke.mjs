@@ -373,6 +373,53 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
       () => undefined,
     ),
   );
+  await check(
+    "outlines what Claude changed where it is, with the Slides panel beside the canvas",
+    async () => {
+      let last = null;
+      const shape = { id: "outlined", type: "rectangle", x: 2400, y: 300, width: 200, height: 100 };
+      await ask("add_elements", { tabId, elements: [shape] });
+      await evaluate("electronAPI.setSlidesShown(true)");
+      try {
+        // fit_view on one small shape leaves the zoom at 100%, and outlines it when asked to
+        const seen = await until("the outline around the shape", async () => {
+          await ask("fit_view", { tabId, ids: [shape.id], highlight: true });
+          for (let tries = 0; tries < 12; tries += 1) {
+            await delay(100);
+            const { view } = await ask("read_drawing_json", { tabId, ids: [shape.id] });
+            const at = await evaluate(`
+            const box = document.querySelector(".edit-highlight-box")?.getBoundingClientRect();
+            const canvas = [...document.querySelectorAll("canvas.interactive")]
+              .find((node) => node.getBoundingClientRect().width > 0)
+              .getBoundingClientRect();
+            return box && { left: box.left, top: box.top, canvasLeft: canvas.left, canvasTop: canvas.top };
+          `);
+            if (!at || view.zoom !== 1) continue;
+            // 6px of room between a shape and its outline
+            const off = {
+              x: Math.round(at.left - (at.canvasLeft + shape.x - view.x - 6)),
+              y: Math.round(at.top - (at.canvasTop + shape.y - view.y - 6)),
+              panel: Math.round(at.canvasLeft),
+            };
+            if (off.x === 0 && off.y === 0) return off;
+            last = off;
+          }
+          return null;
+        });
+        assert(
+          seen.panel > 100,
+          `the Slides panel was not beside the canvas: ${JSON.stringify(seen)}`,
+        );
+      } catch (err) {
+        throw new Error(`${err.message}; the outline was off by ${JSON.stringify(last)}`, {
+          cause: err,
+        });
+      } finally {
+        await evaluate("electronAPI.setSlidesShown(false)");
+        await ask("delete_elements", { tabId, ids: [shape.id] });
+      }
+    },
+  );
   let tablePicture;
   await check("draws a table of records as one picture that keeps its table", async () => {
     const placed = await ask("insert_table", {

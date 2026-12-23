@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlightRects } from "./editHighlight";
+import { canvasArea, highlightRects } from "./editHighlight";
 
 const box = (id, extra = {}) => ({
   id,
@@ -51,5 +51,20 @@ describe("highlightRects", () => {
     ];
     const rects = highlightRects(elements, ["a", "link", "loose"], view);
     expect(rects.map((rect) => rect.id)).toEqual(["a", "loose"]);
+  });
+});
+
+describe("canvasArea", () => {
+  // the tab bar is 40px tall; what holds the outlines starts under it
+  const within = { left: 0, top: 40 };
+
+  it("is the whole area when the canvas fills it", () => {
+    const appState = { offsetLeft: 0, offsetTop: 40, width: 1512, height: 942 };
+    expect(canvasArea(appState, within)).toEqual({ left: 0, top: 0, width: 1512, height: 942 });
+  });
+
+  it("starts beside the Slides panel when it is open", () => {
+    const appState = { offsetLeft: 212, offsetTop: 40, width: 1300, height: 942 };
+    expect(canvasArea(appState, within)).toEqual({ left: 212, top: 0, width: 1300, height: 942 });
   });
 });

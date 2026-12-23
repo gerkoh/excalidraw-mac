@@ -33,3 +33,16 @@ export const highlightRects = (
     };
   });
 };
+
+// Where the canvas is inside the element the outlines are laid over, from what Excalidraw
+// itself knows of its canvas (appState.offsetLeft/offsetTop are its place in the window). The
+// outlines are placed from the canvas's corner, so the layer that holds them has to sit exactly
+// on the canvas: with the Slides panel open the canvas starts beside the panel, and outlines
+// placed from the panel's corner would lie that far to the left of what they mark.
+// `within` is the bounding box of the element the layer is positioned in.
+export const canvasArea = ({ offsetLeft = 0, offsetTop = 0, width, height }, within) => ({
+  left: offsetLeft - within.left,
+  top: offsetTop - within.top,
+  width,
+  height,
+});

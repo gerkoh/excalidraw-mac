@@ -1,8 +1,11 @@
 /* Outlines around what Claude just changed: Excalidraw's brand violet, fading in quickly,
    holding, then fading out, like the classic "yellow fade" for changed content. */
+/* placed over the canvas each frame (EditHighlight.jsx), and clipped to it: an outline never
+   spills over the Slides panel beside the canvas */
 .edit-highlight {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   overflow: hidden;
   pointer-events: none;
   z-index: 2;
