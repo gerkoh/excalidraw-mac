@@ -8,7 +8,9 @@ const {
   hideFromDock,
   isBackgroundRun,
   showInBackground,
+  silenceDialogs,
 } = require("./backgroundRun");
+const { PROMPT_OPTIONS } = require("./unsavedChanges");
 
 describe("a copy of the app run by a test", () => {
   it("is asked for with a flag, and only then", () => {
@@ -45,5 +47,32 @@ describe("a copy of the app run by a test", () => {
     expect(show).not.toHaveBeenCalled();
     expect(focus).not.toHaveBeenCalled();
     expect(win.showInactive).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows no dialog: an unsaved drawing is let go, a message acknowledged, a file dialog cancelled", async () => {
+    const real = {
+      showMessageBox: vi.fn(),
+      showMessageBoxSync: vi.fn(),
+      showErrorBox: vi.fn(),
+      showOpenDialog: vi.fn(),
+      showSaveDialog: vi.fn(),
+    };
+    const shown = { ...real };
+    const log = vi.fn();
+    const dialog = silenceDialogs({ ...real }, log);
+    // the prompt the app shows before closing a drawing with unsaved changes
+    const prompt = PROMPT_OPTIONS ?? { buttons: ["Save", "Don't Save", "Cancel"], defaultId: 0 };
+    const { response } = await dialog.showMessageBox({}, prompt);
+    expect(prompt.buttons[response]).toMatch(/Don.t Save/);
+    expect((await dialog.showMessageBox({ buttons: ["OK"], message: "8 tabs" })).response).toBe(0);
+    expect(
+      (await dialog.showMessageBox({}, { buttons: ["Copy", "Close"], defaultId: 1 })).response,
+    ).toBe(1);
+    expect(dialog.showMessageBoxSync({ buttons: ["Keep", "Discard"] })).toBe(1);
+    dialog.showErrorBox("Could not save", "disk full");
+    expect(log).toHaveBeenCalledWith("[background] not shown: Could not save: disk full");
+    expect(await dialog.showOpenDialog({}, {})).toEqual({ canceled: true, filePaths: [] });
+    expect((await dialog.showSaveDialog({}, {})).canceled).toBe(true);
+    for (const show of Object.values(shown)) expect(show).not.toHaveBeenCalled();
   });
 });

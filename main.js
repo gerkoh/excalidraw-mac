@@ -90,11 +90,15 @@ const {
   hideFromDock,
   isBackgroundRun,
   showInBackground,
+  silenceDialogs,
 } = require("./electron/backgroundRun");
 
 // A copy started by a test (scripts/smoke.mjs) while the user works: unseen and never in front.
 const inBackground = isBackgroundRun();
-if (inBackground) hideFromDock(app);
+if (inBackground) {
+  hideFromDock(app);
+  silenceDialogs(dialog);
+}
 const {
   registerLibraryProtocolClient,
   createLibraryInstallQueue,
