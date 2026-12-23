@@ -402,16 +402,16 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
     "a double-click on a table opens it in a grid, and a change there is applied",
     async () => {
       await ask("fit_view", { tabId, ids: [tablePicture] });
-      // the view glides to the table: give it time to start, then wait until it has stopped
-      await delay(700);
+      // the view glides to the table: wait until the table is in it and it has stopped
       let last;
       const read = () => ask("read_drawing_json", { tabId, ids: [tablePicture] });
-      const { view, elements } = await until("the view to settle", async () => {
+      const { view, elements } = await until("the table in view", async () => {
         const now = await read();
+        const shown = now.view.inView === "all" || now.view.inView?.includes?.(tablePicture);
         const settled = last && JSON.stringify(now.view) === JSON.stringify(last.view);
         last = now;
         await delay(150);
-        return settled && now;
+        return shown && settled && now;
       });
       const canvas = await evaluate(`
       const shown = [...document.querySelectorAll("canvas.interactive")].find(
