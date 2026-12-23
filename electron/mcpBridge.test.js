@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const {
   createMcpSocketServer,
   createRendererRouter,
+  MAX_REQUEST_BYTES,
   parseGlobalTabId,
   toGlobalTabId,
 } = require("./mcpBridge");
@@ -75,6 +76,33 @@ describe("createMcpSocketServer", () => {
       id: null,
       error: { message: "Malformed request." },
     });
+  });
+
+  it("takes a request as large as an image, and hangs up on one that is larger", async () => {
+    const handle = vi.fn(async (_method, params) => ({ got: params.data.length }));
+    server = createMcpSocketServer({ net, fs, socketPath, handle });
+    await server.start();
+
+    // sent in pieces, as a socket delivers it
+    client = await connect(socketPath);
+    const data = "A".repeat(MAX_REQUEST_BYTES - 1024);
+    expect(await request(client, { id: 1, method: "insert_image", params: { data } })).toEqual({
+      id: 1,
+      result: { got: data.length },
+    });
+    // the same connection still answers, and the big request is no longer counted
+    expect(await request(client, { id: 2, method: "insert_image", params: { data } })).toEqual({
+      id: 2,
+      result: { got: data.length },
+    });
+    client.destroy();
+
+    client = await connect(socketPath);
+    const closed = new Promise((resolve) => client.once("close", resolve));
+    const refused = request(client, "A".repeat(MAX_REQUEST_BYTES + 1));
+    expect(await refused).toEqual({ id: null, error: { message: "Request too large." } });
+    await closed;
+    expect(handle).toHaveBeenCalledTimes(2);
   });
 
   it("leaves another running copy's socket alone", async () => {

@@ -324,6 +324,68 @@ describe("updateElements and deleteElements", () => {
   });
 });
 
+describe("an image's description", () => {
+  const image = (customData) => ({
+    id: "img",
+    type: "image",
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 60,
+    fileId: "f1",
+    isDeleted: false,
+    ...(customData && { customData }),
+  });
+
+  it("is kept on a picture the user pasted, and listed when the drawing is read", () => {
+    const after = updateElements([image()], [{ id: "img", description: "Login page" }]);
+    expect(after[0].customData).toEqual({ image: { description: "Login page" } });
+    expect(summarizeElements(after)[0]).toMatchObject({ description: "Login page" });
+  });
+
+  it("leaves what else a picture keeps: its source, or a formula's LaTeX", () => {
+    const formula = image({ latex: "x^2", color: "#1e1e1e" });
+    const described = updateElements([formula], [{ id: "img", description: "The parabola" }]);
+    expect(described[0].customData).toEqual({
+      latex: "x^2",
+      color: "#1e1e1e",
+      image: { description: "The parabola" },
+    });
+    expect(summarizeElements(described)[0]).toMatchObject({
+      latex: "x^2",
+      description: "The parabola",
+    });
+    const sourced = image({ image: { description: "Old", source: "https://example.com" } });
+    const cleared = updateElements([sourced], [{ id: "img", description: "" }]);
+    expect(cleared[0].customData).toEqual({ image: { source: "https://example.com" } });
+    const bare = updateElements(
+      [image({ image: { description: "Old" } })],
+      [{ id: "img", description: "" }],
+    );
+    expect(bare[0].customData).toEqual({});
+  });
+
+  it("is set together with where the picture is from", () => {
+    const after = updateElements(
+      [image()],
+      [{ id: "img", description: "Login page", source: "https://example.com/login" }],
+    );
+    expect(summarizeElements(after)[0]).toMatchObject({
+      description: "Login page",
+      source: "https://example.com/login",
+    });
+    const unsourced = updateElements(after, [{ id: "img", source: "" }]);
+    expect(unsourced[0].customData).toEqual({ image: { description: "Login page" } });
+  });
+
+  it("is refused on anything that isn't a picture", () => {
+    const before = addElements([], [box("a", 0, 0, "Client")]).elements;
+    expect(() => updateElements(before, [{ id: "a", description: "A box" }])).toThrow(
+      /only an image has a description/,
+    );
+  });
+});
+
 describe("wrapLabel", () => {
   it("wraps long one-line labels into balanced lines and leaves the rest alone", () => {
     expect(wrapLabel("Payment ok?", 9)).toBe("Payment\nok?");

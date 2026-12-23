@@ -18,9 +18,8 @@ export const imageFile = (svg) => ({
   created: Date.now(),
 });
 
-// The image element and the file it shows. Add both to the scene.
-export const mathImageElement = (customData, { svg, width, height }, { x, y }) => {
-  const file = imageFile(svg);
+// An image element showing `file`, with what it was made from in customData.
+export const imageElement = (customData, file, { width, height }, { x, y }) => {
   const [element] = convertToExcalidrawElements([
     {
       type: "image",
@@ -36,3 +35,7 @@ export const mathImageElement = (customData, { svg, width, height }, { x, y }) =
   ]);
   return { element, file };
 };
+
+// The image element and the file it shows. Add both to the scene.
+export const mathImageElement = (customData, { svg, width, height }, at) =>
+  imageElement(customData, imageFile(svg), { width, height }, at);

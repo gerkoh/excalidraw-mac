@@ -11,6 +11,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import { getCurrentFuseWire, FuseState, FuseV1Options } from "@electron/fuses";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -37,6 +38,35 @@ const until = async (what, probe, timeoutMs = 20000) => {
 
 const assert = (condition, message) => {
   if (!condition) throw new Error(message);
+};
+
+// A PNG of the given size (a colour gradient), written without an image library.
+const pngOf = (width, height) => {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const frame = Buffer.alloc(8 + body.length);
+    frame.writeUInt32BE(data.length, 0);
+    body.copy(frame, 4);
+    frame.writeUInt32BE(zlib.crc32(body), 4 + body.length);
+    return frame;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8 bits a channel, RGB
+  const rows = Buffer.alloc(height * (1 + width * 3));
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (1 + width * 3);
+    for (let x = 0; x < width; x += 1) {
+      rows.set([(x * 255) / width, (y * 255) / height, 128], row + 1 + x * 3);
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", zlib.deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 };
 
 let failures = 0;
@@ -337,6 +367,66 @@ const checkFeatures = async (tabId, { evaluate }) => {
       () => undefined,
     ),
   );
+  await check("inserts an image file through the bridge, shrunk and described", async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-image-"));
+    const file = path.join(folder, "wide.png");
+    fs.writeFileSync(file, pngOf(2880, 1800));
+    const call = (id, name, args) => ({
+      id,
+      method: "tools/call",
+      params: { name, arguments: args },
+    });
+    const replies = await askBridge(
+      [
+        {
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "smoke", version: "1" },
+          },
+        },
+        { method: "notifications/initialized" },
+        // the refusal is answered at once, so the insert is the reply to wait for
+        call(2, "insert_image", { tabId, path: path.join(folder, "none.png") }),
+        call(3, "insert_image", {
+          tabId,
+          path: file,
+          description: "Smoke gradient",
+          x: 0,
+          y: 900,
+        }),
+      ],
+      3,
+    );
+    fs.rmSync(folder, { recursive: true });
+    const reply = replies.get(3).result;
+    assert(reply && !reply.isError, JSON.stringify(replies.get(3)));
+    const placed = JSON.parse(reply.content[0].text);
+    assert(placed.pixels.width === 1440 && placed.pixels.height === 900, JSON.stringify(placed));
+    assert(placed.width === 720 && placed.height === 450, JSON.stringify(placed));
+    assert(replies.get(2).result.isError, "a missing file was not refused");
+    // the file is gone, and the drawing has the picture: it is read back, and saved
+    const { elements } = await ask("read_drawing_json", { tabId, ids: [placed.id] });
+    assert(elements[0].description === "Smoke gradient", JSON.stringify(elements[0]));
+    const { filePath } = (await ask("list_tabs")).tabs.find((tab) => tab.tabId === tabId);
+    // the file was saved a moment ago, and the next autosave is at least 30 s after that one
+    const saved = await until(
+      "the autosave",
+      () => {
+        const scene = JSON.parse(textOf(filePath));
+        const element = scene.elements.find((candidate) => candidate.id === placed.id);
+        assert(element, `${filePath} doesn't have the image yet`);
+        assert(scene.files[element.fileId], `${filePath} has the image without its data`);
+        return scene.files[element.fileId];
+      },
+      45000,
+    );
+    assert(/^[0-9a-f]{40}$/.test(saved.id), `its file id is ${saved.id}`);
+    assert(saved.dataURL.startsWith("data:image/png;base64,"), saved.dataURL.slice(0, 40));
+    return `${Math.round(saved.dataURL.length / 1024)} KB kept`;
+  });
   for (const format of ["png", "svg"]) {
     await check(`exports ${format.toUpperCase()}`, async () => {
       const { path: file, bytes } = await ask("export_image", { tabId, format });

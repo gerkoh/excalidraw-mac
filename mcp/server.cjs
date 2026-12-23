@@ -94,7 +94,8 @@ const createServer = ({
       },
       async (args) => {
         try {
-          const result = await call(socketPath, tool.name, args ?? {});
+          const params = tool.prepare ? await tool.prepare(args ?? {}) : (args ?? {});
+          const result = await call(socketPath, tool.name, params);
           return toToolResult(tool, withPreferences(tool, result));
         } catch (err) {
           return toToolError(err);

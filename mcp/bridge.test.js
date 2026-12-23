@@ -17,7 +17,8 @@ const {
 } = require("./socketClient.cjs");
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
 const { createServer, preferencesGiver, readPreferences } = require("./server.cjs");
-const { createMcpSocketServer, MCP_METHODS } = require("../electron/mcpBridge");
+const { MAX_IMAGE_FILE_BYTES, readImageFile, sniffImageType } = require("./imageFile.cjs");
+const { createMcpSocketServer, MAX_REQUEST_BYTES, MCP_METHODS } = require("../electron/mcpBridge");
 
 describe("socketClient", () => {
   let dir;
@@ -186,6 +187,42 @@ describe("tools", () => {
     expect(code.parse(full)).toEqual(full);
   });
 
+  it("insert_image needs a path and takes a description, source, spot, width or slide", () => {
+    const image = TOOLS.find((tool) => tool.name === "insert_image").inputSchema.strict();
+    expect(image.safeParse({ description: "a page" }).success).toBe(false);
+    expect(image.safeParse({ path: "/s/a.png", width: 4 }).success).toBe(false);
+    // the bytes come from the file, never from the caller
+    expect(image.safeParse({ path: "/s/a.png", data: "AAAA" }).success).toBe(false);
+    const full = {
+      path: "/s/a.png",
+      description: "Login page",
+      source: "https://example.com/login",
+      x: 1,
+      y: 2,
+      width: 400,
+      frameId: "slide-1",
+    };
+    expect(image.parse(full)).toEqual(full);
+  });
+
+  it("insert_image sends the app the file's bytes in place of its path", () => {
+    const tool = TOOLS.find((candidate) => candidate.name === "insert_image");
+    const read = vi.fn(() => ({ data: "AAAA", mimeType: "image/png" }));
+    expect(tool.prepare({ path: "/s/a.png", description: "Login page", x: 5 }, read)).toEqual({
+      description: "Login page",
+      x: 5,
+      data: "AAAA",
+      mimeType: "image/png",
+    });
+    expect(read).toHaveBeenCalledWith("/s/a.png");
+  });
+
+  it("update_elements takes a picture's description and source", () => {
+    const update = TOOLS.find((tool) => tool.name === "update_elements").inputSchema;
+    const updates = [{ id: "img", description: "Login page", source: "https://example.com" }];
+    expect(update.parse({ updates })).toEqual({ updates });
+  });
+
   it("close_tab needs to be told which tab", () => {
     const close = TOOLS.find((tool) => tool.name === "close_tab").inputSchema;
     expect(close.safeParse({}).success).toBe(false);
@@ -268,5 +305,57 @@ describe("tools", () => {
   it("builds an MCP server that registers every tool", () => {
     const call = vi.fn();
     expect(() => createServer({ socketPath: "/tmp/none.sock", call })).not.toThrow();
+  });
+});
+
+describe("readImageFile", () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  let dir;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "img-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("tells images apart by their first bytes", () => {
+    expect(sniffImageType(PNG)).toBe("image/png");
+    expect(sniffImageType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(sniffImageType(Buffer.from("GIF89a"))).toBe("image/gif");
+    expect(sniffImageType(Buffer.from("RIFF\0\0\0\0WEBPVP8 "))).toBe("image/webp");
+    expect(sniffImageType(Buffer.from("RIFF\0\0\0\0WAVEfmt "))).toBeNull();
+    expect(sniffImageType(Buffer.from("<svg xmlns"))).toBeNull();
+    expect(sniffImageType(Buffer.alloc(0))).toBeNull();
+  });
+
+  it("reads an image as base64, whatever the file is called", () => {
+    const file = path.join(dir, "shot.txt");
+    fs.writeFileSync(file, PNG);
+    expect(readImageFile(file)).toEqual({ data: PNG.toString("base64"), mimeType: "image/png" });
+    // from the home folder, and from the folder the agent works in
+    expect(readImageFile("~/shot.txt", { home: dir }).mimeType).toBe("image/png");
+    expect(readImageFile("shot.txt", { cwd: dir }).mimeType).toBe("image/png");
+  });
+
+  it("refuses what is missing, not a file, not an image, or too big", () => {
+    expect(() => readImageFile(path.join(dir, "none.png"))).toThrow(/No file at/);
+    expect(() => readImageFile(dir)).toThrow(/is not a file/);
+    const secret = path.join(dir, "secret.png");
+    fs.writeFileSync(secret, "password=hunter2");
+    expect(() => readImageFile(secret)).toThrow(/not a PNG, JPEG, GIF or WebP/);
+    const fsApi = {
+      statSync: () => ({ isFile: () => true, size: MAX_IMAGE_FILE_BYTES + 1 }),
+      readFileSync: vi.fn(),
+    };
+    expect(() => readImageFile("/s/huge.png", { fsApi })).toThrow(/16 MB/);
+    expect(fsApi.readFileSync).not.toHaveBeenCalled();
+    expect(() => readImageFile("")).toThrow(/path is needed/);
+  });
+
+  it("fits the largest file it reads into one request to the app", () => {
+    const base64 = Math.ceil(MAX_IMAGE_FILE_BYTES / 3) * 4;
+    expect(base64 + 4096).toBeLessThan(MAX_REQUEST_BYTES);
   });
 });

@@ -690,6 +690,124 @@ describe("handleMcpRequest", () => {
       expect(apis["tab-1"].addFiles).toHaveBeenCalledTimes(1);
     });
   });
+  describe("insert_image", () => {
+    const shot = { id: "a".repeat(40), mimeType: "image/png", dataURL: "data:image/png;base64,AA" };
+
+    beforeEach(() => {
+      ctx.loadImage = vi.fn(async () => ({ file: shot, width: 1440, height: 900 }));
+    });
+
+    it("puts the picture at the given spot as one undo step, with what it shows", async () => {
+      const result = await handleMcpRequest(ctx, "insert_image", {
+        data: "AA",
+        mimeType: "image/png",
+        description: "Login page",
+        source: "https://example.com/login",
+        x: 30,
+        y: 40,
+      });
+      expect(ctx.loadImage).toHaveBeenCalledWith("AA", "image/png");
+      const api = apis["tab-1"];
+      expect(api.updates).toHaveLength(1);
+      expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
+      const [image] = api.updates[0].elements;
+      // its own size, shrunk to fit 720 by 720
+      expect(image).toMatchObject({
+        id: result.id,
+        type: "image",
+        x: 30,
+        y: 40,
+        width: 720,
+        height: 450,
+        fileId: shot.id,
+        status: "saved",
+      });
+      expect(image.customData).toEqual({
+        image: { description: "Login page", source: "https://example.com/login" },
+      });
+      expect(api.addFiles).toHaveBeenCalledWith([shot]);
+      expect(ctx.markClaudeEdit).toHaveBeenCalledWith("tab-1", [result.id]);
+      expect(result).toMatchObject({
+        tabId: "tab-1",
+        width: 720,
+        height: 450,
+        pixels: { width: 1440, height: 900 },
+        description: "Login page",
+        source: "https://example.com/login",
+      });
+
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
+      expect(read.elements[0]).toMatchObject({
+        id: result.id,
+        type: "image",
+        description: "Login page",
+        source: "https://example.com/login",
+      });
+    });
+
+    it("goes in the middle of the view at the asked width, keeping nothing it wasn't given", async () => {
+      const result = await handleMcpRequest(ctx, "insert_image", {
+        data: "AA",
+        mimeType: "image/png",
+        width: 320,
+      });
+      const [image] = apis["tab-1"].getSceneElements();
+      expect(image).toMatchObject({ width: 320, height: 200, x: 500 - 160, y: 400 - 100 });
+      expect(image.customData).toBeUndefined();
+      expect(result).not.toHaveProperty("description");
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
+      expect(read.elements[0]).not.toHaveProperty("description");
+    });
+
+    it("goes on a slide under what it holds, and the slide grows", async () => {
+      const { slide } = await handleMcpRequest(ctx, "draw_table", {
+        title: "Shots",
+        rows: [["Page", "Login"]],
+        image: false,
+      });
+      const result = await handleMcpRequest(ctx, "insert_image", {
+        data: "AA",
+        mimeType: "image/png",
+        frameId: slide,
+      });
+      const { elements } = await handleMcpRequest(ctx, "read_drawing_json", { ids: [slide] });
+      const find = (id) => elements.find((element) => element.id === id);
+      const frame = find(slide);
+      const image = find(result.id);
+      expect(image.frameId).toBe(slide);
+      expect(image.y).toBeGreaterThan(find(`${slide}:r1c1`).y);
+      expect(image.y + image.height).toBeLessThanOrEqual(frame.y + frame.height);
+    });
+
+    it("changes nothing when the file can't be read as an image", async () => {
+      ctx.loadImage = vi.fn(async () => {
+        throw new Error("The file is not an image that can be read (it may be damaged).");
+      });
+      await expect(
+        handleMcpRequest(ctx, "insert_image", { data: "AA", mimeType: "image/png" }),
+      ).rejects.toThrow(/not an image/);
+      expect(apis["tab-1"].updates).toHaveLength(0);
+      expect(apis["tab-1"].addFiles).not.toHaveBeenCalled();
+    });
+
+    it("lets what a picture shows and where it is from be set and removed afterwards", async () => {
+      const { id } = await handleMcpRequest(ctx, "insert_image", {
+        data: "AA",
+        mimeType: "image/png",
+      });
+      const update = (fields) =>
+        handleMcpRequest(ctx, "update_elements", { updates: [{ id, ...fields }] });
+      const read = async () => (await handleMcpRequest(ctx, "read_drawing_json")).elements[0];
+      await update({ description: "Home page", source: "https://example.com" });
+      expect(await read()).toMatchObject({
+        description: "Home page",
+        source: "https://example.com",
+      });
+      await update({ description: "" });
+      expect(await read()).not.toHaveProperty("description");
+      expect((await read()).source).toBe("https://example.com");
+    });
+  });
 
   describe("plot_graph", () => {
     it("plots functions as one undo step, and read_drawing_json shows the graph's source", async () => {

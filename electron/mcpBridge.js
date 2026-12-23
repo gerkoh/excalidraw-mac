@@ -22,6 +22,7 @@ const MCP_METHODS = [
   "insert_math",
   "plot_graph",
   "insert_code",
+  "insert_image",
   "new_tab",
   "close_tab",
   "open_file",
@@ -29,8 +30,9 @@ const MCP_METHODS = [
 ];
 
 const SOCKET_FILE_NAME = "mcp.sock";
-// A view_drawing_image PNG is the largest reply; requests are far smaller.
-const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
+// The largest request is insert_image's: an image file of up to 16 MB (MAX_IMAGE_FILE_BYTES in
+// mcp/imageFile.cjs), which is a third longer as base64. Every other request is a few kilobytes.
+const MAX_REQUEST_BYTES = 22 * 1024 * 1024;
 const RENDERER_TIMEOUT_MS = 15000;
 
 // Tab ids are only unique within a window, so Claude sees "w<webContentsId>:<tabId>".
@@ -247,20 +249,30 @@ const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) =
   const onConnection = (socket) => {
     sockets.add(socket);
     socket.setEncoding("utf8");
-    let buffer = "";
+    // A request arrives in many chunks when it carries an image. They are joined once, when
+    // the line ends, and only the new chunk is searched for that end.
+    let parts = [];
+    let held = 0;
     socket.on("data", (chunk) => {
-      buffer += chunk;
-      if (buffer.length > MAX_REQUEST_BYTES) {
+      held += chunk.length;
+      if (held > MAX_REQUEST_BYTES) {
         reply(socket, { id: null, error: { message: "Request too large." } });
         socket.destroy();
         return;
       }
+      if (!chunk.includes("\n")) {
+        parts.push(chunk);
+        return;
+      }
+      let buffer = parts.join("") + chunk;
       let newline;
       while ((newline = buffer.indexOf("\n")) !== -1) {
         const line = buffer.slice(0, newline).trim();
         buffer = buffer.slice(newline + 1);
         if (line) onLine(socket, line);
       }
+      parts = buffer ? [buffer] : [];
+      held = buffer.length;
     });
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => sockets.delete(socket));
@@ -337,6 +349,7 @@ const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) =
 };
 
 module.exports = {
+  MAX_REQUEST_BYTES,
   MCP_METHODS,
   SOCKET_FILE_NAME,
   createMcpSocketServer,

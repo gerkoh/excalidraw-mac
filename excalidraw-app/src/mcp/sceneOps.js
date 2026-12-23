@@ -82,6 +82,10 @@ export const summarizeElements = (elements) => {
         if (typeof code?.source === "string") {
           summary.code = { language: code.language, source: code.source };
         }
+        // a picture's note on what it shows and where it came from, from insert_image
+        const note = element.type === "image" ? element.customData?.image : undefined;
+        if (typeof note?.description === "string") summary.description = note.description;
+        if (typeof note?.source === "string") summary.source = note.source;
         const label = labelOf(element);
         if (label !== undefined) summary.label = label;
         // a frame's title, which add_elements also takes as its label
@@ -1456,7 +1460,7 @@ export const updateElements = (existing, updates) => {
   const byId = new Map(existing.map((element) => [element.id, element]));
   const changes = new Map();
   const framing = new Map();
-  for (const { id, label, frameId, linkTo, ...fields } of updates) {
+  for (const { id, label, frameId, linkTo, description, source, ...fields } of updates) {
     const element = byId.get(id);
     if (!element || element.isDeleted) throw new Error(`No element with id "${id}".`);
     if (linkTo !== undefined && linkTo !== "none") {
@@ -1476,6 +1480,25 @@ export const updateElements = (existing, updates) => {
     const patch = {};
     for (const key of EDITABLE_FIELDS) if (fields[key] !== undefined) patch[key] = fields[key];
     if (linkTo !== undefined) patch.link = linkTo === "none" ? null : linkToElement(linkTo);
+    // What a picture shows and where it is from are kept on it, next to anything else it keeps
+    // (a formula's LaTeX). "" removes one.
+    const noted = Object.entries({ description, source }).filter(
+      ([, value]) => value !== undefined,
+    );
+    if (noted.length) {
+      if (element.type !== "image") {
+        throw new Error(
+          `Element "${id}" is a ${element.type}; only an image has a ${noted[0][0]}.`,
+        );
+      }
+      const { image: was, ...others } = element.customData ?? {};
+      const note = { ...was };
+      for (const [key, value] of noted) {
+        if (value) note[key] = value;
+        else delete note[key];
+      }
+      patch.customData = { ...others, ...(Object.keys(note).length && { image: note }) };
+    }
     // text is text, whichever name it is given under
     if (element.type === "text" && label !== undefined && patch.text === undefined) {
       patch.text = label;

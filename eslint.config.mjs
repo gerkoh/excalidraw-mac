@@ -29,6 +29,8 @@ export default [
         fetch: "readonly",
         URL: "readonly",
         Blob: "readonly",
+        FileReader: "readonly",
+        createImageBitmap: "readonly",
         Image: "readonly",
         XMLSerializer: "readonly",
         TextEncoder: "readonly",

@@ -95,6 +95,7 @@ the app isn't running when Claude calls a tool, it is started.
 | `insert_math`        | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit                   |
 | `plot_graph`         | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit           |
 | `insert_code`        | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit   |
+| `insert_image`       | Copies an image file (a screenshot, a photo) into the drawing, with a note of what it shows      |
 | `export_image`       | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README      |
 | `new_tab`            | Shows a blank Untitled tab: one that is already open, or a new one                               |
 | `close_tab`          | Closes an empty Untitled tab; refuses one with a file or any content                             |
@@ -133,6 +134,11 @@ excalidraw-app/src/mcp/  (renderer: reads and edits the live Excalidraw scene)
 
 Edits go through the same scene as the user's own, so autosave, unsaved-changes prompts and
 undo all work unchanged. Only the current user can connect to the socket.
+
+`insert_image` is the one tool that reads a file for the agent. The MCP server reads it, not the
+app, so the file is read with the agent's own access, and the app is sent only its bytes (at most
+16 MB). The app then treats it like a pasted image: shrunk to 1440 px on its longer side, refused
+if still over 4 MB, and stored inside the drawing.
 
 ## Presenting
 
@@ -287,6 +293,7 @@ sequenceDiagram
 | `electron/config.js`                         | main     | Reads `config.json`: the schema, `~` expansion, and the launch check                                     |
 | `mcp/server.cjs`, `mcp/tools.cjs`            | MCP      | MCP server Claude starts over stdio; tool definitions and schemas                                        |
 | `mcp/socketClient.cjs`                       | MCP      | Connects to the app's Unix socket, and starts the app if it isn't running                                |
+| `mcp/imageFile.cjs`                          | MCP      | Reads the file `insert_image` names, checks it is an image by its first bytes, and sends its bytes       |
 | `electron/mcpBridge.js`                      | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                    |
 | `electron/mcpConnect.js`                     | main     | The command and config shown by Help → Connect to Claude…                                                |
 | `electron/mcpExport.js`                      | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |

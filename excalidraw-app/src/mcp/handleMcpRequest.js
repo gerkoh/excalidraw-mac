@@ -13,6 +13,7 @@ import {
   insertCode,
   insertFormula,
   insertGraph,
+  insertPicture,
   isCodeBlock,
   isFormula,
   isGraph,
@@ -36,6 +37,7 @@ import {
   tidyDrawing,
   updateElements,
 } from "./sceneOps";
+import { displaySize, imageNote, loadImage } from "./imageInsert";
 import { describeSelection, describeView, idsInView, selectionScopeIds } from "./selection";
 
 // Runs one request from Claude (relayed by main over IPC) against this window's tabs.
@@ -55,6 +57,8 @@ import { describeSelection, describeView, idsInView, selectionScopeIds } from ".
 //   markClaudeEdit(tabId, ids): void                      flashes the "Claude" marker on the tab
 //                                                         and outlines ids once the user sees it
 //   exportPng?(api): Promise<string>                      base64 PNG (injectable for tests)
+//   loadImage?(data, mimeType): Promise<{ file, width, height }>   an image file made ready
+//                                                         for the drawing (injectable for tests)
 // }
 
 // What Claude is told when a full window can't take another tab. Nothing is replaced.
@@ -756,6 +760,33 @@ const handlers = {
       result = insertCode(scene, api.getAppState(), block, rendered, { x, y });
     }
     return placeMathImage(ctx, api, tab, result, onSlide({ frameId, replace, x, y }));
+  },
+
+  // The bridge read the file (mcp/imageFile.cjs); what arrives is its bytes. They are decoded
+  // first, so a file that isn't a readable image fails before anything changes.
+  insert_image: async (
+    ctx,
+    { tabId, data, mimeType, description, source, x, y, width, frameId } = {},
+  ) => {
+    const { tab } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const { file, ...stored } = await (ctx.loadImage ?? loadImage)(data, mimeType);
+    if (frameId !== undefined) await makeRoomForSlideData(ctx, tab.id);
+    const scene = api.getSceneElementsIncludingDeleted();
+    const note = imageNote({ description, source });
+    const result = insertPicture(
+      scene,
+      api.getAppState(),
+      note && { image: note },
+      { file, ...displaySize(stored, width) },
+      { x, y },
+    );
+    return {
+      ...placeMathImage(ctx, api, tab, result, onSlide({ frameId, x, y })),
+      // the picture's own size in pixels, which says how far it can be enlarged and stay sharp
+      pixels: stored,
+      ...note,
+    };
   },
 
   delete_elements: async (ctx, { tabId, ids } = {}) => {

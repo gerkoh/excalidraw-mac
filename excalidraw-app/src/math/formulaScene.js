@@ -1,5 +1,5 @@
 import { newElementWith } from "@excalidraw/excalidraw";
-import { imageFile, mathImageElement } from "./mathImage.js";
+import { imageElement, imageFile } from "./mathImage.js";
 
 // Placing and editing formulas and graphs in a scene. Pure: each function takes the scene's
 // elements and returns what to set, so the dialogs and Claude's tools share it and it can be
@@ -38,14 +38,16 @@ const viewCentre = ({ scrollX, scrollY, zoom, width, height }) => ({
   y: -scrollY + height / 2 / zoom.value,
 });
 
-// Adds a rendered formula or graph, to be selected: its top-left at `at` ({ x, y }, either may
-// be left out), else in the middle of the view.
-const insertMathImage = (elements, appState, customData, rendered, at = {}) => {
+// Adds a picture, to be selected: its top-left at `at` ({ x, y }, either may be left out), else
+// in the middle of the view. picture: { file, width, height }, the file being what addFiles takes.
+export const insertPicture = (elements, appState, customData, { file, width, height }, at = {}) => {
   const centre = viewCentre(appState);
-  const { element, file } = mathImageElement(customData, rendered, {
-    x: at.x ?? centre.x - rendered.width / 2,
-    y: at.y ?? centre.y - rendered.height / 2,
-  });
+  const { element } = imageElement(
+    customData,
+    file,
+    { width, height },
+    { x: at.x ?? centre.x - width / 2, y: at.y ?? centre.y - height / 2 },
+  );
   return {
     elements: [...elements, element],
     element,
@@ -53,6 +55,10 @@ const insertMathImage = (elements, appState, customData, rendered, at = {}) => {
     selectedElementIds: { [element.id]: true },
   };
 };
+
+// Adds a rendered formula, graph or code block.
+const insertMathImage = (elements, appState, customData, rendered, at) =>
+  insertPicture(elements, appState, customData, { ...rendered, file: imageFile(rendered.svg) }, at);
 
 // Swaps a picture for a new rendering. The top-left corner stays put, and a picture the user
 // resized stays at that scale (measured against the previous rendering).

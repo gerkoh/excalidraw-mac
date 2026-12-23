@@ -1,4 +1,5 @@
 const z = require("zod/v4");
+const { readImageFile } = require("./imageFile.cjs");
 
 // The tools Claude sees. Each one forwards to the running app; the app checks everything
 // again, so these schemas are for Claude's benefit (clear inputs) as much as for safety.
@@ -144,6 +145,23 @@ const elementUpdate = z.object({
     .describe(
       'Put the element in this frame, which grows if needed, or "none" to take it out of its ' +
         "frame. It stays where it is; arrows between elements in the frame follow.",
+    ),
+  description: z
+    .string()
+    .max(500)
+    .optional()
+    .describe(
+      "Images only: what the picture shows, kept with it and listed by read_drawing_json. Set " +
+        "it on a picture the user pasted once you have looked at it (view_drawing_image with " +
+        'its id). "" removes it.',
+    ),
+  source: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe(
+      "Images only: where the picture came from, e.g. the URL of the page in a screenshot. " +
+        '"" removes it.',
     ),
   linkTo: z
     .string()
@@ -685,6 +703,49 @@ const TOOLS = [
         .optional()
         .describe("Text size in px, default 16. New blocks only."),
       replace: z.string().optional().describe("Id of a code block to redraw with this code."),
+      frameId: onSlideId,
+    }),
+  },
+  {
+    name: "insert_image",
+    description:
+      "Put an image file into a drawing: a screenshot you took, a photo, a chart you rendered. " +
+      "Pass the path of a PNG, JPEG, GIF or WebP file of at most 16 MB. The picture is copied " +
+      "into the drawing, so the file can be deleted afterwards; one over 1440 px on its longer " +
+      "side is shrunk to that, as when the user pastes one. Always give `description`: it is " +
+      "kept with the picture and read_drawing_json lists it, which is how you or another agent " +
+      "later know what the picture shows without rendering it. Without x/y it goes in the " +
+      "middle of the user's view, or with `frameId` under what that slide holds. Move, resize " +
+      "or delete it afterwards like any element. Each call is one undo step.",
+    // the file is read here, by the bridge, and its bytes are what the app is sent
+    prepare: ({ path, ...rest }, read = readImageFile) => ({ ...rest, ...read(path) }),
+    inputSchema: z.object({
+      tabId,
+      path: z.string().min(1).describe("Path of the image file: absolute, or starting with ~/."),
+      description: z
+        .string()
+        .max(500)
+        .optional()
+        .describe('What the picture shows, e.g. "Login page with the error banner".'),
+      source: z
+        .string()
+        .max(2000)
+        .optional()
+        .describe(
+          "Where the picture came from when it can be found again there, e.g. the URL of the " +
+            "page in a screenshot. Not the file's path.",
+        ),
+      x: z.number().optional().describe("Left edge."),
+      y: z.number().optional().describe("Top edge."),
+      width: z
+        .number()
+        .min(16)
+        .max(4000)
+        .optional()
+        .describe(
+          "Width on the canvas; the height follows the picture's shape. By default its own " +
+            "size, shrunk to fit 720 by 720.",
+        ),
       frameId: onSlideId,
     }),
   },
