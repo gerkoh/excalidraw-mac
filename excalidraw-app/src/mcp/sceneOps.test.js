@@ -897,7 +897,12 @@ describe("frames as slides", () => {
       ],
     );
     expect(get(elements, "l").frameId).toBe("s");
-    expect(get(elements, "s").width).toBeGreaterThanOrEqual(456);
+    // The line is 400 wide and the frame leaves 28 on each side: 456. But a line is measured
+    // as it is drawn, with the hand-drawn wobble its random seed gives it, so its width comes
+    // out a pixel or two either way (455.5 to 459.3 over 400 runs). Without the line the frame
+    // would be 156.
+    expect(get(elements, "s").width).toBeGreaterThan(450);
+    expect(get(elements, "s").width).toBeLessThan(462);
   });
 
   it("keeps a larger size it is given, and an empty frame's position", () => {
