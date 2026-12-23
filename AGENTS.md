@@ -115,9 +115,28 @@ to. Don't build or test a temporary copy first.
    Quitting breaks any other agent that is drawing through the MCP: if one is working (check Herdr and Rex),
    ask to be told when it is idle and install then, and tell it afterwards that the app restarted.
 3. Test the installed app while it is closed: `npm run smoke -- /Applications/excalidraw-mac.app`, then
-   whatever the change touches, using a throwaway `--user-data-dir` and copies of drawings, never the
-   originals. Do the testing yourself instead of handing over a list of things to check.
-4. Reopen the app.
+   whatever the change touches with `npm run try` (below), using copies of drawings, never the originals. Do
+   the testing yourself instead of handing over a list of things to check.
+4. Reopen the app in the background: `open -g -a /Applications/excalidraw-mac.app`.
+
+### Don't take over the computer
+
+The user is working in other apps while you test. A test must never bring a window to the front, take the
+keyboard or the mouse, or photograph the screen.
+
+- `npm run smoke` runs its copy of the app unseen (`--test-in-background`: a transparent window that never
+  comes forward, no Dock icon). `SMOKE_SHOW=1` shows it, only when the user asks to watch.
+- To try something by hand, use `npm run try`: `start /Applications/excalidraw-mac.app` runs an unseen copy
+  with a throwaway data folder,
+  `call <tool> '<json>'` uses one of Claude's tools, `eval '<js>'` runs code in the page, `click x y [2]` and
+  `key Escape` act in the page, `shot file.png [selector]` takes a picture of the page, and `stop` ends it.
+  Look at the picture yourself to judge how something looks.
+- Don't use `osascript … activate`, `open` without `-g`, System Events clicks or keystrokes, or
+  `screencapture`. A menu item is covered by `electron/menu.test.js`; what it opens is tried with `npm run try`.
+- The one step that touches the user's own app is the install. Before quitting it, check that it isn't the
+  app in front (`osascript -e 'tell application "System Events" to get bundle identifier of first process
+whose frontmost is true'`): if it is, the user is in it, so ask first. An editor open in it loses what was
+  typed.
 
 If the MCP tools changed, also follow `.claude/skills/test-mcp/SKILL.md` after step 4.
 
