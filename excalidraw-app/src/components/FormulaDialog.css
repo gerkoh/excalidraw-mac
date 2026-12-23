@@ -349,3 +349,57 @@
   color: var(--fd-muted);
   font-size: 12px;
 }
+
+/* the corner button that makes the sheet fill the tab's area, and back */
+.table-dialog .code-dialog-header {
+  justify-content: flex-start;
+}
+
+.table-dialog-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--fd-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fd-muted);
+  cursor: pointer;
+}
+
+.table-dialog-expand:hover,
+.table-dialog-expand[aria-pressed="true"] {
+  color: var(--fd-text);
+  border-color: var(--fd-accent);
+}
+
+.table-dialog-full {
+  align-items: stretch;
+  padding: 16px;
+}
+
+.table-dialog-full .table-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+/* the grid takes the room; the preview keeps a strip under it */
+.table-dialog-full .table-dialog-grid {
+  flex: 1;
+  min-height: 120px;
+  max-height: none;
+}
+
+.table-dialog-full .formula-dialog-preview {
+  flex: 0 0 auto;
+  max-height: 30%;
+}
+
+.table-dialog-full .formula-dialog-preview img {
+  max-height: 100%;
+}

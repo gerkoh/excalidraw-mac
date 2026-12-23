@@ -9,7 +9,10 @@ vi.mock("../table/tableFonts.js", () => ({
 }));
 const { default: TableDialog } = await import("./TableDialog");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 const accounts = normalizeTable({
   title: "Accounts",
@@ -165,5 +168,18 @@ describe("TableDialog", () => {
     expect(onSubmit.mock.calls[0][0].rows).toHaveLength(3);
     fireEvent.keyDown(field("Caption"), { key: "Escape" });
     expect(onCancel).toHaveBeenCalled();
+  });
+
+  it("fills the window from the button in the corner, and opens that way the next time", () => {
+    const first = setup({ initialTable: accounts });
+    const sheet = () => document.querySelector(".formula-dialog-backdrop");
+    expect(sheet().className).not.toContain("table-dialog-full");
+    first.click("Fill the window");
+    expect(sheet().className).toContain("table-dialog-full");
+    cleanup();
+    const second = setup({ initialTable: accounts });
+    expect(sheet().className).toContain("table-dialog-full");
+    second.click("Make the editor smaller");
+    expect(sheet().className).not.toContain("table-dialog-full");
   });
 });

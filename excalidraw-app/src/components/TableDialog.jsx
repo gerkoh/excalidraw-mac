@@ -50,6 +50,28 @@ const CALCULATION_LABELS = {
 };
 const CALCULATION_HINT = "A result shown under this column, worked out from its cells.";
 
+// whether the grid last filled the window: a table worth enlarging once is large next time too
+const EXPANDED_KEY = "tableDialogExpanded";
+const wasExpanded = () => window.localStorage?.getItem(EXPANDED_KEY) === "true";
+
+// Two arrows pointing apart (enlarge) or together (back to the small sheet).
+const ExpandIcon = ({ expanded }) => (
+  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+    <path
+      d={
+        expanded
+          ? "M9.5 2.5v4h4M13.5 2.5l-4 4M6.5 13.5v-4h-4M2.5 13.5l4-4"
+          : "M9.5 2.5h4v4M13.5 2.5l-4.5 4.5M6.5 13.5h-4v-4M2.5 13.5l4.5-4.5"
+      }
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 const svgDataURL = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 const PREVIEW_DELAY_MS = 200;
 
@@ -63,11 +85,17 @@ const draw = async (draft) => {
 // A grid to fill in or change a table: a field per cell, a type and a calculation per column,
 // rows and columns added and removed, rows marked, an optional footer row. Cells copied from a
 // spreadsheet paste into the grid from the field they are pasted into. Return goes down a row,
-// ⌘Enter applies, Escape cancels.
+// ⌘Enter applies, Escape cancels. The button in the corner makes the sheet fill the window (the
+// tab's own area, not the screen), for a table too large for the small grid.
 export default function TableDialog({ theme, initialTable = null, onSubmit, onCancel }) {
   const editing = initialTable !== null;
   const [draft, setDraft] = useState(() => (editing ? toDraft(initialTable) : blankDraft()));
   const [preview, setPreview] = useState({});
+  const [expanded, setExpanded] = useState(wasExpanded);
+  const toggleExpanded = () => {
+    window.localStorage?.setItem(EXPANDED_KEY, String(!expanded));
+    setExpanded(!expanded);
+  };
   const gridRef = useRef(null);
   const focusRef = useRef(null);
 
@@ -135,7 +163,10 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
   };
 
   return (
-    <div className={`formula-dialog-backdrop theme-${theme}`} onPointerDown={onCancel}>
+    <div
+      className={`formula-dialog-backdrop theme-${theme}${expanded ? " table-dialog-full" : ""}`}
+      onPointerDown={onCancel}
+    >
       <div
         className="formula-dialog table-dialog"
         role="dialog"
@@ -153,6 +184,16 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
             value={draft.title}
             onChange={(event) => setDraft({ ...draft, title: event.target.value })}
           />
+          <button
+            type="button"
+            className="table-dialog-expand"
+            aria-label={expanded ? "Make the editor smaller" : "Fill the window"}
+            aria-pressed={expanded}
+            title={expanded ? "Make the editor smaller" : "Fill the window"}
+            onClick={toggleExpanded}
+          >
+            <ExpandIcon expanded={expanded} />
+          </button>
         </div>
         <div className="table-dialog-grid" ref={gridRef}>
           <table>
