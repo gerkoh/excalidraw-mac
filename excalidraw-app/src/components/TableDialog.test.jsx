@@ -182,4 +182,12 @@ describe("TableDialog", () => {
     second.click("Make the editor smaller");
     expect(sheet().className).not.toContain("table-dialog-full");
   });
+
+  it("closes without applying from the X in the corner", () => {
+    const { click, type, onCancel, onSubmit } = setup({ initialTable: accounts });
+    type("Row 1, Account", "u-000");
+    click("Close");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });

@@ -419,3 +419,12 @@
 .table-dialog-full .formula-dialog-preview img {
   max-height: 100%;
 }
+
+/* the close button sits beside the one that enlarges the sheet */
+.table-dialog-close {
+  margin-left: 0;
+}
+
+.table-dialog .code-dialog-header {
+  gap: 8px;
+}
