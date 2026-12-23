@@ -206,3 +206,146 @@
   color: var(--fd-text);
   font: inherit;
 }
+
+/* Tables: a wide sheet with a grid of fields that scrolls when the table is large. */
+.table-dialog {
+  width: min(1040px, calc(100% - 48px));
+}
+
+.table-dialog-caption {
+  flex: 1;
+  max-width: 420px;
+}
+
+.table-dialog input:not([type="checkbox"]),
+.table-dialog select {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--fd-border);
+  border-radius: 6px;
+  background: var(--fd-field);
+  color: var(--fd-text);
+  font: inherit;
+  outline: none;
+}
+
+.table-dialog input:focus,
+.table-dialog select:focus {
+  border-color: var(--fd-accent);
+}
+
+.table-dialog-grid {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--fd-border);
+  border-radius: 8px;
+}
+
+.table-dialog-grid table {
+  border-collapse: collapse;
+}
+
+.table-dialog-grid th,
+.table-dialog-grid td {
+  padding: 3px;
+  font-weight: normal;
+  text-align: center;
+  vertical-align: top;
+}
+
+.table-dialog-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 6px;
+  background: var(--fd-bg);
+  border-bottom: 1px solid var(--fd-border);
+}
+
+.table-dialog-grid td input:not([type="checkbox"]) {
+  width: 150px;
+}
+
+.table-dialog-grid td input[type="checkbox"] {
+  margin-top: 9px;
+}
+
+.table-dialog-heading {
+  display: flex;
+  gap: 3px;
+  width: 150px;
+  margin-bottom: 3px;
+}
+
+.table-dialog-heading input {
+  flex: 1;
+  font-weight: 600;
+}
+
+.table-dialog-heading select {
+  flex: 1;
+  padding: 3px 4px;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+
+.table-dialog-grid button,
+.table-dialog-options button {
+  padding: 5px 9px;
+  border: 1px solid var(--fd-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fd-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.table-dialog-grid button:disabled,
+.table-dialog-options button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.table-dialog-grid tbody th button {
+  min-width: 34px;
+}
+
+/* a highlighted row: its number filled in, its fields tinted as the row is in the picture */
+.table-dialog-marked th button {
+  border-color: #f08c00;
+  background: #ffd43b;
+  color: #1b1b1f;
+}
+
+.table-dialog-marked td input:not([type="checkbox"]) {
+  background: color-mix(in srgb, #ffd43b 22%, var(--fd-field));
+}
+
+.table-dialog-footer td input {
+  font-style: italic;
+}
+
+.table-dialog-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+  color: var(--fd-text);
+}
+
+.table-dialog-options button {
+  color: var(--fd-text);
+}
+
+.table-dialog-options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.table-dialog-options .formula-dialog-hint {
+  color: var(--fd-muted);
+  font-size: 12px;
+}

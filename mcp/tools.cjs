@@ -719,7 +719,8 @@ const TOOLS = [
       "worked out from its cells. `highlight` marks the rows that matter, `footer` is a last " +
       "row in your own words (a rule, a result), and a column's `calculate` puts a count, " +
       "sum or the like under it. For part of a larger set of rows, give the rows that matter " +
-      "and `totalRows`. The picture keeps its table: read_drawing_json lists it with `table`. " +
+      "and `totalRows`. The picture keeps its table: read_drawing_json lists it with `table`, and " +
+      "the user can double-click it to edit the cells themselves. " +
       "Without x/y it goes in the middle of the user's view, or with `frameId` under what " +
       "that slide holds. To change a table, pass its id as `replace` with the full new table; " +
       "it is redrawn in place, at the size the user gave it. Use draw_table instead when each " +

@@ -339,7 +339,7 @@ const checkBundle = async () => {
 
 const textOf = (file) => fs.readFileSync(file, "utf8");
 
-const checkFeatures = async (tabId, { evaluate }) => {
+const checkFeatures = async (tabId, { evaluate, send }) => {
   await check("draws, and autosaves to the open file", async () => {
     await ask("add_elements", {
       tabId,
@@ -398,6 +398,70 @@ const checkFeatures = async (tabId, { evaluate }) => {
     assert(wider.id === placed.id && wider.height > placed.height, JSON.stringify(wider));
     tablePicture = placed.id;
   });
+  await check(
+    "a double-click on a table opens it in a grid, and a change there is applied",
+    async () => {
+      await ask("fit_view", { tabId, ids: [tablePicture] });
+      // the view glides to the table: give it time to start, then wait until it has stopped
+      await delay(700);
+      let last;
+      const read = () => ask("read_drawing_json", { tabId, ids: [tablePicture] });
+      const { view, elements } = await until("the view to settle", async () => {
+        const now = await read();
+        const settled = last && JSON.stringify(now.view) === JSON.stringify(last.view);
+        last = now;
+        await delay(150);
+        return settled && now;
+      });
+      const canvas = await evaluate(`
+      const shown = [...document.querySelectorAll("canvas.interactive")].find(
+        (node) => node.getBoundingClientRect().width > 0,
+      );
+      const { left, top } = shown.getBoundingClientRect();
+      return { left, top };
+    `);
+      const [picture] = elements;
+      const at = {
+        x: Math.round(canvas.left + (picture.x + picture.width / 2 - view.x) * view.zoom),
+        y: Math.round(canvas.top + (picture.y + picture.height / 2 - view.y) * view.zoom),
+      };
+      for (const clickCount of [1, 2]) {
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount });
+        }
+      }
+      await until("the table dialog", async () => {
+        const seen = await evaluate(`
+        const under = document.elementFromPoint(${at.x}, ${at.y});
+        return {
+          open: Boolean(document.querySelector(".table-dialog [aria-label=\\"Row 1, Account\\"]")),
+          under: under && under.tagName + "." + under.className,
+          typing: Boolean(document.querySelector(".excalidraw-wysiwyg")),
+        };
+      `);
+        assert(seen.open, `clicked ${JSON.stringify({ at, view, picture, canvas, seen })}`);
+        return true;
+      });
+      await until("the preview, in the drawing's fonts", () =>
+        evaluate(`
+        const preview = document.querySelector(".table-dialog .formula-dialog-preview img");
+        return Boolean(preview && decodeURIComponent(preview.src).includes("@font-face"));
+      `),
+      );
+      await evaluate(`
+      const field = document.querySelector(".table-dialog [aria-label=\\"Row 1, Account\\"]");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "u-edited");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector(".table-dialog button.primary").click();
+    `);
+      const edited = await until("the edit in the drawing", async () => {
+        const [now] = (await read()).elements;
+        return now.table.rows[0][0] === "u-edited" && now;
+      });
+      assert(edited.table.rows.length === 3, JSON.stringify(edited.table.rows));
+      assert(edited.id === tablePicture, "the table was added again instead of changed");
+    },
+  );
   await check("inserts an image file through the bridge, shrunk and described", async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-image-"));
     const file = path.join(folder, "wide.png");

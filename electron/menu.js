@@ -167,6 +167,7 @@ const buildMenuTemplate = ({
           accelerator: "Cmd+Shift+C",
           click: () => sendToFocusedWindow("menu-insert-code"),
         },
+        { label: "Insert Table…", click: () => sendToFocusedWindow("menu-insert-table") },
         { type: "separator" },
         // ⌘D is Excalidraw's Duplicate
         {

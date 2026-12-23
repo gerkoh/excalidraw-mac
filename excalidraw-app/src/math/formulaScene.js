@@ -16,9 +16,10 @@ export const isCodeBlock = (element) =>
 // a table of records: customData.table = { columns, rows, ... } (see table/dataTable.js)
 export const isDataTable = (element) =>
   liveImage(element) && Array.isArray(element.customData?.table?.columns);
-const isMathImage = (element) => isFormula(element) || isGraph(element) || isCodeBlock(element);
+const isMathImage = (element) =>
+  isFormula(element) || isGraph(element) || isCodeBlock(element) || isDataTable(element);
 
-// The formula, graph or code block at a point in drawing coordinates; the top one when they overlap.
+// The formula, graph, code block or table at a point in drawing coordinates; the top one when they overlap.
 export const mathImageAt = (elements, x, y) => {
   for (let i = elements.length - 1; i >= 0; i -= 1) {
     const element = elements[i];

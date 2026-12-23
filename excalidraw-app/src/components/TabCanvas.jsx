@@ -23,6 +23,7 @@ import { reducedMotion } from "../slides/camera";
 const FormulaDialog = lazy(() => import("./FormulaDialog"));
 const GraphDialog = lazy(() => import("./GraphDialog"));
 const CodeDialog = lazy(() => import("./CodeDialog"));
+const TableDialog = lazy(() => import("./TableDialog"));
 import { LIBRARY_RETURN_URL } from "../../../shared/libraryUrl.mjs";
 
 // the slides panel beside the canvas; Excalidraw sizes itself to its pane, and the dialogs and the
@@ -321,6 +322,15 @@ const TabCanvas = memo(function TabCanvas({
               key={formulas.dialog.id ?? "new-code"}
               theme={theme}
               initialCode={formulas.dialog.code}
+              onSubmit={formulas.submit}
+              onCancel={formulas.cancel}
+            />
+          )}
+          {formulas.dialog?.kind === "table" && (
+            <TableDialog
+              key={formulas.dialog.id ?? "new-table"}
+              theme={theme}
+              initialTable={formulas.dialog.table}
               onSubmit={formulas.submit}
               onCancel={formulas.cancel}
             />

@@ -1,17 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
+// a table is measured with the browser's canvas, which jsdom lacks
+import "../test/excalidrawTextStubs";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import useFormulaEditor from "./useFormulaEditor";
 import { renderLatex } from "../math/latex.js";
 import { insertFormula, insertGraph } from "../math/formulaScene.js";
 import { renderPlot } from "../math/plot.js";
 import { renderCode } from "../code/codeBlock.js";
-import { insertCode } from "../math/formulaScene.js";
+import { insertCode, insertDataTable } from "../math/formulaScene.js";
+import { normalizeTable, renderTable } from "../table/dataTable.js";
 
 let menuHandler;
 let graphMenuHandler;
 let codeMenuHandler;
+let tableMenuHandler;
 beforeEach(() => {
+  tableMenuHandler = undefined;
   menuHandler = undefined;
   graphMenuHandler = undefined;
   codeMenuHandler = undefined;
@@ -32,6 +37,12 @@ beforeEach(() => {
       codeMenuHandler = callback;
       return () => {
         codeMenuHandler = undefined;
+      };
+    }),
+    onMenuInsertTable: vi.fn((callback) => {
+      tableMenuHandler = callback;
+      return () => {
+        tableMenuHandler = undefined;
       };
     }),
   };
@@ -212,5 +223,53 @@ describe("useFormulaEditor", () => {
     expect(updated.id).toBe(placed.element.id);
     expect(updated.customData.code).toEqual(next);
     expect(updated.width).toBeCloseTo(rendered.width * 2);
+  });
+
+  // every character 10px wide
+  const measure = (text) => text.length * 10;
+  const accounts = normalizeTable({
+    columns: [{ name: "Account", type: "code" }, { name: "Member" }],
+    rows: [
+      ["u-305", true],
+      ["u-104", false],
+    ],
+  });
+
+  it("Insert Table… opens the table dialog, and inserting adds the table", async () => {
+    const api = fakeApi();
+    const { result } = renderHook(() => useFormulaEditor({ api, active: true }));
+    act(() => tableMenuHandler());
+    expect(result.current.dialog).toEqual({ kind: "table", table: null });
+
+    await act(() => result.current.submit(accounts, renderTable(accounts, { measure })));
+    const update = api.updateScene.mock.calls[0][0];
+    const [picture] = update.elements;
+    expect(picture.customData).toEqual({ table: accounts });
+    expect(update.appState.selectedElementIds).toEqual({ [picture.id]: true });
+    expect(update.captureUpdate).toBe(CaptureUpdateAction.IMMEDIATELY);
+    expect(result.current.dialog).toBe(null);
+  });
+
+  it("double-clicking a table edits it, keeping the size the user gave it", async () => {
+    const first = renderTable(accounts, { measure });
+    const placed = insertDataTable([], fakeApi().appState, accounts, first);
+    const doubled = { ...placed.element, width: first.width * 2, height: first.height * 2 };
+    const api = fakeApi([doubled]);
+    const { result } = renderHook(() => useFormulaEditor({ api, active: true }));
+    act(() => result.current.onDoubleClickCapture(doubleClick(500, 440)));
+    expect(result.current.dialog).toEqual({
+      kind: "table",
+      table: accounts,
+      id: placed.element.id,
+    });
+
+    const next = normalizeTable({ ...accounts, rows: [...accounts.rows, ["u-219", false]] });
+    const rendered = renderTable(next, { measure });
+    await act(() => result.current.submit(next, rendered));
+    const [updated] = api.updateScene.mock.calls[0][0].elements;
+    expect(updated.id).toBe(placed.element.id);
+    expect(updated.customData.table).toEqual(next);
+    expect(updated.width).toBeCloseTo(rendered.width * 2);
+    expect(updated.height).toBeCloseTo(rendered.height * 2);
   });
 });

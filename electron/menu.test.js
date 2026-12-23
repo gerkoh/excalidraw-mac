@@ -252,6 +252,14 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-graph");
   });
 
+  it("Edit → Insert Table… asks the focused window to open the table dialog", () => {
+    const { findMenu, focusedWindow } = setup();
+    const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert Table…");
+    expect(item.accelerator).toBeUndefined();
+    item.click();
+    expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-table");
+  });
+
   it("Edit → Insert Code Block… (⌘⇧C) asks the focused window to open the code dialog", () => {
     const { findMenu, focusedWindow } = setup();
     const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert Code Block…");

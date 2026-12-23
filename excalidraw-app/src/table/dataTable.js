@@ -69,7 +69,7 @@ const toNumber = (cell) => {
   return cell.trim() !== "" && Number.isFinite(number) ? number : null;
 };
 
-const isChecked = (cell) =>
+export const isChecked = (cell) =>
   cell === true || (typeof cell === "string" && MEANINGS.green.includes(cell.toLowerCase()));
 
 // What a column holds when Claude doesn't say: ticks, numbers, or else words.

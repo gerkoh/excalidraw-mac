@@ -1,0 +1,159 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import "../test/excalidrawTextStubs";
+import { normalizeTable } from "../table/dataTable.js";
+
+// the real one cuts Excalidraw's fonts down to the table's characters
+vi.mock("../table/tableFonts.js", () => ({
+  tableFontCss: vi.fn(async () => "@font-face{font-family:Excalifont}"),
+}));
+const { default: TableDialog } = await import("./TableDialog");
+
+afterEach(cleanup);
+
+const accounts = normalizeTable({
+  title: "Accounts",
+  columns: [{ name: "Account", type: "code" }, { name: "Member" }, { name: "Views" }],
+  rows: [
+    ["u-305", true, 1204],
+    ["u-104", false, 3],
+  ],
+  highlight: [2],
+});
+
+const setup = (props = {}) => {
+  const onSubmit = vi.fn();
+  const onCancel = vi.fn();
+  render(<TableDialog theme="light" onSubmit={onSubmit} onCancel={onCancel} {...props} />);
+  const field = (label) => screen.getByLabelText(label);
+  return {
+    onSubmit,
+    onCancel,
+    field,
+    type: (label, value) => fireEvent.change(field(label), { target: { value } }),
+    click: (name) => fireEvent.click(screen.getByRole("button", { name })),
+    apply: async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^(Insert|Apply)$/ }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+      return onSubmit.mock.calls.at(-1);
+    },
+  };
+};
+
+describe("TableDialog", () => {
+  it("starts a new table with two columns and two rows, and inserts what is typed", async () => {
+    const { type, apply } = setup();
+    expect(screen.getByRole("heading").textContent).toBe("Insert Table");
+    type("Column 1 name", "Account");
+    type("Row 1, Account", "u-305");
+    type("Row 1, Column 2", "iPad");
+    const [table, rendered] = await apply();
+    expect(table).toEqual({
+      columns: [
+        { name: "Account", type: "text" },
+        { name: "Column 2", type: "text" },
+      ],
+      rows: [
+        ["u-305", "iPad"],
+        ["", ""],
+      ],
+    });
+    // the picture carries its fonts
+    expect(rendered.svg).toContain("@font-face{font-family:Excalifont}");
+    expect(rendered.svg).toContain(">u-305</text>");
+  });
+
+  it("opens a table with its cells, ticks and marked rows, and applies it unchanged", async () => {
+    const { field, apply } = setup({ initialTable: accounts });
+    expect(screen.getByRole("heading").textContent).toBe("Edit Table");
+    expect(field("Caption").value).toBe("Accounts");
+    expect(field("Row 1, Account").value).toBe("u-305");
+    expect(field("Row 1, Member").checked).toBe(true);
+    expect(field("Row 1, Views").value).toBe("1204");
+    expect(field("Column 2 type").value).toBe("check");
+    expect(field("Highlight row 2").getAttribute("aria-pressed")).toBe("true");
+    const [table] = await apply();
+    expect(table).toEqual(accounts);
+  });
+
+  it("changes cells, ticks, marks, rows and columns", async () => {
+    const { field, type, click, apply } = setup({ initialTable: accounts });
+    type("Row 2, Account", "u-999");
+    fireEvent.click(field("Row 2, Member"));
+    click("Highlight row 1");
+    click("Add row");
+    type("Row 3, Account", "u-219");
+    click("Delete row 1");
+    click("Add column");
+    type("Column 4 name", "Device");
+    type("Row 1, Device", "Phone");
+    click("Delete column 3");
+    fireEvent.change(field("Column 1 calculation"), { target: { value: "count" } });
+    const [table] = await apply();
+    expect(table).toEqual({
+      title: "Accounts",
+      columns: [
+        { name: "Account", type: "code", calculate: "count" },
+        { name: "Member", type: "check" },
+        { name: "Device", type: "text" },
+      ],
+      rows: [
+        ["u-999", true, "Phone"],
+        ["u-219", false, ""],
+      ],
+      highlight: [1],
+    });
+  });
+
+  it("has a footer row and row numbers to turn on", async () => {
+    const { type, apply } = setup({ initialTable: accounts });
+    fireEvent.click(screen.getByLabelText("Footer row"));
+    type("Footer, Account", "Rule");
+    fireEvent.click(screen.getByLabelText("Row numbers"));
+    const [table] = await apply();
+    expect(table.footer).toEqual(["Rule", "", ""]);
+    expect(table.index).toBe(true);
+  });
+
+  it("takes cells pasted from a spreadsheet, growing the grid", async () => {
+    const { field, apply } = setup();
+    fireEvent.paste(field("Row 1, Column 1"), {
+      clipboardData: { getData: () => "a\tb\tc\nd\te\tf\ng\th\ti\n" },
+    });
+    expect(field("Row 3, Column 3").value).toBe("i");
+    const [table] = await apply();
+    expect(table.rows).toEqual([
+      ["a", "b", "c"],
+      ["d", "e", "f"],
+      ["g", "h", "i"],
+    ]);
+  });
+
+  it("shows the table as it will be drawn, a moment after a change", async () => {
+    vi.useFakeTimers();
+    try {
+      const { type } = setup({ initialTable: accounts });
+      expect(screen.queryByRole("img")).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(250));
+      const before = screen.getByRole("img", { name: /preview/i }).getAttribute("src");
+      expect(before).toMatch(/^data:image\/svg/);
+      type("Row 1, Account", "u-777");
+      await act(() => vi.advanceTimersByTimeAsync(250));
+      const after = screen.getByRole("img", { name: /preview/i }).getAttribute("src");
+      expect(decodeURIComponent(after)).toContain(">u-777</text>");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Return goes down a row and adds one after the last; ⌘Enter applies; Escape cancels", async () => {
+    const { field, onSubmit, onCancel } = setup({ initialTable: accounts });
+    fireEvent.keyDown(field("Row 2, Account"), { key: "Enter" });
+    await waitFor(() => expect(document.activeElement).toBe(field("Row 3, Account")));
+    fireEvent.keyDown(field("Row 3, Account"), { key: "Enter", metaKey: true });
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0].rows).toHaveLength(3);
+    fireEvent.keyDown(field("Caption"), { key: "Escape" });
+    expect(onCancel).toHaveBeenCalled();
+  });
+});

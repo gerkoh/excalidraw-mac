@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onMenuInsertGraph: subscribe("menu-insert-graph"),
   // Edit -> Insert Code Block…
   onMenuInsertCode: subscribe("menu-insert-code"),
+  // Edit -> Insert Table…
+  onMenuInsertTable: subscribe("menu-insert-table"),
   // View -> Present Slides (⌥⌘P), Present from Beginning (⌥⇧⌘P) and Present in Full Screen
   // (⌃⌥⌘P): { fromStart, fullScreen }
   onMenuPresent: subscribe("menu-present"),
