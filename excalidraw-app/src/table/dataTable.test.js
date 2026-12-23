@@ -40,6 +40,7 @@ describe("normalizeTable", () => {
 
   it("keeps only what was asked for", () => {
     expect(normalizeTable({ columns: ["a"], rows: [["x"]], highlight: [], footer: [""] })).toEqual({
+      kind: "general",
       columns: [{ name: "a", type: "text" }],
       rows: [["x"]],
     });
@@ -75,6 +76,7 @@ describe("normalizeTable", () => {
   it("says what is wrong with a table it can't draw", () => {
     const bad = (table, message) => expect(() => normalizeTable(table)).toThrow(message);
     bad({ rows: [["x"]] }, /needs columns/);
+    bad({ kind: "schema", columns: ["a"], rows: [["x"]] }, /isn't a kind of table/);
     bad({ columns: ["a"], rows: [] }, /needs rows/);
     bad({ columns: ["a", "b"], rows: [["x", "y"], ["z"]] }, /Row 2 has 1 cells; there are 2/);
     bad({ columns: [{ name: "a", type: "date" }], rows: [["x"]] }, /isn't a column type/);

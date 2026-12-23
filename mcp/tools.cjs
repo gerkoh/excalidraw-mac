@@ -709,7 +709,7 @@ const TOOLS = [
   {
     name: "insert_table",
     description:
-      "Put a table of records into a drawing as one picture: things compared by their " +
+      "Put a general-purpose table into a drawing as one picture: things compared by their " +
       "attributes, a log of steps and what each found, cases and their outcomes, or rows of " +
       "data. Columns have a type that decides how cells are drawn: text (wraps), code (ids, " +
       "tool names, dates: monospace), number (right-aligned, digits grouped), badge (a " +
@@ -727,6 +727,13 @@ const TOOLS = [
       "cell should be a box of its own that arrows can point at. Each call is one undo step.",
     inputSchema: z.object({
       tabId,
+      kind: z
+        .enum(["general"])
+        .optional()
+        .describe(
+          'The kind of table. "general" (the default, and the only one so far) is a ' +
+            "general-purpose table of any records.",
+        ),
       title: z
         .string()
         .max(200)

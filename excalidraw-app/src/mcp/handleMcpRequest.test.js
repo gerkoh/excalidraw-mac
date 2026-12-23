@@ -713,6 +713,7 @@ describe("handleMcpRequest", () => {
       expect(picture).toMatchObject({ id: result.id, type: "image", x: 30, y: 40 });
       // the table as it was understood: the second column holds ticks
       const kept = {
+        kind: "general",
         columns: [
           { name: "Account", type: "code" },
           { name: "Member", type: "check" },

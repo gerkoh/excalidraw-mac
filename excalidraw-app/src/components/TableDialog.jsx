@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   CALCULATIONS,
   COLUMN_TYPES,
+  TABLE_KINDS,
   normalizeTable,
   renderTable,
   tableText,
@@ -25,6 +26,7 @@ import {
   toDraft,
   toggleHighlight,
 } from "../table/tableEdit.js";
+import useDraftHistory from "../table/useDraftHistory.js";
 import "./FormulaDialog.css";
 
 // What the choices are called in the grid. Claude's tool keeps the short names.
@@ -100,7 +102,10 @@ const draw = async (draft) => {
 // tab's own area, not the screen), for a table too large for the small grid.
 export default function TableDialog({ theme, initialTable = null, onSubmit, onCancel }) {
   const editing = initialTable !== null;
-  const [draft, setDraft] = useState(() => (editing ? toDraft(initialTable) : blankDraft()));
+  // every change is a step ⌘Z takes back; typing in one field is one step (see useDraftHistory)
+  const history = useDraftHistory(editing ? toDraft(initialTable) : blankDraft());
+  const { value: draft, set: setDraft, undo, redo } = history;
+  const kind = TABLE_KINDS[draft.kind] ?? TABLE_KINDS.general;
   const [preview, setPreview] = useState({});
   const [expanded, setExpanded] = useState(wasExpanded);
   const toggleExpanded = () => {
@@ -139,6 +144,22 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
       window.clearTimeout(timer);
     };
   }, [draft]);
+
+  // ⌘Z and ⇧⌘Z belong to the grid while it is open, wherever the focus is: caught before a
+  // field's own undo (which knows nothing of rows added or removed) and before the drawing's.
+  useEffect(() => {
+    const onKey = (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (key === "y" || event.shiftKey) redo();
+      else undo();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [undo, redo]);
 
   const submit = async () => {
     try {
@@ -224,13 +245,15 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
         onKeyDown={onKeyDown}
       >
         <div className="code-dialog-header">
-          <h2 id="table-dialog-title">{editing ? "Edit Table" : "Insert Table"}</h2>
+          <h2 id="table-dialog-title">
+            {editing ? "Edit" : "Insert"} {kind.label}
+          </h2>
           <input
             className="table-dialog-caption"
             aria-label="Caption"
             placeholder="Caption (optional)"
             value={draft.title}
-            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+            onChange={(event) => setDraft({ ...draft, title: event.target.value }, "caption")}
           />
           <button
             type="button"
@@ -272,7 +295,7 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                         aria-label={`Column ${at + 1} name`}
                         value={column.name}
                         onChange={(event) =>
-                          setDraft(setColumn(draft, at, { name: event.target.value }))
+                          setDraft(setColumn(draft, at, { name: event.target.value }), `name ${at}`)
                         }
                       />
                       <button
@@ -364,7 +387,10 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                           data-cell={`${at}:${column}`}
                           value={cell}
                           onChange={(event) =>
-                            setDraft(setCell(draft, at, column, event.target.value))
+                            setDraft(
+                              setCell(draft, at, column, event.target.value),
+                              `cell ${at}:${column}`,
+                            )
                           }
                           onPaste={onPaste(at, column)}
                         />
@@ -385,14 +411,19 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
               ))}
               {draft.footer && (
                 <tr className="table-dialog-footer">
-                  <th />
+                  <th title="A last row in your own words. Untick Footer row to remove it.">
+                    Footer
+                  </th>
                   {draft.footer.map((cell, column) => (
                     <td key={column}>
                       <input
                         aria-label={`Footer, ${draft.columns[column].name}`}
                         value={cell}
                         onChange={(event) =>
-                          setDraft(setFooterCell(draft, column, event.target.value))
+                          setDraft(
+                            setFooterCell(draft, column, event.target.value),
+                            `footer ${column}`,
+                          )
                         }
                       />
                     </td>
@@ -428,8 +459,9 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
             Row numbers
           </label>
           <span className="formula-dialog-hint">
-            "Under it" adds a row of results (a count, a sum) below the table. Click a row's number
-            to highlight it. Cells copied from a spreadsheet can be pasted in.
+            "Under it" adds a row of results (a count, a sum) below the table. ⌘Z undoes a change
+            here. Click a row's number to highlight it. Cells copied from a spreadsheet can be
+            pasted in.
           </span>
         </div>
         <div

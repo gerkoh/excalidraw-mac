@@ -46,12 +46,13 @@ const setup = (props = {}) => {
 describe("TableDialog", () => {
   it("starts a new table with two columns and two rows, and inserts what is typed", async () => {
     const { type, apply } = setup();
-    expect(screen.getByRole("heading").textContent).toBe("Insert Table");
+    expect(screen.getByRole("heading").textContent).toBe("Insert General Table");
     type("Column 1 name", "Account");
     type("Row 1, Account", "u-305");
     type("Row 1, Column 2", "iPad");
     const [table, rendered] = await apply();
     expect(table).toEqual({
+      kind: "general",
       columns: [
         { name: "Account", type: "text" },
         { name: "Column 2", type: "text" },
@@ -68,7 +69,7 @@ describe("TableDialog", () => {
 
   it("opens a table with its cells, ticks and marked rows, and applies it unchanged", async () => {
     const { field, apply } = setup({ initialTable: accounts });
-    expect(screen.getByRole("heading").textContent).toBe("Edit Table");
+    expect(screen.getByRole("heading").textContent).toBe("Edit General Table");
     expect(field("Caption").value).toBe("Accounts");
     expect(field("Row 1, Account").value).toBe("u-305");
     expect(field("Row 1, Member").checked).toBe(true);
@@ -104,6 +105,7 @@ describe("TableDialog", () => {
     fireEvent.change(field("Column 1 calculation"), { target: { value: "count" } });
     const [table] = await apply();
     expect(table).toEqual({
+      kind: "general",
       title: "Accounts",
       columns: [
         { name: "Account", type: "code", calculate: "count" },
@@ -226,5 +228,41 @@ describe("TableDialog", () => {
     fireEvent.doubleClick(divider());
     expect(preview().style.height).toBe("");
     expect(window.localStorage.getItem("tableDialogPreviewHeight")).toBeNull();
+  });
+
+  it("⌘Z takes back a change in the grid, typed or not, and ⇧⌘Z does it again", async () => {
+    const { field, type, click, apply } = setup({ initialTable: accounts });
+    const key = (options) =>
+      fireEvent.keyDown(document.body, { key: "z", metaKey: true, ...options });
+    type("Row 1, Account", "u-3050");
+    type("Row 1, Account", "u-30500");
+    click("Add row");
+    click("Highlight row 1");
+    expect(screen.queryByLabelText("Row 3, Account")).not.toBeNull();
+    // the mark, then the row, then the typing in one step
+    key();
+    expect(field("Highlight row 1").getAttribute("aria-pressed")).toBe("false");
+    key();
+    expect(screen.queryByLabelText("Row 3, Account")).toBeNull();
+    key();
+    expect(field("Row 1, Account").value).toBe("u-305");
+    // nothing left to take back
+    key();
+    expect(field("Row 1, Account").value).toBe("u-305");
+    key({ shiftKey: true });
+    expect(field("Row 1, Account").value).toBe("u-30500");
+    key();
+    const [table] = await apply();
+    expect(table).toEqual(accounts);
+  });
+
+  it("names the footer row, which a new table starts without", () => {
+    setup();
+    expect(screen.getByLabelText("Footer row").checked).toBe(false);
+    expect(screen.queryByText("Footer")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Footer row"));
+    expect(screen.getByText("Footer").tagName).toBe("TH");
+    fireEvent.click(screen.getByLabelText("Footer row"));
+    expect(screen.queryByText("Footer")).toBeNull();
   });
 });

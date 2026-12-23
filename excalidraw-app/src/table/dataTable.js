@@ -4,6 +4,12 @@
 // drawn again. On a dark canvas Excalidraw turns SVG pictures dark, as it does text, so the
 // colours here are the light ones.
 
+// The kinds of table. "general" is the one there is: any records, in columns of the types
+// below. A kind made for one job (a database schema, say) is added here, draws with the same
+// parts and is edited in the same grid, and keeps what is its own under its own name.
+export const TABLE_KINDS = { general: { label: "General Table" } };
+export const DEFAULT_TABLE_KIND = "general";
+
 export const MAX_TABLE_COLUMNS = 12;
 export const MAX_TABLE_ROWS = 100;
 export const COLUMN_TYPES = ["text", "code", "number", "badge", "check"];
@@ -133,7 +139,21 @@ export const normalizeTable = (table = {}) => {
       ...(calculate && { calculate }),
     };
   });
-  const { highlight, footer, title, note, totalRows, index, fontSize } = table;
+  const {
+    kind = DEFAULT_TABLE_KIND,
+    highlight,
+    footer,
+    title,
+    note,
+    totalRows,
+    index,
+    fontSize,
+  } = table;
+  if (!TABLE_KINDS[kind]) {
+    throw new Error(
+      `"${kind}" isn't a kind of table. Use one of: ${Object.keys(TABLE_KINDS).join(", ")}.`,
+    );
+  }
   for (const row of highlight ?? []) {
     if (!Number.isInteger(row) || row < 1 || row > rows.length) {
       throw new Error(`Can't highlight row ${row}: the rows are 1 to ${rows.length}.`);
@@ -146,6 +166,7 @@ export const normalizeTable = (table = {}) => {
     throw new Error(`totalRows (${totalRows}) is less than the ${rows.length} rows given.`);
   }
   return {
+    kind,
     ...(title && { title: String(title) }),
     columns: named,
     rows,

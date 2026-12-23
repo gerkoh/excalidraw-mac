@@ -1,10 +1,10 @@
-import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, isChecked } from "./dataTable.js";
+import { DEFAULT_TABLE_KIND, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, isChecked } from "./dataTable.js";
 
 // A table while the user edits it in the table dialog: every cell is the words in its field
 // (or a tick), and each row remembers the cells it came with, so a cell that wasn't touched
 // goes back as it was (a number stays a number). Pure, so it is tested without the dialog.
 //
-// draft: { title, note, columns: [{ name, type, calculate?, ... }],
+// draft: { kind, title, note, columns: [{ name, type, calculate?, ... }],
 //          rows: [{ cells: [string | boolean], was?: [cell], highlight: boolean }],
 //          footer: [string] | null, index, totalRows?, fontSize? }
 
@@ -17,7 +17,8 @@ const asField = (column, cell) => (column.type === "check" ? isChecked(cell) : a
 const blankFor = (column) => (column.type === "check" ? false : "");
 
 // A new table: two columns and two empty rows.
-export const blankDraft = () => ({
+export const blankDraft = (kind = DEFAULT_TABLE_KIND) => ({
+  kind,
   title: "",
   note: "",
   columns: [
@@ -34,6 +35,7 @@ export const blankDraft = () => ({
 
 // table: as normalizeTable returns it (what a table picture keeps)
 export const toDraft = (table) => ({
+  kind: table.kind ?? DEFAULT_TABLE_KIND,
   title: table.title ?? "",
   note: table.note ?? "",
   columns: table.columns.map((column) => ({ ...column })),
@@ -52,6 +54,7 @@ const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
 // The draft as a table to check and draw (give it to normalizeTable).
 export const fromDraft = (draft) => ({
+  kind: draft.kind,
   ...(draft.title.trim() && { title: draft.title.trim() }),
   ...(draft.note.trim() && { note: draft.note.trim() }),
   columns: draft.columns,

@@ -17,7 +17,7 @@ import {
 } from "../math/formulaScene.js";
 
 // The formula, graph, code block and table dialogs for one tab. Edit → Insert Formula… (⌘⇧M),
-// Insert Graph…, Insert Code Block… and Insert Table… open them empty; double-clicking a
+// Insert Graph…, Insert Code Block… and Insert General Table… open them empty; double-clicking a
 // formula, graph, code block or table opens its dialog with what it was drawn from. Each insert
 // or edit is one undo step.
 // `dialog` is null when closed, else

@@ -200,7 +200,11 @@ describe("tools", () => {
     expect(table.safeParse({ columns: [{ name: "a" }], rows: [[{ text: "x" }]] }).success).toBe(
       false,
     );
+    expect(
+      table.safeParse({ kind: "schema", columns: [{ name: "a" }], rows: [["x"]] }).success,
+    ).toBe(false);
     const full = {
+      kind: "general",
       title: "Accounts",
       columns: [
         { name: "Account", type: "code", align: "left" },

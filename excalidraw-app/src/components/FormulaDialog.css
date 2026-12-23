@@ -480,3 +480,10 @@
 .table-dialog .formula-dialog-preview.table-dialog-sized img {
   max-height: 100%;
 }
+
+/* the footer row is named where the other rows have their number */
+.table-dialog-footer th {
+  padding: 9px 6px 0;
+  color: var(--fd-muted);
+  font-size: 12px;
+}

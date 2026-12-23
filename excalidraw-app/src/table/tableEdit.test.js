@@ -111,6 +111,7 @@ describe("a table being edited", () => {
   it("starts a new table with two columns and two rows", () => {
     const draft = setCell(blankDraft(), 0, 0, "a");
     expect(back(draft)).toEqual({
+      kind: "general",
       columns: [
         { name: "Column 1", type: "text" },
         { name: "Column 2", type: "text" },

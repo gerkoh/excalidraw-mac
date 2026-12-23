@@ -235,7 +235,7 @@ describe("useFormulaEditor", () => {
     ],
   });
 
-  it("Insert Table… opens the table dialog, and inserting adds the table", async () => {
+  it("Insert General Table… opens the table dialog, and inserting adds the table", async () => {
     const api = fakeApi();
     const { result } = renderHook(() => useFormulaEditor({ api, active: true }));
     act(() => tableMenuHandler());

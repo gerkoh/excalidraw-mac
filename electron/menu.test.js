@@ -252,9 +252,9 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-graph");
   });
 
-  it("Edit → Insert Table… asks the focused window to open the table dialog", () => {
+  it("Edit → Insert General Table… asks the focused window to open the table dialog", () => {
     const { findMenu, focusedWindow } = setup();
-    const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert Table…");
+    const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert General Table…");
     expect(item.accelerator).toBeUndefined();
     item.click();
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-table");
