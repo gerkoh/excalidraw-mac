@@ -187,6 +187,45 @@ describe("tools", () => {
     expect(code.parse(full)).toEqual(full);
   });
 
+  it("insert_table needs columns and rows, and takes typed columns and what marks a table up", () => {
+    const table = TOOLS.find((tool) => tool.name === "insert_table").inputSchema.strict();
+    expect(table.safeParse({ columns: [{ name: "a" }] }).success).toBe(false);
+    expect(table.safeParse({ columns: [], rows: [["x"]] }).success).toBe(false);
+    expect(table.safeParse({ columns: [{ name: "a", type: "date" }], rows: [["x"]] }).success).toBe(
+      false,
+    );
+    expect(
+      table.safeParse({ columns: [{ name: "a", colors: { x: "puce" } }], rows: [["x"]] }).success,
+    ).toBe(false);
+    expect(table.safeParse({ columns: [{ name: "a" }], rows: [[{ text: "x" }]] }).success).toBe(
+      false,
+    );
+    const full = {
+      title: "Accounts",
+      columns: [
+        { name: "Account", type: "code", align: "left" },
+        { name: "Signs in with", type: "badge", colors: { Google: "blue" }, calculate: "unique" },
+        { name: "Member", type: "check", calculate: "checked" },
+        { name: "Views", type: "number", calculate: "sum" },
+      ],
+      rows: [
+        ["u-305", "Email + password", true, 12],
+        ["u-104", "Google", false, null],
+      ],
+      highlight: [2],
+      footer: ["Rule", "", "", "One email = one account"],
+      index: true,
+      totalRows: 41,
+      note: "oldest first",
+      fontSize: 16,
+      x: 1,
+      y: 2,
+      replace: "t1",
+      frameId: "slide-1",
+    };
+    expect(table.parse(full)).toEqual(full);
+  });
+
   it("insert_image needs a path and takes a description, source, spot, width or slide", () => {
     const image = TOOLS.find((tool) => tool.name === "insert_image").inputSchema.strict();
     expect(image.safeParse({ description: "a page" }).success).toBe(false);

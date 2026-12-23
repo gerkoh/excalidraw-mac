@@ -690,6 +690,105 @@ describe("handleMcpRequest", () => {
       expect(apis["tab-1"].addFiles).toHaveBeenCalledTimes(1);
     });
   });
+  describe("insert_table", () => {
+    const accounts = {
+      columns: [{ name: "Account", type: "code" }, { name: "Member" }],
+      rows: [
+        ["u-305", true],
+        ["u-104", false],
+      ],
+      highlight: [2],
+    };
+
+    beforeEach(() => {
+      ctx.tableFonts = vi.fn(async () => "@font-face{font-family:Excalifont}");
+    });
+
+    it("puts the table at the given spot as one picture and one undo step, keeping its table", async () => {
+      const result = await handleMcpRequest(ctx, "insert_table", { ...accounts, x: 30, y: 40 });
+      const api = apis["tab-1"];
+      expect(api.updates).toHaveLength(1);
+      expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
+      const [picture] = api.updates[0].elements;
+      expect(picture).toMatchObject({ id: result.id, type: "image", x: 30, y: 40 });
+      // the table as it was understood: the second column holds ticks
+      const kept = {
+        columns: [
+          { name: "Account", type: "code" },
+          { name: "Member", type: "check" },
+        ],
+        rows: accounts.rows,
+        highlight: [2],
+      };
+      expect(picture.customData).toEqual({ table: kept });
+      const [[files]] = api.addFiles.mock.calls;
+      expect(files[0]).toMatchObject({ id: picture.fileId, mimeType: "image/svg+xml" });
+      // the fonts go into the picture, with the characters it shows
+      expect(ctx.tableFonts.mock.calls[0][0]).toContain("u-305");
+      expect(atob(files[0].dataURL.split(",")[1])).toContain("@font-face{font-family:Excalifont}");
+      expect(ctx.loadFonts).toHaveBeenCalled();
+      expect(result).toMatchObject({
+        tabId: "tab-1",
+        width: picture.width,
+        rows: 2,
+        columns: ["Account (code)", "Member (check)"],
+      });
+
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
+      expect(read.elements[0]).toMatchObject({ id: result.id, type: "image", table: kept });
+    });
+
+    it("redraws a table in place, at the scale the user gave it", async () => {
+      const first = await handleMcpRequest(ctx, "insert_table", { ...accounts, x: 10, y: 20 });
+      // the user makes the picture twice as large
+      const api = apis["tab-1"];
+      api.updateScene({
+        elements: api
+          .getSceneElements()
+          .map((element) => ({ ...element, width: element.width * 2, height: element.height * 2 })),
+      });
+      const second = await handleMcpRequest(ctx, "insert_table", {
+        columns: accounts.columns,
+        rows: [...accounts.rows, ["u-219", false]],
+        replace: first.id,
+      });
+      expect(second.id).toBe(first.id);
+      const scene = api.getSceneElements();
+      expect(scene).toHaveLength(1);
+      expect(scene[0]).toMatchObject({ x: 10, y: 20 });
+      expect(scene[0].customData.table.rows).toHaveLength(3);
+      // a row taller, and still twice the size it is drawn at
+      expect(second.width).toBeCloseTo(first.width * 2, 0);
+      expect(second.height).toBeGreaterThan(first.height * 2);
+    });
+
+    it("goes on a slide under what it holds", async () => {
+      const { slide } = await handleMcpRequest(ctx, "draw_table", {
+        title: "Accounts",
+        rows: [["a", "b"]],
+        image: false,
+      });
+      const result = await handleMcpRequest(ctx, "insert_table", { ...accounts, frameId: slide });
+      const { elements } = await handleMcpRequest(ctx, "read_drawing_json", { ids: [slide] });
+      const picture = elements.find((element) => element.id === result.id);
+      expect(picture.frameId).toBe(slide);
+      expect(picture.y).toBeGreaterThan(elements.find((e) => e.id === `${slide}:r1c1`).y);
+    });
+
+    it("changes nothing for a table it can't draw, or an id that isn't a table", async () => {
+      await expect(
+        handleMcpRequest(ctx, "insert_table", { columns: ["a", "b"], rows: [["x"]] }),
+      ).rejects.toThrow(/Row 1 has 1 cells/);
+      await handleMcpRequest(ctx, "add_elements", {
+        elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 10, height: 10 }],
+      });
+      await expect(
+        handleMcpRequest(ctx, "insert_table", { ...accounts, replace: "box" }),
+      ).rejects.toThrow(/not a table picture/);
+      expect(apis["tab-1"].addFiles).not.toHaveBeenCalled();
+    });
+  });
+
   describe("insert_image", () => {
     const shot = { id: "a".repeat(40), mimeType: "image/png", dataURL: "data:image/png;base64,AA" };
 

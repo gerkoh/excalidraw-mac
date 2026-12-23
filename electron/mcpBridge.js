@@ -23,6 +23,7 @@ const MCP_METHODS = [
   "plot_graph",
   "insert_code",
   "insert_image",
+  "insert_table",
   "new_tab",
   "close_tab",
   "open_file",

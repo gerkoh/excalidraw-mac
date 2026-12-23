@@ -9,15 +9,20 @@ import { MAX_TABS } from "../../../electron/tabSession.js";
 import { renderLatex } from "../math/latex.js";
 import { renderPlot } from "../math/plot.js";
 import { renderCode } from "../code/codeBlock.js";
+import { normalizeTable, renderTable, tableText } from "../table/dataTable.js";
+import { tableFontCss } from "../table/tableFonts.js";
 import {
   insertCode,
+  insertDataTable,
   insertFormula,
   insertGraph,
   insertPicture,
   isCodeBlock,
+  isDataTable,
   isFormula,
   isGraph,
   replaceCode,
+  replaceDataTable,
   replaceFormula,
   replaceGraph,
 } from "../math/formulaScene.js";
@@ -57,6 +62,8 @@ import { describeSelection, describeView, idsInView, selectionScopeIds } from ".
 //   markClaudeEdit(tabId, ids): void                      flashes the "Claude" marker on the tab
 //                                                         and outlines ids once the user sees it
 //   exportPng?(api): Promise<string>                      base64 PNG (injectable for tests)
+//   tableFonts?(text): Promise<string>                    @font-face rules for a table picture
+//                                                         (injectable for tests)
 //   getConfig?(): object | null                           config.json, as the app read it
 //   loadImage?(data, mimeType, { maxSide? }): Promise<{ file, width, height }>   an image file
 //                                                         made ready for the drawing (for tests)
@@ -761,6 +768,39 @@ const handlers = {
       result = insertCode(scene, api.getAppState(), block, rendered, { x, y });
     }
     return placeMathImage(ctx, api, tab, result, onSlide({ frameId, replace, x, y }));
+  },
+
+  // Checked and measured first, so a table that can't be drawn fails before anything changes.
+  insert_table: async (ctx, { tabId, x, y, replace, frameId, ...given } = {}) => {
+    const { tab } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const table = normalizeTable(given);
+    // the fonts are loaded before the words are measured, and a copy goes into the picture
+    const words = tableText(table);
+    await (ctx.loadFonts ?? loadDrawingFonts)(words);
+    const fontCss = await (ctx.tableFonts ?? tableFontCss)(words);
+    if (frameId !== undefined) await makeRoomForSlideData(ctx, tab.id);
+    const scene = api.getSceneElementsIncludingDeleted();
+    const next = renderTable(table, { fontCss });
+    let result;
+    if (replace !== undefined) {
+      const current = scene.find((element) => element.id === replace);
+      if (!isDataTable(current)) {
+        throw new Error(
+          `"${replace}" is not a table picture in this drawing; read_drawing_json lists those with their table.`,
+        );
+      }
+      // only its size is needed, to keep the scale the user gave the picture
+      const previous = renderTable(current.customData.table);
+      result = replaceDataTable(scene, replace, table, { next, previous });
+    } else {
+      result = insertDataTable(scene, api.getAppState(), table, next, { x, y });
+    }
+    return {
+      ...placeMathImage(ctx, api, tab, result, onSlide({ frameId, replace, x, y })),
+      rows: table.rows.length,
+      columns: table.columns.map((column) => `${column.name} (${column.type})`),
+    };
   },
 
   // The bridge read the file (mcp/imageFile.cjs); what arrives is its bytes. They are decoded

@@ -82,6 +82,9 @@ export const summarizeElements = (elements) => {
         if (typeof code?.source === "string") {
           summary.code = { language: code.language, source: code.source };
         }
+        // a table of records, from insert_table: what it was drawn from
+        const table = element.type === "image" ? element.customData?.table : undefined;
+        if (Array.isArray(table?.columns)) summary.table = table;
         // a picture's note on what it shows and where it came from, from insert_image
         const note = element.type === "image" ? element.customData?.image : undefined;
         if (typeof note?.description === "string") summary.description = note.description;

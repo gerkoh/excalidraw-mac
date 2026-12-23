@@ -367,6 +367,37 @@ const checkFeatures = async (tabId, { evaluate }) => {
       () => undefined,
     ),
   );
+  let tablePicture;
+  await check("draws a table of records as one picture that keeps its table", async () => {
+    const placed = await ask("insert_table", {
+      tabId,
+      x: 0,
+      y: 1500,
+      columns: [
+        { name: "Account", type: "code" },
+        { name: "Signs in with", type: "badge" },
+        { name: "Member", calculate: "checked" },
+      ],
+      rows: [
+        ["u-305", "Email + password", true],
+        ["u-104", "Google", false],
+      ],
+      highlight: [2],
+      footer: ["Rule", "One email = one account", ""],
+    });
+    assert(placed.width > 300 && placed.height > 150, JSON.stringify(placed));
+    const { elements } = await ask("read_drawing_json", { tabId, ids: [placed.id] });
+    const { table } = elements[0];
+    assert(table?.columns[2].type === "check" && table.rows.length === 2, JSON.stringify(table));
+    const wider = await ask("insert_table", {
+      tabId,
+      ...table,
+      rows: [...table.rows, ["u-219", "Email + password", false]],
+      replace: placed.id,
+    });
+    assert(wider.id === placed.id && wider.height > placed.height, JSON.stringify(wider));
+    tablePicture = placed.id;
+  });
   await check("inserts an image file through the bridge, shrunk and described", async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-image-"));
     const file = path.join(folder, "wide.png");
@@ -426,6 +457,16 @@ const checkFeatures = async (tabId, { evaluate }) => {
         const element = scene.elements.find((candidate) => candidate.id === placed.id);
         assert(element, `${filePath} doesn't have the image yet`);
         assert(scene.files[element.fileId], `${filePath} has the image without its data`);
+        // the table drawn above is saved by the same autosave: its picture carries both of
+        // the drawing's fonts, cut down to the characters it shows
+        const table = scene.elements.find((candidate) => candidate.id === tablePicture);
+        const picture = Buffer.from(
+          scene.files[table.fileId].dataURL.split(",")[1],
+          "base64",
+        ).toString();
+        const fonts = picture.match(/@font-face/g)?.length ?? 0;
+        assert(fonts === 2, `the table picture embeds ${fonts} fonts`);
+        assert(picture.length < 200000, `the table picture is ${picture.length} bytes`);
         return scene.files[element.fileId];
       },
       45000,

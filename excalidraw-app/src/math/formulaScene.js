@@ -13,6 +13,9 @@ export const isGraph = (element) =>
 // a block of highlighted code: customData.code = { source, language }
 export const isCodeBlock = (element) =>
   liveImage(element) && typeof element.customData?.code?.source === "string";
+// a table of records: customData.table = { columns, rows, ... } (see table/dataTable.js)
+export const isDataTable = (element) =>
+  liveImage(element) && Array.isArray(element.customData?.table?.columns);
 const isMathImage = (element) => isFormula(element) || isGraph(element) || isCodeBlock(element);
 
 // The formula, graph or code block at a point in drawing coordinates; the top one when they overlap.
@@ -109,4 +112,15 @@ export const replaceCode = (elements, id, code, { next, previous }) => {
   const current = elements.find((element) => element.id === id);
   if (!isCodeBlock(current)) throw new Error(`"${id}" is not a code block in this drawing.`);
   return replaceMathImage(elements, id, { ...current.customData, code }, { next, previous });
+};
+
+// table: as normalizeTable returns it
+export const insertDataTable = (elements, appState, table, rendered, at) =>
+  insertMathImage(elements, appState, { table }, rendered, at);
+
+// Redraws a table from new columns and rows, keeping any scaling the user gave it.
+export const replaceDataTable = (elements, id, table, { next, previous }) => {
+  const current = elements.find((element) => element.id === id);
+  if (!isDataTable(current)) throw new Error(`"${id}" is not a table picture in this drawing.`);
+  return replaceMathImage(elements, id, { ...current.customData, table }, { next, previous });
 };

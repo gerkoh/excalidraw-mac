@@ -707,6 +707,105 @@ const TOOLS = [
     }),
   },
   {
+    name: "insert_table",
+    description:
+      "Put a table of records into a drawing as one picture: things compared by their " +
+      "attributes, a log of steps and what each found, cases and their outcomes, or rows of " +
+      "data. Columns have a type that decides how cells are drawn: text (wraps), code (ids, " +
+      "tool names, dates: monospace), number (right-aligned, digits grouped), badge (a " +
+      "coloured pill for a value from a small set, such as a status: the same value always " +
+      "gets the same colour, and yes/ok/no/denied/medium/low get the colours they suggest) " +
+      "and check (a ticked or empty box, from true/false). Left out, a column's type is " +
+      "worked out from its cells. `highlight` marks the rows that matter, `footer` is a last " +
+      "row in your own words (a rule, a result), and a column's `calculate` puts a count, " +
+      "sum or the like under it. For part of a larger set of rows, give the rows that matter " +
+      "and `totalRows`. The picture keeps its table: read_drawing_json lists it with `table`. " +
+      "Without x/y it goes in the middle of the user's view, or with `frameId` under what " +
+      "that slide holds. To change a table, pass its id as `replace` with the full new table; " +
+      "it is redrawn in place, at the size the user gave it. Use draw_table instead when each " +
+      "cell should be a box of its own that arrows can point at. Each call is one undo step.",
+    inputSchema: z.object({
+      tabId,
+      title: z
+        .string()
+        .max(200)
+        .optional()
+        .describe("A caption over the table, e.g. the name of the data or the call it came from."),
+      columns: z
+        .array(
+          z.object({
+            name: z.string().max(100).describe("The heading."),
+            type: z.enum(["text", "code", "number", "badge", "check"]).optional(),
+            align: textAlign
+              .optional()
+              .describe("Default: numbers right, checks centred, else left."),
+            colors: z
+              .record(
+                z.string(),
+                z.enum([
+                  "green",
+                  "red",
+                  "yellow",
+                  "gray",
+                  "blue",
+                  "violet",
+                  "orange",
+                  "teal",
+                  "pink",
+                ]),
+              )
+              .optional()
+              .describe('Badge columns: a colour for a value, e.g. { "high": "red" }.'),
+            calculate: z
+              .enum(["count", "unique", "sum", "average", "min", "max", "checked"])
+              .optional()
+              .describe("Shown under the column, worked out from its cells."),
+          }),
+        )
+        .min(1)
+        .max(12),
+      rows: z
+        .array(
+          z
+            .array(z.union([z.string().max(500), z.number(), z.boolean(), z.null()]))
+            .min(1)
+            .max(12),
+        )
+        .min(1)
+        .max(100)
+        .describe('Rows of cells, one per column, left to right; "" or null leaves a cell empty.'),
+      highlight: z
+        .array(z.number().int().min(1))
+        .max(100)
+        .optional()
+        .describe("Rows to mark, counted from 1."),
+      footer: z
+        .array(z.string().max(300))
+        .max(12)
+        .optional()
+        .describe('A last row in your own words, one cell per column ("" for none).'),
+      index: z.boolean().optional().describe("true numbers the rows, from 1."),
+      totalRows: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'How many rows there are in all, when only some are given: shown as "6 of 41 rows".',
+        ),
+      note: z
+        .string()
+        .max(300)
+        .optional()
+        .describe('A small line under the table, e.g. "oldest first; highlighted: denied".'),
+      fontSize: z.number().min(10).max(60).optional().describe("Text size in px, default 20."),
+      x: z.number().optional().describe("Left edge."),
+      y: z.number().optional().describe("Top edge."),
+      replace: z.string().optional().describe("Id of a table picture to redraw with this table."),
+      frameId: onSlideId,
+    }),
+  },
+  {
     name: "insert_image",
     description:
       "Put an image file into a drawing: a screenshot you took, a photo, a chart you rendered. " +
