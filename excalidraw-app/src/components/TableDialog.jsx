@@ -54,6 +54,17 @@ const CALCULATION_HINT = "A result shown under this column, worked out from its 
 const EXPANDED_KEY = "tableDialogExpanded";
 const wasExpanded = () => window.localStorage?.getItem(EXPANDED_KEY) === "true";
 
+// how tall the preview was last dragged to; null until it has been, when the sheet decides
+const PREVIEW_HEIGHT_KEY = "tableDialogPreviewHeight";
+const lastPreviewHeight = () => {
+  const saved = Number(window.localStorage?.getItem(PREVIEW_HEIGHT_KEY));
+  return Number.isFinite(saved) && saved > 0 ? saved : null;
+};
+const MIN_PREVIEW_HEIGHT = 60;
+// what the grid keeps however far the divider is dragged
+const MIN_GRID_ROOM = 300;
+const KEY_STEP = 24;
+
 // Two arrows pointing apart (enlarge) or together (back to the small sheet).
 const ExpandIcon = ({ expanded }) => (
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -96,6 +107,10 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
     window.localStorage?.setItem(EXPANDED_KEY, String(!expanded));
     setExpanded(!expanded);
   };
+  const [previewHeight, setPreviewHeight] = useState(lastPreviewHeight);
+  const sheetRef = useRef(null);
+  const previewRef = useRef(null);
+  const dragRef = useRef(null);
   const gridRef = useRef(null);
   const focusRef = useRef(null);
 
@@ -132,6 +147,38 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
     } catch (error) {
       setPreview({ error: error.message });
     }
+  };
+
+  // The divider between the grid and the preview: dragged up the preview grows and the grid
+  // gives way, dragged down the other way round. A double-click hands the heights back.
+  const resizePreview = (height) => {
+    const room = (sheetRef.current?.getBoundingClientRect().height ?? 0) - MIN_GRID_ROOM;
+    const next = Math.round(Math.max(MIN_PREVIEW_HEIGHT, Math.min(height, room)));
+    setPreviewHeight(next);
+    window.localStorage?.setItem(PREVIEW_HEIGHT_KEY, String(next));
+  };
+  const previewHeightNow = () => previewRef.current?.getBoundingClientRect().height ?? 0;
+  const onDividerDown = (event) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = { y: event.clientY, height: previewHeightNow() };
+  };
+  const onDividerMove = (event) => {
+    if (!dragRef.current) return;
+    resizePreview(dragRef.current.height - (event.clientY - dragRef.current.y));
+  };
+  const onDividerUp = () => {
+    dragRef.current = null;
+  };
+  const onDividerKey = (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    event.stopPropagation();
+    resizePreview(previewHeightNow() + (event.key === "ArrowUp" ? KEY_STEP : -KEY_STEP));
+  };
+  const resetPreviewHeight = () => {
+    setPreviewHeight(null);
+    window.localStorage?.removeItem(PREVIEW_HEIGHT_KEY);
   };
 
   const onKeyDown = (event) => {
@@ -172,6 +219,7 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
         role="dialog"
         aria-modal="true"
         aria-labelledby="table-dialog-title"
+        ref={sheetRef}
         onPointerDown={(event) => event.stopPropagation()}
         onKeyDown={onKeyDown}
       >
@@ -384,7 +432,25 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
             to highlight it. Cells copied from a spreadsheet can be pasted in.
           </span>
         </div>
-        <div className="formula-dialog-preview">
+        <div
+          className="table-dialog-divider"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Drag to resize the grid and the preview"
+          title="Drag to give the grid or the preview more room. Double-click to reset."
+          tabIndex={0}
+          onPointerDown={onDividerDown}
+          onPointerMove={onDividerMove}
+          onPointerUp={onDividerUp}
+          onPointerCancel={onDividerUp}
+          onDoubleClick={resetPreviewHeight}
+          onKeyDown={onDividerKey}
+        />
+        <div
+          ref={previewRef}
+          className={`formula-dialog-preview${previewHeight ? " table-dialog-sized" : ""}`}
+          style={previewHeight ? { height: previewHeight } : undefined}
+        >
           {preview.error ? (
             <p role="alert">{preview.error}</p>
           ) : preview.rendered ? (

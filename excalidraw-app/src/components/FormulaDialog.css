@@ -428,3 +428,55 @@
 .table-dialog .code-dialog-header {
   gap: 8px;
 }
+
+/* The table sheet never grows past the window: the grid gives way first. */
+.table-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 16px);
+}
+
+.table-dialog-grid {
+  flex: 0 1 auto;
+  min-height: 120px;
+}
+
+.table-dialog .formula-dialog-preview {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+/* the divider between the grid and the preview: a bar to drag, with a grip in its middle */
+.table-dialog-divider {
+  flex: 0 0 auto;
+  height: 14px;
+  margin: 4px 0;
+  cursor: row-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.table-dialog-divider::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 4px;
+  margin: 5px auto 0;
+  border-radius: 2px;
+  background: var(--fd-border);
+}
+
+.table-dialog-divider:hover::after,
+.table-dialog-divider:focus-visible::after {
+  background: var(--fd-accent);
+}
+
+/* dragged to a height: the picture fits it, whatever the sheet's size */
+.table-dialog .formula-dialog-preview.table-dialog-sized {
+  max-height: none;
+  min-height: 0;
+}
+
+.table-dialog .formula-dialog-preview.table-dialog-sized img {
+  max-height: 100%;
+}

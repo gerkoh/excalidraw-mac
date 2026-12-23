@@ -448,6 +448,37 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
         return Boolean(preview && decodeURIComponent(preview.src).includes("@font-face"));
       `),
       );
+      // the divider under the grid, dragged up 80px, makes the preview that much taller
+      const heights = () =>
+        evaluate(`
+        const height = (selector) =>
+          Math.round(document.querySelector(selector).getBoundingClientRect().height);
+        const grip = document.querySelector(".table-dialog-divider").getBoundingClientRect();
+        return {
+          preview: height(".table-dialog .formula-dialog-preview"),
+          grip: { x: Math.round(grip.left + grip.width / 2), y: Math.round(grip.top + grip.height / 2) },
+          close: Boolean(document.querySelector(".table-dialog [aria-label=Close]")),
+        };
+      `);
+      const before = await heights();
+      assert(before.close, "the editor has no close button");
+      const drag = (type, y) =>
+        send("Input.dispatchMouseEvent", {
+          type,
+          x: before.grip.x,
+          y,
+          button: "left",
+          clickCount: 1,
+        });
+      await drag("mousePressed", before.grip.y);
+      await drag("mouseMoved", before.grip.y - 40);
+      await drag("mouseMoved", before.grip.y - 80);
+      await drag("mouseReleased", before.grip.y - 80);
+      await until("the preview to grow", async () => {
+        const now = await heights();
+        assert(Math.abs(now.preview - before.preview - 80) <= 3, JSON.stringify({ before, now }));
+        return true;
+      });
       await evaluate(`
       const field = document.querySelector(".table-dialog [aria-label=\\"Row 1, Account\\"]");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "u-edited");

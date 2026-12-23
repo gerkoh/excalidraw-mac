@@ -190,4 +190,41 @@ describe("TableDialog", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it("has a divider that gives the preview or the grid more height, and remembers it", () => {
+    setup({ initialTable: accounts });
+    const divider = () => screen.getByRole("separator");
+    const preview = () => document.querySelector(".formula-dialog-preview");
+    // jsdom lays nothing out: the sheet is 900 tall and the preview 200
+    const sized = (node, height) => {
+      node.getBoundingClientRect = () => ({ height });
+    };
+    sized(document.querySelector(".table-dialog"), 900);
+    sized(preview(), 200);
+    expect(preview().style.height).toBe("");
+    // dragged up 150px, the preview is that much taller
+    fireEvent.pointerDown(divider(), { clientY: 500, pointerId: 1 });
+    fireEvent.pointerMove(divider(), { clientY: 350, pointerId: 1 });
+    expect(preview().style.height).toBe("350px");
+    // never so far that the grid has no room, nor down to nothing
+    fireEvent.pointerMove(divider(), { clientY: -2000, pointerId: 1 });
+    expect(preview().style.height).toBe("600px");
+    fireEvent.pointerMove(divider(), { clientY: 3000, pointerId: 1 });
+    expect(preview().style.height).toBe("60px");
+    fireEvent.pointerUp(divider(), { pointerId: 1 });
+    // once let go, moving the pointer changes nothing
+    fireEvent.pointerMove(divider(), { clientY: 100, pointerId: 1 });
+    expect(preview().style.height).toBe("60px");
+    // the arrow keys move it too
+    sized(preview(), 60);
+    fireEvent.keyDown(divider(), { key: "ArrowUp" });
+    expect(preview().style.height).toBe("84px");
+
+    cleanup();
+    setup({ initialTable: accounts });
+    expect(preview().style.height).toBe("84px");
+    fireEvent.doubleClick(divider());
+    expect(preview().style.height).toBe("");
+    expect(window.localStorage.getItem("tableDialogPreviewHeight")).toBeNull();
+  });
 });
