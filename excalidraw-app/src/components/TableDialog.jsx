@@ -27,6 +27,29 @@ import {
 } from "../table/tableEdit.js";
 import "./FormulaDialog.css";
 
+// What the choices are called in the grid. Claude's tool keeps the short names.
+const TYPE_LABELS = {
+  text: "Words",
+  code: "Code or ID",
+  number: "Number",
+  badge: "Coloured label",
+  check: "Checkbox",
+};
+const TYPE_HINT =
+  "How this column's cells are drawn. Words wrap onto lines; Code or ID uses the typewriter " +
+  "font; Number is right-aligned; Coloured label is a pill, the same value always the same " +
+  "colour; Checkbox is a ticked or empty box.";
+const CALCULATION_LABELS = {
+  count: "Count",
+  unique: "Count different",
+  sum: "Sum",
+  average: "Average",
+  min: "Lowest",
+  max: "Highest",
+  checked: "Number ticked",
+};
+const CALCULATION_HINT = "A result shown under this column, worked out from its cells.";
+
 const svgDataURL = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 const PREVIEW_DELAY_MS = 200;
 
@@ -158,6 +181,7 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                     <div className="table-dialog-heading">
                       <select
                         aria-label={`Column ${at + 1} type`}
+                        title={TYPE_HINT}
                         value={column.type}
                         onChange={(event) =>
                           setDraft(setColumn(draft, at, { type: event.target.value }))
@@ -165,12 +189,13 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                       >
                         {COLUMN_TYPES.map((type) => (
                           <option key={type} value={type}>
-                            {type}
+                            {TYPE_LABELS[type]}
                           </option>
                         ))}
                       </select>
                       <select
                         aria-label={`Column ${at + 1} calculation`}
+                        title={CALCULATION_HINT}
                         value={column.calculate ?? ""}
                         onChange={(event) =>
                           setDraft(
@@ -178,10 +203,10 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                           )
                         }
                       >
-                        <option value="">no total</option>
+                        <option value="">Nothing under it</option>
                         {CALCULATIONS.map((how) => (
                           <option key={how} value={how}>
-                            {how}
+                            {CALCULATION_LABELS[how]}
                           </option>
                         ))}
                       </select>
@@ -295,6 +320,7 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
             Row numbers
           </label>
           <span className="formula-dialog-hint">
+            Under each heading: how its cells are drawn, and a result to show under the column.
             Click a row's number to highlight it. Cells copied from a spreadsheet can be pasted in.
           </span>
         </div>

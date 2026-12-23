@@ -71,6 +71,16 @@ describe("TableDialog", () => {
     expect(field("Row 1, Member").checked).toBe(true);
     expect(field("Row 1, Views").value).toBe("1204");
     expect(field("Column 2 type").value).toBe("check");
+    // the choices are named for what they draw
+    const choices = (label) => [...field(label).options].map((option) => option.textContent);
+    expect(choices("Column 2 type")).toEqual([
+      "Words",
+      "Code or ID",
+      "Number",
+      "Coloured label",
+      "Checkbox",
+    ]);
+    expect(choices("Column 2 calculation")).toContain("Number ticked");
     expect(field("Highlight row 2").getAttribute("aria-pressed")).toBe("true");
     const [table] = await apply();
     expect(table).toEqual(accounts);

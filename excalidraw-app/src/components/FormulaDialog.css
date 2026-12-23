@@ -264,7 +264,7 @@
 }
 
 .table-dialog-grid td input:not([type="checkbox"]) {
-  width: 150px;
+  width: 190px;
 }
 
 .table-dialog-grid td input[type="checkbox"] {
@@ -274,7 +274,7 @@
 .table-dialog-heading {
   display: flex;
   gap: 3px;
-  width: 150px;
+  width: 190px;
   margin-bottom: 3px;
 }
 
