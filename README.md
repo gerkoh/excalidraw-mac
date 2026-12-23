@@ -463,7 +463,7 @@ Unit tests never launch Electron or touch your real drawings or electron-store. 
 
 `npm run smoke` covers what they can't: it runs the packaged app from `dist/` (after `npm run build && npm run dmg`) and checks drawing, autosave, formulas, exports, tab restore, the MCP bridge and the protections in [#6](#6-security). It uses a copy of the app with throwaway data and drawings, so it is safe to run while your own app is open. The copy runs unseen (`--test-in-background`, see `electron/backgroundRun.js`): its window is transparent, never comes to the front and takes neither the keyboard nor the mouse, so you can keep working while it runs. `SMOKE_SHOW=1 npm run smoke` shows the window.
 
-`npm run try` runs the same kind of unseen copy to try a change by hand: `start [app]`, then `call <tool> '<json>'` for one of Claude's tools, `eval '<js>'` for code in the page, `click x y [2]`, `key Escape`, `shot file.png [selector]` for a picture of the page (not of the screen), and `stop`.
+`npm run try` runs the same kind of unseen copy to try a change by hand: `start [app]`, then `call <tool> '<json>'` for one of Claude's tools, `eval '<js>'` for code in the page, `click x y [2]`, `key Escape`, `shot file.png [selector]` for a picture of the page (not of the screen), `ask "…"` to put a request to a fresh Claude Code agent that has only this copy's tools (it prints the tools the agent used), and `stop`.
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, tests and the renderer build on every pull request and on pushes to `main`. Renovate only automerges once that check is green.
 

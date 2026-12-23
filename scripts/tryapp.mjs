@@ -7,11 +7,13 @@
 //   npm run try -- shot /tmp/x.png [css selector]       a picture of the page, or of one part
 //   npm run try -- click 400 300 [2]                    a click (or double-click) in the page
 //   npm run try -- key Escape                           a key press in the page
+//   npm run try -- ask "compare a and b in a table"     a fresh agent, asked as the user would
+//   npm run try -- ask "now add c" --continue           the same agent, asked again
 //   npm run try -- stop                                 quits it and deletes its data
 //
 // The copy is started with --test-in-background (electron/backgroundRun.js): its window is
 // transparent and never comes forward. Pictures come from the page itself, not the screen.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -186,6 +188,70 @@ const commands = {
       }
     }
     page.close();
+  },
+
+  // A new Claude Code session that has only this copy's tools, started in an empty folder (no
+  // project instructions, no preferences file), is given the prompt and nothing else. Prints
+  // the tools it called, in order, and what it said: whether an agent finds the right tool
+  // from the user's own words is what a tool's description is for, and calling the tool
+  // yourself doesn't show it. The server is the one in this checkout (mcp/server.cjs), so a
+  // description can be changed and asked about again without building.
+  async ask(prompt, more) {
+    if (!prompt) throw new Error('ask needs a prompt: npm run try -- ask "..."');
+    const { socket } = readState();
+    const folder = path.join(home, "agent");
+    fs.mkdirSync(folder, { recursive: true });
+    const config = path.join(folder, "mcp.json");
+    fs.writeFileSync(
+      config,
+      JSON.stringify({
+        mcpServers: {
+          "excalidraw-mac": {
+            command: "node",
+            args: [path.join(repoRoot, "mcp/server.cjs")],
+            env: { EXCALIDRAW_MAC_SOCKET: socket },
+          },
+        },
+      }),
+    );
+    const { stdout, status, error } = spawnSync(
+      "claude",
+      [
+        "-p",
+        prompt,
+        ...(more === "--continue" ? ["--continue"] : []),
+        "--mcp-config",
+        config,
+        "--strict-mcp-config",
+        "--allowedTools",
+        "mcp__excalidraw-mac",
+        "Read",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+      ],
+      { cwd: folder, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+    );
+    if (error) throw new Error(`Could not start claude: ${error.message}`);
+    for (const line of stdout.split("\n")) {
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      for (const part of message.message?.content ?? []) {
+        if (message.type === "assistant" && part.type === "tool_use") {
+          const name = part.name.replace("mcp__excalidraw-mac__", "");
+          console.log(`TOOL   ${name} ${JSON.stringify(part.input).slice(0, 600)}`);
+        }
+        if (message.type === "user" && part.type === "tool_result" && part.is_error) {
+          console.log(`ERROR  ${JSON.stringify(part.content).slice(0, 300)}`);
+        }
+      }
+      if (message.type === "result") console.log(`SAYS   ${message.result}`);
+    }
+    if (status !== 0) throw new Error(`claude exited with ${status}`);
   },
 
   async key(name) {

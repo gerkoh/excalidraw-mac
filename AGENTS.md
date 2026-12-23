@@ -129,7 +129,8 @@ keyboard or the mouse, or photograph the screen.
 - To try something by hand, use `npm run try`: `start /Applications/excalidraw-mac.app` runs an unseen copy
   with a throwaway data folder,
   `call <tool> '<json>'` uses one of Claude's tools, `eval '<js>'` runs code in the page, `click x y [2]` and
-  `key Escape` act in the page, `shot file.png [selector]` takes a picture of the page, and `stop` ends it.
+  `key Escape` act in the page, `shot file.png [selector]` takes a picture of the page, `ask "…"` puts a
+  request to a fresh agent connected to the copy, and `stop` ends it.
   Look at the picture yourself to judge how something looks.
 - Don't use `osascript … activate`, `open` without `-g`, System Events clicks or keystrokes, or
   `screencapture`. A menu item is covered by `electron/menu.test.js`; what it opens is tried with `npm run try`.
