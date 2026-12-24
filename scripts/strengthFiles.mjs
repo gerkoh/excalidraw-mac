@@ -12,12 +12,18 @@ import { fileURLToPath } from "node:url";
 const SOURCE =
   /^(shared\/.+\.mjs|mcp\/.+\.cjs|electron\/.+\.js|excalidraw-app\/src\/.+\.jsx?|main\.js|preload\.js)$/;
 const NOT_SOURCE = /\.test\.|\.config\.|^excalidraw-app\/src\/test\//;
-// Source that can't be measured: with Stryker's bookkeeping written into it, the file no
-// longer parses, so even the unbroken code fails its tests.
-// (imageInsert.js: one of its breaks ends the test process itself, and the run with it.)
+// Source that isn't measured, and why:
+//   mathjaxEngine.js   with Stryker's bookkeeping written into it the file no longer parses,
+//                      so even the unbroken code fails its tests
+//   imageInsert.js     one of its breaks ends the test process itself, and the run with it
+//   main.js, tools.cjs nearly all of each runs once as the file loads (the app's wiring, the
+//                      tools' schemas), so every break needs the whole suite run again:
+//                      neither finished in 45 minutes
 const UNMEASURABLE = new Set([
   "excalidraw-app/src/math/mathjaxEngine.js",
   "excalidraw-app/src/assistant/imageInsert.js",
+  "main.js",
+  "mcp/tools.cjs",
 ]);
 const TEST = /\.test\.(js|jsx)$/;
 

@@ -146,10 +146,11 @@ describe("several reports read together", () => {
 describe("choosing the files to measure", () => {
   cases([
     ["shared/tableRows.mjs", true],
-    ["mcp/tools.cjs", true],
     ["electron/menu.js", true],
     ["excalidraw-app/src/components/TableDialog.jsx", true],
-    ["main.js", true],
+    ["preload.js", true],
+    ["main.js", false],
+    ["mcp/tools.cjs", false],
     ["shared/tableRows.test.js", false],
     ["excalidraw-app/src/test/setup.js", false],
     ["mcp/vite.config.mjs", false],
