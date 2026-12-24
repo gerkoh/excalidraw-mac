@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import "../test/excalidrawTextStubs";
 import { cases } from "../../../test/cases.js";
+import { fc, rule } from "../../../test/rules.js";
 
 const {
   addElements,
@@ -14,6 +15,7 @@ const {
   outlineDrawing,
   overlappedSlides,
   resideElbows,
+  segmentHitsBox,
   summarizeElements,
   updateElements,
   wrapLabel,
@@ -2138,5 +2140,388 @@ describe("an elbow arrow after the user moves its shape", () => {
       element.id === "a" || element.id === "b" ? { ...element, isDeleted: true } : element,
     );
     expect(resideElbows(alone)).toBe(alone);
+  });
+});
+
+// Rules that hold for any drawing and any move, tried on generated ones (test/rules.js).
+describe("what belongs together moves together", () => {
+  const place = { placement: "exact" };
+  const step = fc.integer({ min: -300, max: 300 });
+  const shift = fc.record({ dx: step, dy: step });
+  const arrowKind = fc.constantFrom("straight", "bent", "elbow");
+  // two labelled boxes on a slide, an arrow between them with words on it, an arrow from the
+  // first box to nowhere, and a note that has nothing to do with any of it
+  const scene = (kind, at) =>
+    addElements(
+      [],
+      [
+        { id: "a", type: "rectangle", x: 0, y: 0, width: 160, height: 80, label: "A" },
+        { id: "b", type: "rectangle", x: at.x, y: at.y, width: 140, height: 90, label: "B" },
+        {
+          id: "ab",
+          type: "arrow",
+          from: "a",
+          to: "b",
+          label: "go",
+          ...(kind === "elbow" && { elbowed: true }),
+          ...(kind === "bent" && {
+            x: 0,
+            y: 0,
+            points: [
+              [0, 0],
+              [40, -60],
+              [90, 30],
+            ],
+          }),
+        },
+        { id: "out", type: "arrow", from: "a", x: -200, y: 300, width: 50, height: 40 },
+        { id: "note", type: "text", x: -900, y: -900, text: "aside" },
+        { id: "slide", type: "frame", label: "Slide", children: ["a", "b", "ab", "out"] },
+      ],
+      place,
+    ).elements;
+  const farApart = fc.constantFrom(
+    { x: 420, y: 10 },
+    { x: 30, y: 400 },
+    { x: -500, y: -40 },
+    { x: 380, y: 360 },
+  );
+  const byId = (elements) => new Map(elements.map((element) => [element.id, element]));
+  const labelOf = (elements, id) => elements.find((element) => element.containerId === id);
+  const ends = (arrow) =>
+    [arrow.points[0], arrow.points.at(-1)].map(([px, py]) => ({
+      x: arrow.x + px,
+      y: arrow.y + py,
+    }));
+  const minus = (p, q) => ({ x: p.x - q.x, y: p.y - q.y });
+  const near = (p, q, by = 0.01) => Math.abs(p.x - q.x) <= by && Math.abs(p.y - q.y) <= by;
+  // how far a point is outside a box (0 on or inside it)
+  const outside = (point, box) =>
+    Math.hypot(
+      Math.max(box.x - point.x, 0, point.x - box.x - box.width),
+      Math.max(box.y - point.y, 0, point.y - box.y - box.height),
+    );
+  const strictlyInside = (point, box) =>
+    point.x > box.x + 0.01 &&
+    point.x < box.x + box.width - 0.01 &&
+    point.y > box.y + 0.01 &&
+    point.y < box.y + box.height - 0.01;
+  const spans = (arrow) => {
+    const xs = arrow.points.map(([x]) => x);
+    const ys = arrow.points.map(([, y]) => y);
+    // (Excalidraw draws a new arrow half a pixel short at each end of the size it records)
+    expect(Math.abs(arrow.width - (Math.max(...xs) - Math.min(...xs)))).toBeLessThanOrEqual(1.01);
+    expect(Math.abs(arrow.height - (Math.max(...ys) - Math.min(...ys)))).toBeLessThanOrEqual(1.01);
+  };
+  const middle = (arrow) => {
+    const half = (arrow.points.length - 1) / 2;
+    const p = arrow.points[Math.floor(half)];
+    const q = arrow.points[Math.ceil(half)];
+    return { x: arrow.x + (p[0] + q[0]) / 2, y: arrow.y + (p[1] + q[1]) / 2 };
+  };
+  const centre = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+  rule(
+    "a moved box takes its label and its arrows' ends with it, and nothing else",
+    [
+      arrowKind,
+      farApart,
+      fc.constantFrom("a", "b", "both"),
+      shift,
+      shift,
+      fc.constantFrom("xy", "x", "y"),
+    ],
+    (kind, at, which, first, second, axes) => {
+      const before = scene(kind, at);
+      const was = byId(before);
+      const told = (id, { dx, dy }) => ({
+        id,
+        ...(axes !== "y" && { x: was.get(id).x + dx }),
+        ...(axes !== "x" && { y: was.get(id).y + dy }),
+      });
+      const updates = [];
+      if (which !== "b") updates.push(told("a", first));
+      if (which !== "a") updates.push(told("b", which === "both" ? second : first));
+      const after = updateElements(before, updates);
+      const now = byId(after);
+      expect(after).toHaveLength(before.length);
+      const delta = (id) => minus(now.get(id), was.get(id));
+      for (const update of updates) {
+        expect(now.get(update.id).x).toBe(update.x ?? was.get(update.id).x);
+        expect(now.get(update.id).y).toBe(update.y ?? was.get(update.id).y);
+      }
+      for (const id of ["a", "b"]) {
+        // the words in a box stay where they were in it
+        const label = labelOf(after, id);
+        expect(near(minus(label, now.get(id)), minus(labelOf(before, id), was.get(id)))).toBe(true);
+      }
+      for (const [id, startId, endId] of [
+        ["ab", "a", "b"],
+        ["out", "a", null],
+      ]) {
+        const arrow = now.get(id);
+        spans(arrow);
+        const moved = [startId, endId].map((shape) => (shape ? delta(shape) : { x: 0, y: 0 }));
+        if (arrow.elbowed) {
+          // right angles, and each end just outside the box it belongs to
+          expect(
+            arrow.points
+              .slice(1)
+              .every(([x, y], i) => x === arrow.points[i][0] || y === arrow.points[i][1]),
+          ).toBe(true);
+          ends(arrow).forEach((end, i) => {
+            const box = now.get([startId, endId][i]);
+            // (a new arrow is drawn half a pixel short of where it was put)
+            expect(outside(end, box)).toBeGreaterThanOrEqual(4.99);
+            expect(outside(end, box)).toBeLessThanOrEqual(5.51);
+          });
+          const words = labelOf(after, id);
+          expect(near(centre(words), middle(arrow), 0.01)).toBe(true);
+        } else {
+          // each end goes as far as its box went; an end on nothing stays
+          ends(arrow).forEach((end, i) => {
+            expect(near(minus(end, ends(was.get(id))[i]), moved[i])).toBe(true);
+          });
+          const words = labelOf(after, id);
+          if (words) {
+            const half = { x: (moved[0].x + moved[1].x) / 2, y: (moved[0].y + moved[1].y) / 2 };
+            expect(near(minus(words, labelOf(before, id)), half)).toBe(true);
+          }
+        }
+      }
+      // what has nothing to do with the boxes is the very same element
+      expect(now.get("note")).toBe(was.get("note"));
+    },
+    { runs: 150 },
+  );
+
+  rule(
+    "a moved slide takes everything on it along, as it was",
+    [arrowKind, farApart, shift, fc.boolean()],
+    (kind, at, { dx, dy }, alsoBox) => {
+      fc.pre(dx !== 0 || dy !== 0);
+      const before = scene(kind, at);
+      const was = byId(before);
+      const slide = was.get("slide");
+      const updates = [{ id: "slide", x: slide.x + dx, y: slide.y + dy }];
+      // a box told where to go in the same step goes there, not with the slide
+      if (alsoBox) updates.push({ id: "b", x: was.get("b").x + 7, y: was.get("b").y - 9 });
+      const after = updateElements(before, updates);
+      const now = byId(after);
+      const went = (element) => minus(now.get(element.id), was.get(element.id));
+      for (const element of before) {
+        if (element.id === "slide") continue;
+        const onSlide =
+          element.frameId === "slide" || was.get(element.containerId)?.frameId === "slide";
+        if (!onSlide) {
+          expect(went(element)).toEqual({ x: 0, y: 0 });
+          continue;
+        }
+        const ofB = element.id === "b" || element.containerId === "b";
+        const touchesB = element.id === "ab" || element.containerId === "ab";
+        if (alsoBox && ofB) expect(near(went(element), { x: 7, y: -9 })).toBe(true);
+        else if (!(alsoBox && touchesB)) expect(near(went(element), { x: dx, y: dy })).toBe(true);
+      }
+      // the arrow between the boxes has each end where its own box went
+      if (kind !== "elbow") {
+        const toward = [{ x: dx, y: dy }, alsoBox ? { x: 7, y: -9 } : { x: dx, y: dy }];
+        ends(now.get("ab")).forEach((end, i) => {
+          expect(near(minus(end, ends(was.get("ab"))[i]), toward[i])).toBe(true);
+        });
+      }
+      // the slide still holds its boxes
+      const frame = now.get("slide");
+      for (const id of ["a", "b"]) {
+        const box = now.get(id);
+        expect(box.x).toBeGreaterThanOrEqual(frame.x);
+        expect(box.y).toBeGreaterThanOrEqual(frame.y);
+        expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+        expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height);
+      }
+    },
+    { runs: 120 },
+  );
+
+  rule(
+    "a resized box keeps its arrows on its outline and its label in its middle",
+    [
+      fc.constantFrom("straight", "bent"),
+      farApart,
+      fc.constantFrom("a", "b"),
+      fc.integer({ min: 60, max: 500 }),
+      fc.integer({ min: 40, max: 400 }),
+      fc.constantFrom("both", "width", "height"),
+    ],
+    (kind, at, id, width, height, sides) => {
+      const before = scene(kind, at);
+      const was = byId(before);
+      const after = updateElements(before, [
+        { id, ...(sides !== "height" && { width }), ...(sides !== "width" && { height }) },
+      ]);
+      const now = byId(after);
+      const box = now.get(id);
+      // it may have grown to hold its words, never shrunk below what was asked
+      if (sides !== "height") expect(box.width).toBeGreaterThanOrEqual(width);
+      if (sides !== "width") expect(box.height).toBeGreaterThanOrEqual(height);
+      expect(near(centre(labelOf(after, id)), centre(box), 1)).toBe(true);
+      for (const [arrowId, startId, endId] of [
+        ["ab", "a", "b"],
+        ["out", "a", null],
+      ]) {
+        const arrow = now.get(arrowId);
+        spans(arrow);
+        ends(arrow).forEach((end, i) => {
+          const shape = [startId, endId][i];
+          if (!shape) {
+            expect(near(end, ends(was.get(arrowId))[i])).toBe(true);
+            return;
+          }
+          const edge = now.get(shape);
+          expect(strictlyInside(end, edge)).toBe(false);
+          expect(outside(end, edge)).toBeLessThanOrEqual(shape === id ? 6.01 : 6.51);
+        });
+        // the words on an arrow go where its middle went
+        const words = labelOf(after, arrowId);
+        if (words) {
+          const wordsWere = labelOf(before, arrowId);
+          expect(
+            near(minus(words, wordsWere), minus(middle(arrow), middle(was.get(arrowId))), 0.01),
+          ).toBe(true);
+        }
+      }
+    },
+    { runs: 150 },
+  );
+});
+
+describe("whether a line crosses a box", () => {
+  // worked out another way: an end inside the box, or the line crossing one of its four sides
+  const turn = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const between = (p, q, r) =>
+    Math.min(p.x, q.x) <= r.x &&
+    r.x <= Math.max(p.x, q.x) &&
+    Math.min(p.y, q.y) <= r.y &&
+    r.y <= Math.max(p.y, q.y);
+  const cross = (p, q, r, s) => {
+    const [d1, d2, d3, d4] = [turn(r, s, p), turn(r, s, q), turn(p, q, r), turn(p, q, s)];
+    if (d1 !== d2 && d3 !== d4) return true;
+    return (
+      (d1 === 0 && between(r, s, p)) ||
+      (d2 === 0 && between(r, s, q)) ||
+      (d3 === 0 && between(p, q, r)) ||
+      (d4 === 0 && between(p, q, s))
+    );
+  };
+  const hits = (a, b, box, pad) => {
+    const [l, r, t, d] = [
+      box.x - pad,
+      box.x + box.width + pad,
+      box.y - pad,
+      box.y + box.height + pad,
+    ];
+    const within = (p) => l <= p.x && p.x <= r && t <= p.y && p.y <= d;
+    const corners = [
+      { x: l, y: t },
+      { x: r, y: t },
+      { x: r, y: d },
+      { x: l, y: d },
+    ];
+    return (
+      within(a) ||
+      within(b) ||
+      corners.some((corner, i) => cross(a, b, corner, corners[(i + 1) % 4]))
+    );
+  };
+  const coordinate = fc.integer({ min: -12, max: 12 });
+  const point = fc.record({ x: coordinate, y: coordinate });
+  const box = fc.record({
+    x: fc.integer({ min: -6, max: 6 }),
+    y: fc.integer({ min: -6, max: 6 }),
+    width: fc.integer({ min: 0, max: 8 }),
+    height: fc.integer({ min: 0, max: 8 }),
+  });
+
+  rule(
+    "agrees with the answer worked out side by side, for any line, box and margin",
+    [point, point, box, fc.integer({ min: 0, max: 3 })],
+    (a, b, shape, pad) => {
+      expect(segmentHitsBox(a, b, shape, pad)).toBe(hits(a, b, shape, pad));
+    },
+    { runs: 3000 },
+  );
+});
+
+describe("labels that stick out of their shape", () => {
+  // a 200 x 100 box holds its words in the 190 x 90 inside its padding, and one pixel over
+  // the padding still counts as inside
+  const shape = {
+    id: "s",
+    type: "rectangle",
+    x: 0,
+    y: 0,
+    width: 200,
+    height: 100,
+    isDeleted: false,
+  };
+  const words = (box, extra = {}) => ({
+    id: "t",
+    type: "text",
+    text: "words",
+    containerId: "s",
+    isDeleted: false,
+    ...box,
+    ...extra,
+  });
+  const listed = (elements) => outlineDrawing(elements).overflow ?? [];
+
+  cases([
+    { name: "words that fit", box: { x: 5, y: 5, width: 190, height: 90 }, sticks: false },
+    {
+      name: "words up to the edge of the allowance",
+      box: { x: -1, y: -1, width: 202, height: 102 },
+      sticks: false,
+    },
+    {
+      name: "words past it on the left",
+      box: { x: -2, y: 5, width: 100, height: 50 },
+      sticks: true,
+    },
+    {
+      name: "words past it at the top",
+      box: { x: 5, y: -2, width: 100, height: 50 },
+      sticks: true,
+    },
+    {
+      name: "words past it on the right",
+      box: { x: 5, y: 5, width: 197, height: 50 },
+      sticks: true,
+    },
+    {
+      name: "words past it at the bottom",
+      box: { x: 5, y: 5, width: 100, height: 97 },
+      sticks: true,
+    },
+  ])("$name", ({ box, sticks }) => {
+    expect(listed([shape, words(box)])).toEqual(sticks ? ["s"] : []);
+  });
+
+  it("looks only at words that belong to a shape that is there", () => {
+    const far = { x: 900, y: 900, width: 50, height: 20 };
+    // loose text, words on an arrow, words whose shape is gone
+    expect(listed([shape, words(far, { containerId: null })])).toEqual([]);
+    const arrow = {
+      ...shape,
+      type: "arrow",
+      points: [
+        [0, 0],
+        [200, 0],
+      ],
+    };
+    expect(listed([arrow, words(far)])).toEqual([]);
+    expect(listed([words(far)])).toEqual([]);
+    // an ellipse and a diamond hold less than their box
+    const fits = { x: 40, y: 20, width: 120, height: 55 };
+    expect(listed([{ ...shape, type: "ellipse" }, words(fits)])).toEqual([]);
+    expect(listed([{ ...shape, type: "diamond" }, words(fits)])).toEqual(["s"]);
   });
 });
