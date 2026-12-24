@@ -43,8 +43,15 @@ vi.mock("@excalidraw/excalidraw", async () => {
   };
 });
 vi.mock("@excalidraw/excalidraw/index.css", () => ({}));
+// The stage and the panel's pictures draw with the real editor, and have their own tests:
+// here it only matters that presenting starts, and with what.
+vi.mock("./slides/PresentationStage", () => ({
+  default: ({ startId }) => <div data-testid="stage" data-start={startId ?? ""} />,
+}));
+vi.mock("./slides/useThumbnails", () => ({ default: () => new Map() }));
 
 const { default: App } = await import("./App");
+const { linkToElement } = await import("./slides/links");
 
 let chromeHandler;
 let beforeCloseHandler;
@@ -690,5 +697,146 @@ describe("App: commands from the menu bar", () => {
     });
     await act(async () => {});
     expect(plain.openFileDialog).not.toHaveBeenCalled();
+  });
+});
+
+// What the canvas does beyond drawing: following a link to something in the drawing, starting
+// the slides, and passing on the keys the Slides panel has no use for.
+describe("App: links, presenting and the Slides panel's keys", () => {
+  const slide = { id: "s1", type: "frame", x: 0, y: 0, width: 800, height: 600, versionNonce: 1 };
+  const box = {
+    id: "box",
+    type: "rectangle",
+    frameId: "s1",
+    x: 10,
+    y: 10,
+    width: 50,
+    height: 50,
+    versionNonce: 1,
+  };
+  const loose = {
+    id: "loose",
+    type: "rectangle",
+    x: 2000,
+    y: 0,
+    width: 50,
+    height: 50,
+    versionNonce: 1,
+  };
+  let handlers;
+  const open = async ({ elements = [slide, box, loose], slidesShown = false } = {}) => {
+    const api = createElectronAPI();
+    api.getSlidesShown = vi.fn(() => Promise.resolve(slidesShown));
+    handlers = {};
+    for (const name of ["onMenuPresent", "onMenuSaveAs"]) {
+      api[name] = vi.fn((callback) => {
+        handlers[name] = callback;
+        return () => {};
+      });
+    }
+    render(<App />);
+    await waitFor(() => expect(excalidrawProps.current).not.toBeNull());
+    await act(async () => {});
+    // the drawing, as the canvas reports it
+    const canvas = {
+      scrollToContent: vi.fn(),
+      getSceneElements: () => elements,
+      getSceneElementsIncludingDeleted: () => elements,
+      getAppState: () => ({ isLoading: false, selectedElementIds: {} }),
+      getFiles: () => ({}),
+      updateScene: vi.fn(),
+      onChange: () => () => {},
+    };
+    await act(async () => excalidrawProps.current.excalidrawAPI(canvas));
+    await act(async () => {});
+    return { api, canvas };
+  };
+  const follow = (link) => {
+    const event = { preventDefault: vi.fn() };
+    act(() => excalidrawProps.current.onLinkOpen({ link }, event));
+    return event;
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    cleanup();
+  });
+  afterEach(() => cleanup());
+
+  it("shows the slide a linked thing is on, or the thing itself when it is on none", async () => {
+    const { canvas } = await open();
+    const toBox = follow(linkToElement("box"));
+    expect(toBox.preventDefault).toHaveBeenCalled();
+    expect(canvas.scrollToContent).toHaveBeenLastCalledWith(slide, {
+      fitToViewport: true,
+      viewportZoomFactor: 0.9,
+      animate: true,
+      duration: 250,
+    });
+    follow(linkToElement("loose"));
+    expect(canvas.scrollToContent.mock.calls.at(-1)[0]).toBe(loose);
+    follow(linkToElement("s1"));
+    expect(canvas.scrollToContent.mock.calls.at(-1)[0]).toBe(slide);
+  });
+
+  it("leaves a web link to open as usual, and does nothing for a link to something that is gone", async () => {
+    const { canvas } = await open();
+    const web = follow("https://example.com/page");
+    expect(web.preventDefault).not.toHaveBeenCalled();
+    const gone = follow(linkToElement("deleted-long-ago"));
+    expect(gone.preventDefault).toHaveBeenCalled();
+    expect(canvas.scrollToContent).not.toHaveBeenCalled();
+  });
+
+  it("opens the Slides panel instead of presenting a drawing that has no slides", async () => {
+    const { api } = await open({ elements: [loose] });
+    await waitFor(() => expect(handlers.onMenuPresent).toBeTypeOf("function"));
+    await act(async () => handlers.onMenuPresent({}, {}));
+    expect(api.setSlidesShown).toHaveBeenCalledWith(true);
+    expect(api.setPresenting).not.toHaveBeenCalledWith(true, expect.anything());
+  });
+
+  it("presents from the first slide, in the window unless full screen is asked for", async () => {
+    const { api } = await open();
+    await waitFor(() => expect(handlers.onMenuPresent).toBeTypeOf("function"));
+    await act(async () => handlers.onMenuPresent({}, { fromStart: true }));
+    await waitFor(() => expect(api.setPresenting).toHaveBeenCalledWith(true, { windowed: true }));
+    expect(api.setSlidesShown).not.toHaveBeenCalled();
+    expect(screen.getByTestId("stage").dataset.start).toBe("s1");
+    cleanup();
+    const again = await open();
+    await waitFor(() => expect(handlers.onMenuPresent).toBeTypeOf("function"));
+    await act(async () => handlers.onMenuPresent({}, { fullScreen: true }));
+    await waitFor(() =>
+      expect(again.api.setPresenting).toHaveBeenCalledWith(true, { windowed: false }),
+    );
+  });
+
+  it("gives a tool's key pressed in the Slides panel to the canvas, where tools listen", async () => {
+    await open({ slidesShown: true });
+    const list = await waitFor(() => {
+      const found = document.querySelector(".slides-list");
+      expect(found).not.toBeNull();
+      return found;
+    });
+    const heard = [];
+    document
+      .querySelector(".excalidraw-container")
+      .addEventListener("keydown", (event) =>
+        heard.push([event.key, event.metaKey, event.shiftKey]),
+      );
+    fireEvent.keyDown(list, { key: "r", code: "KeyR" });
+    fireEvent.keyDown(list, { key: "z", code: "KeyZ", metaKey: true, shiftKey: true });
+    expect(heard).toEqual([
+      ["r", false, false],
+      ["z", true, true],
+    ]);
+  });
+
+  it("asks where to save from File > Save As, for the tab in front", async () => {
+    const { api } = await open();
+    await waitFor(() => expect(handlers.onMenuSaveAs).toBeTypeOf("function"));
+    await act(async () => handlers.onMenuSaveAs());
+    await waitFor(() => expect(api.saveFileDialog).toHaveBeenCalledTimes(1));
   });
 });
