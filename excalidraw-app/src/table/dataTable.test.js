@@ -195,3 +195,32 @@ describe("tableText", () => {
     for (const part of ["Tq", "Hw", "Yes", "1,204", "Fz", "COUNT"]) expect(text).toContain(part);
   });
 });
+
+describe("a page of a longer list", () => {
+  const page = { columns: ["a"], rows: [["x"], ["y"]], totalRows: 40, firstRow: 11, index: true };
+
+  it("says which rows it shows and numbers them from where it starts", () => {
+    const { svg } = draw(page);
+    expect(svg).toContain("rows 11\u201312 of 40");
+    expect(svg).toContain(">11<");
+    expect(svg).toContain(">12<");
+    expect(svg).not.toContain(">1<");
+  });
+
+  it("the first page reads as before", () => {
+    const { svg } = draw({ ...page, firstRow: 1 });
+    expect(svg).toContain("2 of 40 rows");
+    expect(normalizeTable({ ...page, firstRow: 1 })).not.toHaveProperty("firstRow");
+  });
+
+  it("refuses a start that isn't a row of the list", () => {
+    expect(() => normalizeTable({ ...page, firstRow: 0 })).toThrow(/whole number from 1/);
+    expect(() => normalizeTable({ ...page, firstRow: 40 })).toThrow(/run past totalRows \(40\)/);
+  });
+
+  it("drops the start when the rows are the whole list", () => {
+    expect(normalizeTable({ columns: ["a"], rows: [["x"]], firstRow: 5 })).not.toHaveProperty(
+      "firstRow",
+    );
+  });
+});

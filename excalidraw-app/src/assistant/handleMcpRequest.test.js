@@ -753,6 +753,62 @@ describe("handleMcpRequest", () => {
       ctx.tableFonts = vi.fn(async () => "@font-face{font-family:Excalifont}");
     });
 
+    it("draws one page of a file's rows and says how to ask for the rest", async () => {
+      const lines = [
+        "id,plan",
+        ...Array.from({ length: 60 }, (_, at) => `u-${at + 1},${at % 2 ? "Free" : "Pro"}`),
+      ];
+      const file = { text: lines.join("\n"), name: "accounts.csv" };
+      const first = await handleMcpRequest(ctx, "insert_table", { file, x: 0, y: 0 });
+      expect(first).toMatchObject({
+        rows: 25,
+        columns: ["id (text)", "plan (text)"],
+        file: { rows: 60, matched: 60, shown: "1\u201325", page: 1, pages: 3 },
+      });
+      expect(first.file.more).toMatch(/page 2 of 3.*file\.page 2/);
+      const api = apis["tab-1"];
+      const kept = api.updates[0].elements.find((element) => element.id === first.id).customData
+        .table;
+      expect(kept).toMatchObject({ title: "accounts", totalRows: 60 });
+      expect(kept.rows).toHaveLength(25);
+
+      // the last page over the first, with a condition and a column picked
+      const last = await handleMcpRequest(ctx, "insert_table", {
+        file: {
+          ...file,
+          where: [{ column: "plan", how: "is", value: "Pro" }],
+          rowsPerPage: 20,
+          page: 2,
+        },
+        columns: [{ name: "id", type: "code" }],
+        replace: first.id,
+      });
+      expect(last).toMatchObject({
+        rows: 10,
+        columns: ["id (code)"],
+        file: { matched: 30, shown: "21\u201330", page: 2, pages: 2 },
+      });
+      expect(last.file).not.toHaveProperty("more");
+      const redrawn = api.updates[1].elements.find((element) => element.id === first.id).customData
+        .table;
+      expect(redrawn).toMatchObject({ totalRows: 30, firstRow: 21 });
+      expect(redrawn.rows[0]).toEqual(["u-41"]);
+    });
+
+    it("refuses rows and a file together, a count with a file, and neither", async () => {
+      const file = { text: "a\n1", name: "a.csv" };
+      await expect(handleMcpRequest(ctx, "insert_table", { file, rows: [["x"]] })).rejects.toThrow(
+        /`rows` or `file`, not both/,
+      );
+      await expect(handleMcpRequest(ctx, "insert_table", { file, totalRows: 9 })).rejects.toThrow(
+        /leave totalRows out/,
+      );
+      await expect(handleMcpRequest(ctx, "insert_table", { title: "x" })).rejects.toThrow(
+        /`columns` and `rows`, or a `file`/,
+      );
+      expect(apis["tab-1"].updates).toHaveLength(0);
+    });
+
     it("puts the table at the given spot as one picture and one undo step, keeping its table", async () => {
       const result = await handleMcpRequest(ctx, "insert_table", { ...accounts, x: 30, y: 40 });
       const api = apis["tab-1"];

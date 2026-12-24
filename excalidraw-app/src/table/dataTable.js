@@ -146,6 +146,7 @@ export const normalizeTable = (table = {}) => {
     title,
     note,
     totalRows,
+    firstRow,
     index,
     fontSize,
   } = table;
@@ -165,6 +166,18 @@ export const normalizeTable = (table = {}) => {
   if (totalRows !== undefined && totalRows < rows.length) {
     throw new Error(`totalRows (${totalRows}) is less than the ${rows.length} rows given.`);
   }
+  // a page of a longer list: which row of the list its first row is
+  const partial = totalRows !== undefined && totalRows > rows.length;
+  if (firstRow !== undefined) {
+    if (!Number.isInteger(firstRow) || firstRow < 1) {
+      throw new Error(`firstRow (${firstRow}) must be a whole number from 1.`);
+    }
+    if (partial && firstRow + rows.length - 1 > totalRows) {
+      throw new Error(
+        `Rows ${firstRow} to ${firstRow + rows.length - 1} run past totalRows (${totalRows}).`,
+      );
+    }
+  }
   return {
     kind,
     ...(title && { title: String(title) }),
@@ -173,7 +186,8 @@ export const normalizeTable = (table = {}) => {
     ...(highlight?.length && { highlight: [...new Set(highlight)].sort((a, b) => a - b) }),
     ...(footer?.some((cell) => !isEmpty(cell)) && { footer: footer.map(cellText) }),
     ...(note && { note: String(note) }),
-    ...(totalRows !== undefined && totalRows > rows.length && { totalRows }),
+    ...(partial && { totalRows }),
+    ...(partial && firstRow > 1 && { firstRow }),
     ...(index && { index: true }),
     ...(fontSize !== undefined && fontSize !== DEFAULT_FONT_SIZE && { fontSize }),
   };
@@ -326,13 +340,17 @@ export const renderTable = (table, { fontCss = "", measure = measureWithCanvas }
     return { ...column, align, blocks, footLines, result, width: round(content + padX * 2) };
   });
 
+  // a page past the first counts its rows from where it starts in the list
+  const before = (table.firstRow ?? 1) - 1;
   const indexWidth = table.index
-    ? round(widthOf(String(table.rows.length), fonts.small) + padX * 1.4)
+    ? round(widthOf(String(before + table.rows.length), fonts.small) + padX * 1.4)
     : 0;
-  const summary =
-    table.totalRows !== undefined
-      ? `${groupDigits(table.rows.length)} of ${groupDigits(table.totalRows)} rows`
-      : "";
+  let summary = "";
+  if (table.totalRows !== undefined) {
+    summary = before
+      ? `rows ${groupDigits(before + 1)}\u2013${groupDigits(before + table.rows.length)} of ${groupDigits(table.totalRows)}`
+      : `${groupDigits(table.rows.length)} of ${groupDigits(table.totalRows)} rows`;
+  }
   const barHeight = round(lineHeight + padY * 1.6);
   const hasBar = Boolean(table.title || summary);
   const barWidth = hasBar
@@ -421,7 +439,7 @@ export const renderTable = (table, { fontCss = "", measure = measureWithCanvas }
     const height = rowHeights[row];
     if (table.highlight?.includes(row + 1)) fillRect(0, y, width, height, HIGHLIGHT);
     if (table.index) {
-      text(String(row + 1), indexWidth - padX * 0.7, y + height / 2, fonts.small, {
+      text(String(before + row + 1), indexWidth - padX * 0.7, y + height / 2, fonts.small, {
         fill: FAINT,
         anchor: "end",
       });

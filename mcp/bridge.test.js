@@ -18,6 +18,7 @@ const {
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
 const { createServer, preferencesGiver, readPreferences } = require("./server.cjs");
 const { MAX_IMAGE_FILE_BYTES, readImageFile, sniffImageType } = require("./imageFile.cjs");
+const { MAX_TABLE_FILE_BYTES, readTableFile } = require("./tableFile.cjs");
 const { createMcpSocketServer, MAX_REQUEST_BYTES, MCP_METHODS } = require("../electron/mcpBridge");
 
 describe("socketClient", () => {
@@ -202,9 +203,50 @@ describe("tools", () => {
     expect(code.parse(full)).toEqual(full);
   });
 
-  it("insert_table needs columns and rows, and takes typed columns and what marks a table up", () => {
+  it("insert_table takes rows from a file: its path, conditions, and which page of how many rows", () => {
+    const tool = TOOLS.find((candidate) => candidate.name === "insert_table");
+    const table = tool.inputSchema.strict();
+    const asked = {
+      file: {
+        path: "~/data/accounts.csv",
+        where: [
+          { column: "plan", how: "is", value: "Pro" },
+          { column: "views", how: "atLeast", value: 100 },
+          { column: "email", how: "filled" },
+        ],
+        rowsPerPage: 50,
+        page: 3,
+        headed: false,
+      },
+      columns: [{ name: "plan", type: "badge" }],
+      title: "Accounts",
+    };
+    expect(table.parse(asked)).toEqual(asked);
+    expect(table.safeParse({ file: { path: "a.csv" } }).success).toBe(true);
+    expect(table.safeParse({ file: {} }).success).toBe(false);
+    expect(table.safeParse({ file: { path: "a.csv", rowsPerPage: 101 } }).success).toBe(false);
+    expect(table.safeParse({ file: { path: "a.csv", page: 0 } }).success).toBe(false);
+    expect(
+      table.safeParse({ file: { path: "a.csv", where: [{ column: "a", how: "like", value: 1 }] } })
+        .success,
+    ).toBe(false);
+
+    // the bridge reads the file: the app is sent its text and name, never the path
+    const read = vi.fn(() => ({ text: "a,b\n1,2\n", name: "accounts.csv" }));
+    expect(tool.prepare(asked, read)).toEqual({
+      ...asked,
+      file: { ...asked.file, path: undefined, text: "a,b\n1,2\n", name: "accounts.csv" },
+    });
+    expect("path" in tool.prepare(asked, read).file).toBe(false);
+    expect(read).toHaveBeenCalledWith("~/data/accounts.csv");
+    // rows given directly: nothing is read
+    const given = { columns: [{ name: "a" }], rows: [["x"]] };
+    expect(tool.prepare(given, read)).toEqual(given);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("insert_table takes typed columns and what marks a table up", () => {
     const table = TOOLS.find((tool) => tool.name === "insert_table").inputSchema.strict();
-    expect(table.safeParse({ columns: [{ name: "a" }] }).success).toBe(false);
     expect(table.safeParse({ columns: [], rows: [["x"]] }).success).toBe(false);
     expect(table.safeParse({ columns: [{ name: "a", type: "date" }], rows: [["x"]] }).success).toBe(
       false,
@@ -235,6 +277,7 @@ describe("tools", () => {
       footer: ["Rule", "", "", "One email = one account"],
       index: true,
       totalRows: 41,
+      firstRow: 3,
       note: "oldest first",
       fontSize: 16,
       x: 1,
@@ -363,6 +406,37 @@ describe("tools", () => {
   it("builds an MCP server that registers every tool", () => {
     const call = vi.fn();
     expect(() => createServer({ socketPath: "/tmp/none.sock", call })).not.toThrow();
+  });
+});
+
+describe("readTableFile", () => {
+  let dir;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "table-file-"));
+  });
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("gives the file's text and its name, from an absolute, a home or a relative path", () => {
+    const file = path.join(dir, "accounts.csv");
+    fs.writeFileSync(file, "a,b\n1,2\n");
+    expect(readTableFile(file)).toEqual({ text: "a,b\n1,2\n", name: "accounts.csv" });
+    expect(readTableFile("~/accounts.csv", { home: dir }).name).toBe("accounts.csv");
+    expect(readTableFile("accounts.csv", { cwd: dir }).text).toBe("a,b\n1,2\n");
+  });
+
+  it("says what is wrong with a path that can't be used", () => {
+    expect(() => readTableFile("")).toThrow(/path is needed/);
+    expect(() => readTableFile(path.join(dir, "none.csv"))).toThrow(/No file at/);
+    expect(() => readTableFile(dir)).toThrow(/is not a file/);
+    const fsApi = {
+      statSync: () => ({ isFile: () => true, size: MAX_TABLE_FILE_BYTES + 1 }),
+      readFileSync: () => {
+        throw new Error("should not be read");
+      },
+    };
+    expect(() => readTableFile("/big.csv", { fsApi })).toThrow(/10 MB\. Cut it down first/);
   });
 });
 

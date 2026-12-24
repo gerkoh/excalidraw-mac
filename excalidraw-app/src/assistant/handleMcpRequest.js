@@ -10,6 +10,7 @@ import { renderLatex } from "../math/latex.js";
 import { renderPlot } from "../math/plot.js";
 import { renderCode } from "../code/codeBlock.js";
 import { normalizeTable, renderTable, tableText } from "../table/dataTable.js";
+import { pageOfFile } from "../table/importRows.js";
 import { tableFontCss } from "../table/tableFonts.js";
 import {
   insertCode,
@@ -789,9 +790,25 @@ const handlers = {
   },
 
   // Checked and measured first, so a table that can't be drawn fails before anything changes.
-  insert_table: async (ctx, { tabId, x, y, replace, frameId, ...given } = {}) => {
+  // With `file`, the bridge read it (mcp/tableFile.cjs) and what arrives is its text: the rows
+  // asked for are picked here, one page of them.
+  insert_table: async (ctx, { tabId, x, y, replace, frameId, file, ...given } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
+    let paged = null;
+    if (file !== undefined) {
+      if (given.rows !== undefined) {
+        throw new Error("Give `rows` or `file`, not both: the rows come from the file.");
+      }
+      if (given.totalRows !== undefined || given.firstRow !== undefined) {
+        throw new Error("With `file`, the count of rows comes from the file: leave totalRows out.");
+      }
+      const { columns, title, ...rest } = given;
+      paged = pageOfFile(file, { columns, title });
+      given = { ...rest, ...paged.table };
+    } else if (given.columns === undefined || given.rows === undefined) {
+      throw new Error("A table needs `columns` and `rows`, or a `file` to take them from.");
+    }
     const table = normalizeTable(given);
     // the fonts are loaded before the words are measured, and a copy goes into the picture
     const words = tableText(table);
@@ -818,6 +835,15 @@ const handlers = {
       ...placeMathImage(ctx, api, tab, result, onSlide({ frameId, replace, x, y })),
       rows: table.rows.length,
       columns: table.columns.map((column) => `${column.name} (${column.type})`),
+      // what the file holds beyond this page, and how to ask for the rest
+      ...(paged && {
+        file: {
+          ...paged.file,
+          ...(paged.file.page < paged.file.pages && {
+            more: `page ${paged.file.page + 1} of ${paged.file.pages}: the same call with file.page ${paged.file.page + 1}`,
+          }),
+        },
+      }),
     };
   },
 

@@ -6,6 +6,7 @@ import {
   asTable,
   captionFrom,
   chooseRows,
+  pageOfFile,
   readRows,
   sniffDelimiter,
 } from "./importRows.js";
@@ -389,5 +390,133 @@ describe("captionFrom", () => {
     [undefined, ""],
   ])("names a table after the file %s", (file, caption) => {
     expect(captionFrom(file)).toBe(caption);
+  });
+});
+
+describe("pages of rows", () => {
+  const big = {
+    columns: ["n", "kind"],
+    rows: Array.from({ length: 60 }, (_, at) => [at + 1, at % 2 ? "odd" : "even"]),
+    headed: true,
+  };
+
+  cases([
+    { name: "the first page", page: 1, first: 1, last: 25, firstRow: 1 },
+    { name: "the second", page: 2, first: 26, last: 50, firstRow: 26 },
+    { name: "the last, which is short", page: 3, first: 51, last: 60, firstRow: 51 },
+    { name: "one past the last is the last", page: 9, first: 51, last: 60, firstRow: 51 },
+    { name: "one before the first is the first", page: 0, first: 1, last: 25, firstRow: 1 },
+  ])("$name", ({ page, first, last, firstRow }) => {
+    const chosen = chooseRows(big, { count: 25, page });
+    expect(chosen.rows[0][0]).toBe(first);
+    expect(chosen.rows.at(-1)[0]).toBe(last);
+    expect(chosen).toMatchObject({ matched: 60, pages: 3, firstRow });
+  });
+
+  it("pages what passes the conditions, not the file", () => {
+    const chosen = chooseRows(big, {
+      filters: [{ column: 1, how: "is", value: "odd" }],
+      count: 10,
+      page: 2,
+    });
+    expect(chosen).toMatchObject({ matched: 30, pages: 3, page: 2, firstRow: 11 });
+    expect(chosen.rows[0][0]).toBe(22);
+  });
+
+  it("without a page, says nothing about pages", () => {
+    expect(chooseRows(big, { count: 5 })).not.toHaveProperty("pages");
+  });
+});
+
+describe("pageOfFile", () => {
+  const lines = [
+    "id,Plan,views",
+    ...Array.from({ length: 40 }, (_, at) => `u-${at + 1},${at % 4 ? "Free" : "Pro"},${at * 10}`),
+  ];
+  const file = { text: lines.join("\n"), name: "/data/accounts.csv" };
+
+  it("gives the first 25 rows as a table named after the file, and says what is left", () => {
+    const { table, file: told } = pageOfFile(file);
+    expect(table.title).toBe("accounts");
+    expect(table.columns).toEqual([{ name: "id" }, { name: "Plan" }, { name: "views" }]);
+    expect(table.rows).toHaveLength(25);
+    expect(table).toMatchObject({ totalRows: 40 });
+    expect(table).not.toHaveProperty("firstRow");
+    expect(told).toEqual({
+      rows: 40,
+      matched: 40,
+      shown: "1\u201325",
+      page: 1,
+      pages: 2,
+      columns: ["id", "Plan", "views"],
+    });
+    expect(() => normalizeTable(table)).not.toThrow();
+  });
+
+  it("gives a later page with where it starts", () => {
+    const { table, file: told } = pageOfFile({ ...file, page: 2, rowsPerPage: 15 });
+    expect(table.rows[0][0]).toBe("u-16");
+    expect(table).toMatchObject({ totalRows: 40, firstRow: 16 });
+    expect(told).toMatchObject({ shown: "16\u201330", page: 2, pages: 3 });
+    expect(normalizeTable(table).firstRow).toBe(16);
+  });
+
+  it("picks columns by name, whatever their case, in the order asked, with their types", () => {
+    const { table } = pageOfFile(
+      { ...file, where: [{ column: "plan", how: "is", value: "pro" }] },
+      {
+        columns: [{ name: "VIEWS", type: "number", calculate: "sum" }, "id"],
+        title: "Pro accounts",
+      },
+    );
+    expect(table.title).toBe("Pro accounts");
+    expect(table.columns).toEqual([
+      { name: "views", type: "number", calculate: "sum" },
+      { name: "id" },
+    ]);
+    expect(table.rows).toHaveLength(10);
+    expect(table.rows[1]).toEqual([40, "u-5"]);
+    // everything that matched fits on the page: no "of" to show
+    expect(table).not.toHaveProperty("totalRows");
+  });
+
+  cases([
+    {
+      name: "a column the file lacks",
+      where: [{ column: "email", how: "filled" }],
+      error: /no column "email"\. Its columns: "id", "Plan", "views"/,
+    },
+    {
+      name: "a comparison with nothing to compare",
+      where: [{ column: "views", how: "more" }],
+      error: /"more" on "views" needs a value/,
+    },
+    {
+      name: "a way to compare there isn't",
+      where: [{ column: "views", how: "like", value: 1 }],
+      error: /isn't a way to compare/,
+    },
+    {
+      name: "conditions nothing passes",
+      where: [{ column: "views", how: "more", value: 9999 }],
+      error: /No rows match: none of the file's 40 rows/,
+    },
+  ])("refuses $name", ({ where, error }) => {
+    expect(() => pageOfFile({ ...file, where })).toThrow(error);
+  });
+
+  it("refuses a column asked for twice, and a file that isn't rows", () => {
+    expect(() => pageOfFile(file, { columns: ["id", "ID"] })).toThrow(/asked for twice/);
+    expect(() => pageOfFile({ text: "", name: "a.csv" })).toThrow(/empty/);
+    expect(() => pageOfFile({ text: "{", name: "a.json" })).toThrow(/isn't JSON/);
+  });
+
+  it("takes a first row that is data when told so", () => {
+    const { table } = pageOfFile({ text: "1,2\n3,4", name: "n.csv", headed: false });
+    expect(table.columns).toEqual([{ name: "Column 1" }, { name: "Column 2" }]);
+    expect(table.rows).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
   });
 });

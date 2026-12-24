@@ -1,5 +1,6 @@
 const z = require("zod/v4");
 const { readImageFile } = require("./imageFile.cjs");
+const { readTableFile } = require("./tableFile.cjs");
 
 // The tools an assistant sees. Each one forwards to the running app; the app checks everything
 // again, so these schemas are for an assistant's benefit (clear inputs) as much as for safety.
@@ -722,7 +723,13 @@ const TOOLS = [
       "worked out from its cells. `highlight` marks the rows that matter, `footer` is a last " +
       "row in your own words (a rule, a result), and a column's `calculate` puts a count, " +
       "sum or the like under it. For part of a larger set of rows, give the rows that matter " +
-      "and `totalRows`. The picture keeps its table: read_drawing_json lists it with `table`, and " +
+      "and `totalRows`. For rows that are in a file (CSV, TSV, JSON, JSON Lines), don't read " +
+      "the file and type its rows out: give `file` with its path, and `where` for the rows " +
+      "wanted. A table shows one page of them (25 rows unless `rowsPerPage` says otherwise), " +
+      "and the reply says how many matched and how many pages there are; ask for another with " +
+      "`page`, on a slide of its own or over this one with `replace`. With a file, `columns` " +
+      "is optional: it picks the file's columns by name, in the order given, and sets their " +
+      "types. The picture keeps its table: read_drawing_json lists it with `table`, and " +
       "the user can double-click it to edit the cells themselves. " +
       "Without x/y it goes in the middle of the user's view, or with `frameId` under what " +
       "that slide holds; for a slide of its own, add a titled frame with add_elements first " +
@@ -730,6 +737,11 @@ const TOOLS = [
       "total wanted), pass its id as `replace` with the full new table; " +
       "it is redrawn in place, at the size the user gave it. Use draw_table instead only when " +
       "each cell must be a box of its own that arrows can point at. Each call is one undo step.",
+    // the file is read here, by the bridge, and its text is what the app is sent
+    prepare: ({ file, ...rest }, read = readTableFile) =>
+      file === undefined
+        ? rest
+        : { ...rest, file: (({ path, ...asked }) => ({ ...asked, ...read(path) }))(file) },
     inputSchema: z.object({
       tabId,
       kind: z
@@ -776,7 +788,12 @@ const TOOLS = [
           }),
         )
         .min(1)
-        .max(12),
+        .max(12)
+        .optional()
+        .describe(
+          "Needed with `rows`. With `file`: the file's columns to show, by name, in this " +
+            "order (left out: its first twelve).",
+        ),
       rows: z
         .array(
           z
@@ -786,7 +803,69 @@ const TOOLS = [
         )
         .min(1)
         .max(100)
-        .describe('Rows of cells, one per column, left to right; "" or null leaves a cell empty.'),
+        .optional()
+        .describe(
+          'Rows of cells, one per column, left to right; "" or null leaves a cell empty. ' +
+            "Leave out when the rows come from `file`.",
+        ),
+      file: z
+        .object({
+          path: z
+            .string()
+            .min(1)
+            .describe(
+              "Path of a CSV, TSV, JSON or JSON Lines file: absolute, or starting with ~/.",
+            ),
+          where: z
+            .array(
+              z.object({
+                column: z.string().describe("A column of the file, by name."),
+                how: z.enum([
+                  "contains",
+                  "lacks",
+                  "is",
+                  "isNot",
+                  "starts",
+                  "ends",
+                  "more",
+                  "less",
+                  "atLeast",
+                  "atMost",
+                  "empty",
+                  "filled",
+                ]),
+                value: z
+                  .union([z.string().max(500), z.number(), z.boolean()])
+                  .optional()
+                  .describe("What to compare with; not needed for empty and filled."),
+              }),
+            )
+            .max(20)
+            .optional()
+            .describe("Only rows where every one of these holds. Case is ignored."),
+          rowsPerPage: z
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .optional()
+            .describe("How many rows a page (one table) shows. Default 25."),
+          page: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe("Which page of the matching rows, from 1 (the default)."),
+          headed: z
+            .boolean()
+            .optional()
+            .describe("false when the file's first row is data, not column names."),
+        })
+        .optional()
+        .describe(
+          "Rows from a file, instead of `rows`: the rows that match, one page at a time. The " +
+            'picture says which rows of how many it shows ("rows 26–50 of 312").',
+        ),
       highlight: z
         .array(z.number().int().min(1))
         .max(100)
@@ -805,6 +884,14 @@ const TOOLS = [
         .optional()
         .describe(
           'How many rows there are in all, when only some are given: shown as "6 of 41 rows".',
+        ),
+      firstRow: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'With totalRows: where in the whole list the first row given is, shown as "rows 26–50 of 312".',
         ),
       note: z
         .string()

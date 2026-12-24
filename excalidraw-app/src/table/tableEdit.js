@@ -47,6 +47,7 @@ export const toDraft = (table) => ({
   footer: table.footer ? [...table.footer] : null,
   index: Boolean(table.index),
   ...(table.totalRows !== undefined && { totalRows: table.totalRows }),
+  ...(table.firstRow !== undefined && { firstRow: table.firstRow }),
   ...(table.fontSize !== undefined && { fontSize: table.fontSize }),
 });
 
@@ -73,6 +74,9 @@ export const fromDraft = (draft) => ({
   ...(draft.index && { index: true }),
   // rows added past the count the table came with: the count no longer says anything
   ...(draft.totalRows > draft.rows.length && { totalRows: draft.totalRows }),
+  ...(draft.totalRows > draft.rows.length &&
+    draft.firstRow > 1 &&
+    draft.firstRow + draft.rows.length - 1 <= draft.totalRows && { firstRow: draft.firstRow }),
   ...(draft.fontSize !== undefined && { fontSize: draft.fontSize }),
 });
 

@@ -89,29 +89,29 @@ the app isn't running when an assistant calls a tool, it is started.
 
 ### Tools
 
-| Tool                 | What it does                                                                                                           |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `list_tabs`          | The open drawings: tab id, name, file path, unsaved changes, and your preferences for each                             |
-| `read_drawing_json`  | A drawing's elements, selection and view; a big drawing as an outline of slides, read one by one                       |
-| `view_drawing_image` | Renders the drawing, or one slide of it at a readable size, so the assistant can check its own work                    |
-| `fit_view`           | The only tool that moves your view: fits given elements in the window; `highlight` outlines them                       |
-| `draw_diagram`       | Lays out boxes and arrows from nodes and edges (dagre), as a titled slide it can redraw in place                       |
-| `draw_table`         | Draws rows and columns as a slide: a comparison, steps with results, a timeline                                        |
-| `arrange_slides`     | Lays the slides out in rows, a row per section, so none overlap; moves slides and nothing else                         |
-| `update_slides`      | Sections, title slides, skipping and order, for one slide or a whole section; moves nothing                            |
-| `add_elements`       | Adds shapes, text, arrows, lines and frames at given coordinates, for notes and odd layouts                            |
-| `update_elements`    | Moves, resizes, restyles or retexts elements by id, or puts them in a frame                                            |
-| `delete_elements`    | Deletes elements by id; a frame's id deletes the slide with everything in it                                           |
-| `insert_math`        | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit                                         |
-| `plot_graph`         | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit                                 |
-| `insert_code`        | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit                         |
-| `insert_table`       | Draws a general-purpose table as one picture (typed columns, marked rows, a footer); double-click to edit it in a grid |
-| `insert_image`       | Copies an image file (a screenshot, a photo) into the drawing, with a note of what it shows                            |
-| `export_image`       | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README                            |
-| `new_tab`            | Shows a blank Untitled tab: one that is already open, or a new one                                                     |
-| `close_tab`          | Closes an empty Untitled tab; refuses one with a file or any content                                                   |
-| `save_as`            | Saves an Untitled drawing into `defaultOpenDir` under a name the assistant picks; it then autosaves                    |
-| `open_file`          | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open                                       |
+| Tool                 | What it does                                                                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_tabs`          | The open drawings: tab id, name, file path, unsaved changes, and your preferences for each                                                                           |
+| `read_drawing_json`  | A drawing's elements, selection and view; a big drawing as an outline of slides, read one by one                                                                     |
+| `view_drawing_image` | Renders the drawing, or one slide of it at a readable size, so the assistant can check its own work                                                                  |
+| `fit_view`           | The only tool that moves your view: fits given elements in the window; `highlight` outlines them                                                                     |
+| `draw_diagram`       | Lays out boxes and arrows from nodes and edges (dagre), as a titled slide it can redraw in place                                                                     |
+| `draw_table`         | Draws rows and columns as a slide: a comparison, steps with results, a timeline                                                                                      |
+| `arrange_slides`     | Lays the slides out in rows, a row per section, so none overlap; moves slides and nothing else                                                                       |
+| `update_slides`      | Sections, title slides, skipping and order, for one slide or a whole section; moves nothing                                                                          |
+| `add_elements`       | Adds shapes, text, arrows, lines and frames at given coordinates, for notes and odd layouts                                                                          |
+| `update_elements`    | Moves, resizes, restyles or retexts elements by id, or puts them in a frame                                                                                          |
+| `delete_elements`    | Deletes elements by id; a frame's id deletes the slide with everything in it                                                                                         |
+| `insert_math`        | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit                                                                                       |
+| `plot_graph`         | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit                                                                               |
+| `insert_code`        | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit                                                                       |
+| `insert_table`       | Draws a general-purpose table as one picture (typed columns, marked rows, a footer), from rows given or a page of a CSV/JSON file; double-click to edit it in a grid |
+| `insert_image`       | Copies an image file (a screenshot, a photo) into the drawing, with a note of what it shows                                                                          |
+| `export_image`       | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README                                                                          |
+| `new_tab`            | Shows a blank Untitled tab: one that is already open, or a new one                                                                                                   |
+| `close_tab`          | Closes an empty Untitled tab; refuses one with a file or any content                                                                                                 |
+| `save_as`            | Saves an Untitled drawing into `defaultOpenDir` under a name the assistant picks; it then autosaves                                                                  |
+| `open_file`          | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open                                                                                     |
 
 Each tool reads, writes or shows, and does only that. Nothing but `fit_view` moves your view, and the tools
 hold no opinion on how much a slide should say.

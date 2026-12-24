@@ -303,8 +303,9 @@ const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
 //   filters: [{ column: index, how: key of FILTERS, value }]   every one must hold
 //   keep:    indexes of the columns wanted, in the order wanted (the first twelve when left out)
 //   count:   how many rows (as many as a table holds when left out), `from` "first" or "last"
+//   page:    instead of `from`: the rows in pages of `count`, and which page, from 1
 // `matched` is how many rows passed the filters, of which `rows` are the ones taken.
-export const chooseRows = (read, { filters = [], keep, count, from = "first" } = {}) => {
+export const chooseRows = (read, { filters = [], keep, count, from = "first", page } = {}) => {
   const used = filters.filter((filter) => inUse(filter, read.columns));
   const passing = read.rows.filter((row) => used.every((filter) => passes(row, filter)));
   const wanted = (keep ?? read.columns.map((_, index) => index))
@@ -322,11 +323,17 @@ export const chooseRows = (read, { filters = [], keep, count, from = "first" } =
     count === undefined || count === "" || !Number.isFinite(number)
       ? most
       : clamp(Math.floor(number), 0, most);
-  const taken = from === "last" ? passing.slice(passing.length - take) : passing.slice(0, take);
+  // a page is `take` rows; the one asked for past the last is the last
+  const pages = take > 0 ? Math.max(1, Math.ceil(passing.length / take)) : 1;
+  const at = page === undefined ? 1 : clamp(Math.floor(Number(page)) || 1, 1, pages);
+  let start = from === "last" ? passing.length - take : 0;
+  if (page !== undefined) start = (at - 1) * take;
+  const taken = passing.slice(start, start + take);
   return {
     columns: wanted.map((index) => read.columns[index]),
     rows: taken.map((row) => wanted.map((index) => row[index])),
     matched: passing.length,
+    ...(page !== undefined && { page: at, pages, firstRow: taken.length ? start + 1 : 0 }),
   };
 };
 
@@ -345,6 +352,84 @@ export const asTable = (chosen, { title = "" } = {}) => {
     columns: chosen.columns.map((name) => ({ name })),
     rows: chosen.rows.map((row) => row.map(shorten)),
     ...(chosen.matched > chosen.rows.length && { totalRows: chosen.matched }),
+    // a page past the first says where it starts: "rows 26–50 of 312"
+    ...(chosen.matched > chosen.rows.length &&
+      chosen.firstRow > 1 && { firstRow: chosen.firstRow }),
+  };
+};
+
+// ---- for an assistant ------------------------------------------------------------------
+
+export const DEFAULT_PAGE_ROWS = 25;
+
+// A column of the file by the name an assistant gave: as written, or else ignoring case and
+// the spaces around it. The error lists the names there are, so the next try is right.
+const columnAt = (columns, name) => {
+  const asked = asWords(name).trim();
+  let at = columns.indexOf(asked);
+  if (at < 0) at = columns.findIndex((each) => each.toLowerCase() === asked.toLowerCase());
+  if (at < 0) {
+    throw new Error(
+      `The file has no column "${asked}". Its columns: ${columns.map((each) => `"${each}"`).join(", ")}.`,
+    );
+  }
+  return at;
+};
+
+// One page of a file's rows as a table, for insert_table's `file`.
+//   file:    { text, name, where: [{ column: name, how, value }], rowsPerPage, page, headed }
+//   columns: the table's columns when given: each picks a column of the file by its name
+// Gives the table for normalizeTable and what to tell the assistant about the rest.
+export const pageOfFile = (file = {}, { columns, title } = {}) => {
+  const read = readRows(file.text, { name: file.name, headed: file.headed ?? true });
+  const filters = (file.where ?? []).map(({ column, how, value }) => {
+    if (!FILTERS[how]) {
+      throw new Error(
+        `"${how}" isn't a way to compare. Use one of: ${Object.keys(FILTERS).join(", ")}.`,
+      );
+    }
+    if (!FILTERS[how].alone && asWords(value).trim() === "") {
+      throw new Error(`"${how}" on "${column}" needs a value to compare with.`);
+    }
+    return { column: columnAt(read.columns, column), how, value };
+  });
+  const keep = columns?.map((column) =>
+    columnAt(read.columns, typeof column === "string" ? column : column?.name),
+  );
+  if (keep && new Set(keep).size !== keep.length) {
+    throw new Error("A column of the file is asked for twice.");
+  }
+  const chosen = chooseRows(read, {
+    filters,
+    keep,
+    count: file.rowsPerPage ?? DEFAULT_PAGE_ROWS,
+    page: file.page ?? 1,
+  });
+  if (chosen.rows.length === 0) {
+    throw new Error(
+      filters.length
+        ? `No rows match: none of the file's ${read.rows.length} rows pass every condition.`
+        : "The file has no rows.",
+    );
+  }
+  const table = asTable(chosen, { title: title ?? captionFrom(file.name) });
+  if (columns) {
+    // the type, colours and the rest come from what was asked; the name is the file's own
+    table.columns = table.columns.map((column, at) =>
+      typeof columns[at] === "string" ? column : { ...columns[at], name: column.name },
+    );
+  }
+  const last = chosen.firstRow + chosen.rows.length - 1;
+  return {
+    table,
+    file: {
+      rows: read.rows.length,
+      matched: chosen.matched,
+      shown: `${chosen.firstRow}\u2013${last}`,
+      page: chosen.page,
+      pages: chosen.pages,
+      columns: read.columns,
+    },
   };
 };
 
