@@ -25,6 +25,13 @@
     sans-serif;
 }
 
+/* a short window has no room to spare over the sheet */
+@media (max-height: 760px) {
+  .formula-dialog-backdrop:not(.sheet-full) {
+    padding-top: 24px;
+  }
+}
+
 .formula-dialog-backdrop.theme-dark {
   --fd-bg: #232329;
   --fd-text: #e3e3e8;
@@ -45,6 +52,8 @@
   flex-direction: column;
   width: min(560px, calc(100% - 48px));
   max-height: calc(100% - 16px);
+  /* what can shrink does so first; in a window too short even for that, the sheet scrolls */
+  overflow: hidden auto;
   box-sizing: border-box;
   padding: 20px;
   border-radius: 12px;
@@ -86,9 +95,11 @@
 
 .formula-dialog-preview {
   display: flex;
+  /* a column, so the picture in it can give up height when the window is short */
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   min-height: 96px;
   margin: 0 0 16px;
   overflow: hidden;
@@ -99,6 +110,10 @@
 /* scaled down to fit (a graph is 480 x 320), never scrolled */
 .formula-dialog-preview img {
   box-sizing: border-box;
+  /* it gives way with the preview in a window too short for the sheet */
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
   max-width: 100%;
   max-height: 260px;
   padding: 12px;
@@ -544,11 +559,6 @@
   display: flex;
   align-items: center;
   gap: 5px;
-}
-
-.table-dialog-options .formula-dialog-hint {
-  color: var(--fd-muted);
-  font-size: 12px;
 }
 
 /* What every editor's sheet has (see EditorSheet.jsx): the title with the editor's own controls
