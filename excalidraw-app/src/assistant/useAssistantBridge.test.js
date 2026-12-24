@@ -22,23 +22,38 @@ describe("useAssistantBridge", () => {
       },
       sendMcpResponse: vi.fn(),
     };
+    focused = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     delete window.electronAPI;
     request.handle = null;
   });
 
-  const setup = () =>
-    renderHook(() =>
-      useAssistantBridge({
-        sessionRef: { current: null },
-        commit: vi.fn(),
-        openPath: vi.fn(),
-        loadTab: vi.fn(),
-        sessionLoaded: false,
-      }),
+  // the user is looking at tab-1 unless a test says otherwise
+  let focused;
+  const setup = (activeId = "tab-1") => {
+    const sessionRef = { current: { activeId } };
+    const hook = renderHook(
+      (props) =>
+        useAssistantBridge({
+          sessionRef,
+          activeId: props.activeId,
+          commit: vi.fn(),
+          openPath: vi.fn(),
+          loadTab: vi.fn(),
+          sessionLoaded: false,
+        }),
+      { initialProps: { activeId } },
     );
+    const goTo = (tabId) => {
+      sessionRef.current = { activeId: tabId };
+      hook.rerender({ activeId: tabId });
+    };
+    return { ...hook, goTo };
+  };
 
   const edit = () => act(async () => onRequest(null, { requestId: 1, method: "x", params: {} }));
 
@@ -78,6 +93,35 @@ describe("useAssistantBridge", () => {
     act(() => vi.advanceTimersByTime(4000));
     expect(result.current.assistantTabs.get("tab-1")).toBe("leaving");
     act(() => vi.advanceTimersByTime(100));
+    expect(result.current.assistantTabs.has("tab-1")).toBe(false);
+  });
+
+  it("keeps the marker on a tab the user isn't on until they come to it", async () => {
+    const { result, goTo } = setup("tab-2");
+    await edit();
+    act(() => vi.advanceTimersByTime(60000));
+    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
+    act(() => goTo("tab-1"));
+    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
+    act(() => vi.advanceTimersByTime(4000));
+    expect(result.current.assistantTabs.get("tab-1")).toBe("leaving");
+    act(() => vi.advanceTimersByTime(100));
+    expect(result.current.assistantTabs.has("tab-1")).toBe(false);
+  });
+
+  it("keeps the marker while another app is in front, until the window is back", async () => {
+    focused = false;
+    const { result } = setup();
+    await edit();
+    act(() => vi.advanceTimersByTime(60000));
+    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
+    // an edit while they are still away changes nothing
+    await edit();
+    act(() => vi.advanceTimersByTime(60000));
+    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
+    focused = true;
+    act(() => window.dispatchEvent(new window.Event("focus")));
+    act(() => vi.advanceTimersByTime(4100));
     expect(result.current.assistantTabs.has("tab-1")).toBe(false);
   });
 

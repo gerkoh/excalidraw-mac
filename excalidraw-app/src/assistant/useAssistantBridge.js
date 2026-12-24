@@ -38,6 +38,8 @@ const useAssistantBridge = ({
   const wakersRef = useRef(new Map());
   const timersRef = useRef(new Map());
   const unseenRef = useRef(new Map());
+  // tabs whose marker stays until the user looks at them
+  const waitingRef = useRef(new Set());
   // tabId -> when new_tab handed it out
   const claimsRef = useRef(new Map());
   const flashCountRef = useRef(0);
@@ -71,6 +73,7 @@ const useAssistantBridge = ({
           wakersRef.current.delete(tabId);
           reportersRef.current.delete(tabId);
           unseenRef.current.delete(tabId);
+          waitingRef.current.delete(tabId);
         }
       };
       reportersRef.current.set(tabId, reporter);
@@ -103,6 +106,41 @@ const useAssistantBridge = ({
     [showUnseen],
   );
 
+  // The marker on a tab: "editing" while it shows, "leaving" while it fades, then gone.
+  const setMarker = useCallback((tabId, status) => {
+    setAssistantTabs((current) => {
+      const next = new Map(current);
+      if (status) next.set(tabId, status);
+      else next.delete(tabId);
+      return next;
+    });
+  }, []);
+
+  // Fades a tab's marker out a moment from now: called once the user is looking at the tab.
+  const fadeMarker = useCallback(
+    (tabId) => {
+      const later = (ms, run) =>
+        timersRef.current.set(
+          tabId,
+          setTimeout(() => {
+            timersRef.current.delete(tabId);
+            run();
+          }, ms),
+        );
+      clearTimeout(timersRef.current.get(tabId));
+      later(MARKER_MS, () => {
+        setMarker(tabId, "leaving");
+        later(MARKER_EXIT_MS, () => setMarker(tabId, null));
+      });
+    },
+    [setMarker],
+  );
+
+  const looksAt = useCallback(
+    (tabId) => sessionRef.current?.activeId === tabId && document.hasFocus(),
+    [sessionRef],
+  );
+
   const markAssistantEdit = useCallback(
     (tabId, ids = [], by = null) => {
       outline(tabId, ids);
@@ -114,42 +152,40 @@ const useAssistantBridge = ({
         return next;
       });
 
-      const setStatus = (status) =>
-        setAssistantTabs((current) => {
-          const next = new Map(current);
-          if (status) next.set(tabId, status);
-          else next.delete(tabId);
-          return next;
-        });
-      const later = (ms, run) =>
-        timersRef.current.set(
-          tabId,
-          setTimeout(() => {
-            timersRef.current.delete(tabId);
-            run();
-          }, ms),
-        );
-
-      // Another edit while the marker fades brings it straight back.
+      // Another edit while the marker fades brings it straight back. On a tab the user isn't
+      // looking at (another tab, or another app in front) it stays until they do: the marker
+      // is how they learn that the drawing changed while they were away.
       clearTimeout(timersRef.current.get(tabId));
-      setStatus("editing");
-      later(MARKER_MS, () => {
-        setStatus("leaving");
-        later(MARKER_EXIT_MS, () => setStatus(null));
-      });
+      timersRef.current.delete(tabId);
+      setMarker(tabId, "editing");
+      if (looksAt(tabId)) fadeMarker(tabId);
+      else waitingRef.current.add(tabId);
     },
-    [outline],
+    [outline, setMarker, fadeMarker, looksAt],
+  );
+
+  // The user came to a tab (or back to the window): what changed there is outlined, and a
+  // marker that waited for them starts to go.
+  const arrive = useCallback(
+    (tabId) => {
+      showUnseen(tabId);
+      if (waitingRef.current.has(tabId) && looksAt(tabId)) {
+        waitingRef.current.delete(tabId);
+        fadeMarker(tabId);
+      }
+    },
+    [showUnseen, looksAt, fadeMarker],
   );
 
   useEffect(() => {
-    if (activeId) showUnseen(activeId);
+    if (activeId) arrive(activeId);
     const onFocus = () => {
       const current = sessionRef.current?.activeId;
-      if (current) showUnseen(current);
+      if (current) arrive(current);
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [activeId, showUnseen, sessionRef]);
+  }, [activeId, arrive, sessionRef]);
 
   const endFlash = useCallback(() => setFlash(null), []);
 
