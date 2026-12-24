@@ -111,7 +111,7 @@ let store;
 let recordCurrentFile;
 // View -> Appearance preference + effective theme (initialized with store)
 let theme;
-// Claude MCP bridge: routes requests to windows, and the socket the bridge script connects to
+// The MCP bridge for AI assistants: routes requests to windows, and the socket the bridge script connects to
 let mcpRouter;
 let mcpServer;
 
@@ -316,7 +316,7 @@ const registerIpcHandlers = () => {
 
   ipcMain.handle("get-theme", () => theme.getEffectiveTheme());
 
-  // a window's answer to a request relayed from the Claude MCP bridge
+  // a window's answer to a request relayed from the assistant MCP bridge
   ipcMain.on("mcp-response", (event, payload) =>
     mcpRouter.handleResponse(event.sender.id, payload),
   );
@@ -503,9 +503,9 @@ const buildMenu = () => {
     },
     themePreference: theme.getPreference(),
     setThemePreference: (preference) => theme.setPreference(preference),
-    claudeEditsAllowed: claudeEditsAllowed(),
-    setClaudeEditsAllowed: (allowed) => setClaudeEditsAllowed(allowed),
-    showConnectToClaude: () => showConnectToClaude(),
+    assistantEditsAllowed: assistantEditsAllowed(),
+    setAssistantEditsAllowed: (allowed) => setAssistantEditsAllowed(allowed),
+    showConnectAssistant: () => showConnectAssistant(),
     slidesShown: slidesShown(),
     setSlidesShown: (shown) => setSlidesShown(shown),
     slideLinksShown: slideLinksShown(),
@@ -538,11 +538,14 @@ const setSlideLinksShown = (shown) => {
   }
 };
 
-// --- Claude (MCP bridge) ---
+// --- an assistant (MCP bridge) ---
 
 const mcpSocketPath = () => path.join(app.getPath("userData"), SOCKET_FILE_NAME);
 
-const claudeEditsAllowed = () => store?.get("allowClaudeEdits") !== false;
+// On unless turned off. The setting was called allowClaudeEdits before any assistant could
+// connect: a choice made then still stands until it is made again under the new name.
+const assistantEditsAllowed = () =>
+  (store?.get("allowAssistantEdits") ?? store?.get("allowClaudeEdits")) !== false;
 
 // While another copy still holds the socket (usually one that is quitting as this one
 // launches), try again until it lets go.
@@ -553,24 +556,24 @@ const syncMcpServer = async () => {
   clearTimeout(mcpRetryTimer);
   mcpRetryTimer = null;
   try {
-    if (claudeEditsAllowed()) await mcpServer.start();
+    if (assistantEditsAllowed()) await mcpServer.start();
     else await mcpServer.stop();
   } catch (err) {
     console.error(
       "[main] The socket AI assistants connect to is unavailable, retrying:",
       err.message,
     );
-    if (claudeEditsAllowed()) mcpRetryTimer = setTimeout(syncMcpServer, MCP_RETRY_MS);
+    if (assistantEditsAllowed()) mcpRetryTimer = setTimeout(syncMcpServer, MCP_RETRY_MS);
   }
 };
 
-const setClaudeEditsAllowed = (allowed) => {
-  store.set("allowClaudeEdits", Boolean(allowed));
+const setAssistantEditsAllowed = (allowed) => {
+  store.set("allowAssistantEdits", Boolean(allowed));
   syncMcpServer();
   buildMenu();
 };
 
-const showConnectToClaude = async () => {
+const showConnectAssistant = async () => {
   const info = buildConnectionInfo({
     isPackaged: app.isPackaged,
     execPath: process.execPath,
@@ -589,7 +592,7 @@ const showConnectToClaude = async () => {
       "JSON config: add the copied entry to the assistant's MCP settings (for Claude Desktop, " +
       "claude_desktop_config.json; for Cursor, mcp.json), then restart it.\n" +
       "Claude Code or Codex: paste the copied command into a terminal." +
-      (claudeEditsAllowed()
+      (assistantEditsAllowed()
         ? ""
         : "\n\nEdits by assistants are off: turn on File → Allow AI Assistants to Edit Drawings."),
     buttons: ["Copy JSON Config", "Copy Claude Code Command", "Copy Codex Command", "Close"],

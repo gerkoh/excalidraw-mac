@@ -1,8 +1,8 @@
 const z = require("zod/v4");
 const { readImageFile } = require("./imageFile.cjs");
 
-// The tools Claude sees. Each one forwards to the running app; the app checks everything
-// again, so these schemas are for Claude's benefit (clear inputs) as much as for safety.
+// The tools an assistant sees. Each one forwards to the running app; the app checks everything
+// again, so these schemas are for an assistant's benefit (clear inputs) as much as for safety.
 
 const tabId = z
   .string()
@@ -910,7 +910,7 @@ const TOOLS = [
   },
 ];
 
-// The app's reply -> MCP tool result. Errors come back as tool errors Claude can read and fix.
+// The app's reply -> MCP tool result. Errors come back as tool errors an assistant can read and fix.
 const toToolResult = (tool, result) => {
   if (tool.name === "export_image") {
     const { image, ...saved } = result;

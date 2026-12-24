@@ -46,7 +46,7 @@ const appEnv = (env) => {
   return copy;
 };
 
-// Starts the app detached, so it outlives the bridge (and Claude) that launched it.
+// Starts the app detached, so it outlives the bridge (and an assistant) that launched it.
 const launchApp = (env = process.env, spawnProcess = spawn) => {
   const [command, ...args] = launchCommand(env);
   const child = spawnProcess(command, args, {

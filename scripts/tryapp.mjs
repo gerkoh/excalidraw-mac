@@ -2,7 +2,7 @@
 // screen or the keyboard of whoever is at the computer:
 //
 //   npm run try -- start [path/to/excalidraw-mac.app]   a copy with a throwaway data folder
-//   npm run try -- call list_tabs '{}'                  one of Claude's tools, over its socket
+//   npm run try -- call list_tabs '{}'                  one of an assistant's tools, over its socket
 //   npm run try -- eval 'return document.title'         code in the page
 //   npm run try -- shot /tmp/x.png [css selector]       a picture of the page, or of one part
 //   npm run try -- click 400 300 [2]                    a click (or double-click) in the page
@@ -48,7 +48,7 @@ const readState = () => {
   return JSON.parse(fs.readFileSync(stateFile, "utf8"));
 };
 
-// One request to the app over the socket Claude's tools use.
+// One request to the app over the socket an assistant's tools use.
 const call = (socketPath, method, params = {}) =>
   new Promise((resolve, reject) => {
     const socket = net.createConnection(socketPath);

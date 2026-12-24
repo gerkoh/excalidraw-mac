@@ -4,7 +4,7 @@ import { getCommonBounds } from "@excalidraw/excalidraw";
 // the stroke it marks.
 const PAD = 6;
 
-// Where to outline the elements Claude changed, in pixels from the canvas's top-left corner
+// Where to outline the elements an assistant changed, in pixels from the canvas's top-left corner
 // at the current scroll and zoom. A label counts as its shape. An arrow or line attached to a
 // shape is left to the shapes, whose outlines already show it: outlining it too fills the gap
 // between them. Elements deleted since are skipped.

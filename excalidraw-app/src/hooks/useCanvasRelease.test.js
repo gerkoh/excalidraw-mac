@@ -67,7 +67,7 @@ describe("useCanvasRelease", () => {
     expect(api.getAppState()).toMatchObject({ width: 1200, height: 700 });
   });
 
-  it("wakes a released tab for Claude, and releases it again afterwards", () => {
+  it("wakes a released tab for an assistant, and releases it again afterwards", () => {
     const { api, result } = setup({ active: false });
     act(() => vi.advanceTimersByTime(RELEASE_MS));
     act(() => result.current.wake());

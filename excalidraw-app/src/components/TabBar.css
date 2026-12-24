@@ -171,10 +171,10 @@
   mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
 }
 
-/* Shown for a few seconds after Claude changes a drawing, so edits to hidden tabs are noticed.
+/* Shown for a few seconds after an assistant changes a drawing, so edits to hidden tabs are noticed.
    Like the agent icon in a Rex tab it sits before the title, so it lines up on every tab and
    a long title only ever fades at the far end. The main button's gap spaces it from the title. */
-.drawing-tab-claude {
+.drawing-tab-assistant {
   display: grid;
   place-items: center;
   flex: none;
@@ -184,10 +184,10 @@
   border-radius: 5px;
   background: var(--tab-accent);
   color: var(--tab-bar-bg);
-  animation: drawing-tab-claude-in 160ms ease-out;
+  animation: drawing-tab-assistant-in 160ms ease-out;
 }
 
-@keyframes drawing-tab-claude-in {
+@keyframes drawing-tab-assistant-in {
   from {
     opacity: 0;
     transform: scale(0.85);
@@ -196,14 +196,14 @@
 
 /* Leaves shorter and quieter than it came: it fades while its slot closes, so the title
    slides left into place instead of jumping once the badge is removed. Closing the slot takes
-   the width and the main button's 8px gap (a -8px margin cancels it). useClaudeBridge removes
+   the width and the main button's 8px gap (a -8px margin cancels it). useAssistantBridge removes
    the badge after MARKER_EXIT_MS, so keep the two durations in step. */
-.drawing-tab-claude[data-leaving="true"] {
+.drawing-tab-assistant[data-leaving="true"] {
   overflow: hidden;
-  animation: drawing-tab-claude-out 100ms ease-in forwards;
+  animation: drawing-tab-assistant-out 100ms ease-in forwards;
 }
 
-@keyframes drawing-tab-claude-out {
+@keyframes drawing-tab-assistant-out {
   to {
     opacity: 0;
     width: 0;
@@ -379,11 +379,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawing-tab-claude {
+  .drawing-tab-assistant {
     animation: none;
   }
   /* No fade: gone as soon as it starts leaving. */
-  .drawing-tab-claude[data-leaving="true"] {
+  .drawing-tab-assistant[data-leaving="true"] {
     animation: none;
     visibility: hidden;
   }

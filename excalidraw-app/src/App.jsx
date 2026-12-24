@@ -4,7 +4,7 @@ import EditHighlight from "./components/EditHighlight";
 import TabCanvas from "./components/TabCanvas";
 import useTheme from "./hooks/useTheme";
 import { useLibraryInstalls } from "./hooks/useLibrary";
-import useClaudeBridge from "./mcp/useClaudeBridge";
+import useAssistantBridge from "./assistant/useAssistantBridge";
 import { keepTextEditingOnAppSwitch } from "./utils/keepTextEditing";
 import { newDrawingAppState } from "../../shared/newDrawingDefaults.mjs";
 import { canAddTab } from "../../electron/tabSession.js";
@@ -137,7 +137,7 @@ export default function App() {
   }, []);
 
   // Shows the file in its tab, or a new one. Returns "focus", "add", or "full" when the window
-  // already has MAX_TABS tabs: then nothing changes, and the caller tells the user (or Claude).
+  // already has MAX_TABS tabs: then nothing changes, and the caller tells the user (or an assistant).
   const openPath = useCallback(
     (filePath) => {
       const current = sessionRef.current;
@@ -317,7 +317,7 @@ export default function App() {
     [commit],
   );
 
-  // Claude can work in a tab without it being shown; that tab loads then
+  // An assistant can work in a tab without it being shown; that tab loads then
   const loadTab = useCallback(
     (tabId) => {
       const current = sessionRef.current;
@@ -328,8 +328,8 @@ export default function App() {
     [commit],
   );
 
-  // Claude Code / Claude Desktop drawing in this window's tabs (relayed by main over IPC)
-  const claude = useClaudeBridge({
+  // an AI assistant drawing in this window's tabs (relayed by main over IPC)
+  const assistant = useAssistantBridge({
     sessionRef,
     commit,
     openPath,
@@ -351,8 +351,8 @@ export default function App() {
           theme={theme}
           tabs={session.tabs}
           activeId={session.activeId}
-          claudeTabs={claude.claudeTabs}
-          editors={claude.editors}
+          assistantTabs={assistant.assistantTabs}
+          editors={assistant.editors}
           trafficLights={!fullScreen}
           onSelect={selectTab}
           onClose={closeTabById}
@@ -381,17 +381,17 @@ export default function App() {
                 onState={onTabState}
                 onReady={onReady}
                 onActiveApi={onActiveApi}
-                onApi={claude.apiReporter(tab.id)}
+                onApi={assistant.apiReporter(tab.id)}
                 onThemeChange={handleAppThemeChange}
               />
             </CanvasLayer>
           ))}
-        {!presenting && claude.flash?.tabId === session.activeId && (
+        {!presenting && assistant.flash?.tabId === session.activeId && (
           <EditHighlight
-            key={claude.flash.key}
-            flash={claude.flash}
+            key={assistant.flash.key}
+            flash={assistant.flash}
             theme={theme}
-            onDone={claude.endFlash}
+            onDone={assistant.endFlash}
           />
         )}
       </div>

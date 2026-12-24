@@ -738,7 +738,7 @@ describe("App: background tabs load when first shown", () => {
     expect(api.readFile).toHaveBeenCalledTimes(2);
   });
 
-  it("loads a background tab Claude asks about, without switching to it", async () => {
+  it("loads a background tab an assistant asks about, without switching to it", async () => {
     const api = await renderReady(twoFiles);
     await waitFor(() => expect(mcpRequestHandler).toBeTypeOf("function"));
 

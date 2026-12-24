@@ -34,7 +34,7 @@ import EditorSheet from "./EditorSheet.jsx";
 import TableImport from "./TableImport.jsx";
 import "./FormulaDialog.css";
 
-// What the choices are called in the grid. Claude's tool keeps the short names.
+// What the choices are called in the grid. An assistant's tool keeps the short names.
 const TYPE_LABELS = {
   text: "Words",
   code: "Code or ID",

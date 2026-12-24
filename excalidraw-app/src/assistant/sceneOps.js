@@ -26,15 +26,15 @@ import {
   withOrder,
 } from "../slides/slideModel";
 
-// Scene edits Claude asks for over MCP, kept free of React and Electron so they can be tested.
+// Scene edits an assistant asks for over MCP, kept free of React and Electron so they can be tested.
 // Each function takes the current scene elements and returns the elements to set.
 
-// Space between what is already on the canvas and what Claude adds.
+// Space between what is already on the canvas and what an assistant adds.
 const PLACEMENT_GAP = 120;
 
 const round = (value) => Math.round(value * 100) / 100;
 
-// What Claude reads back: enough to refer to and reason about elements, without
+// What an assistant reads back: enough to refer to and reason about elements, without
 // Excalidraw's bookkeeping fields (seed, version, nonce, index, ...).
 export const summarizeElements = (elements) => {
   const live = getNonDeletedElements(elements);
@@ -113,7 +113,7 @@ export const summarizeElements = (elements) => {
   );
 };
 
-// Fonts Claude can pick, by what they look like. Looked up when used, not at load, so code
+// Fonts an assistant can pick, by what they look like. Looked up when used, not at load, so code
 // that stubs out Excalidraw (the App tests) can still import this module.
 const FONT_NAMES = { "hand-drawn": "Excalifont", normal: "Nunito", code: "Comic Shanns" };
 export const fontFamilyId = (name) => FONT_FAMILY[FONT_NAMES[name]];
@@ -239,7 +239,7 @@ const edgePoint = (shape, toward) => {
 // (dagre's path around other nodes), to the end shape's outline. An end not bound to a
 // shape stays where the spec put it.
 const arrowPath = (spec, startShape, endShape) => {
-  // Claude's own waypoints are relative to x/y: the first and last are the loose ends,
+  // An assistant's own waypoints are relative to x/y: the first and last are the loose ends,
   // the ones between are bends.
   const waypoints = spec.points?.map(([px, py]) => ({ x: spec.x + px, y: spec.y + py }));
   const route = spec.route ?? waypoints?.slice(1, -1) ?? [];
@@ -255,7 +255,7 @@ const arrowPath = (spec, startShape, endShape) => {
   return [start, ...route, end];
 };
 
-// Claude's element spec -> Excalidraw's element skeleton (the input of convertToExcalidrawElements).
+// An assistant's element spec -> Excalidraw's element skeleton (the input of convertToExcalidrawElements).
 // `from`/`to` are left out here and bound after conversion, so ends can attach to elements
 // that already exist as well as to ones made in the same call.
 const toSkeleton = (spec, shapeFor) => {
@@ -451,7 +451,7 @@ const fillFrames = (elements, specs) => {
 };
 
 let generatedIdCount = 0;
-const generatedId = () => `claude-${Date.now().toString(36)}-${(generatedIdCount += 1)}`;
+const generatedId = () => `assistant-${Date.now().toString(36)}-${(generatedIdCount += 1)}`;
 
 export const addElements = (existing, specs, { placement = "auto" } = {}) => {
   if (!Array.isArray(specs) || specs.length === 0) throw new Error("No elements to add.");
@@ -463,7 +463,7 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
       throw new Error(`An element with id "${spec.id}" already exists in this drawing.`);
     }
   }
-  // A deleted element keeps its id (for undo). Redrawing with that id replaces it, so Claude
+  // A deleted element keeps its id (for undo). Redrawing with that id replaces it, so an assistant
   // can delete something and draw it again under the same name.
   const reused = new Set(specs.map((spec) => spec.id).filter(Boolean));
   existing = existing.filter((element) => !(element.isDeleted && reused.has(element.id)));
@@ -1518,7 +1518,7 @@ const overflowing = (live) => {
     .map((label) => label.containerId);
 };
 
-// Fields Claude may change on an existing element. Geometry, text and style only:
+// Fields an assistant may change on an existing element. Geometry, text and style only:
 // ids, bindings and Excalidraw's bookkeeping stay under Excalidraw's control.
 const EDITABLE_FIELDS = [
   "x",
@@ -1655,8 +1655,8 @@ export const updateElements = (existing, updates) => {
   const toPlace = new Set([...resized, ...reworded]);
   const placed = toPlace.size ? placeLabels(remeasured, toPlace) : remeasured;
 
-  // Arrows attached to a shape whose size changed (by Claude, or grown to fit its label) are
-  // put back on its new outline. An arrow Claude placed itself in this call is left alone.
+  // Arrows attached to a shape whose size changed (by an assistant, or grown to fit its label) are
+  // put back on its new outline. An arrow an assistant placed itself in this call is left alone.
   const before = new Map(existing.map((element) => [element.id, element]));
   const reshaped = new Set(
     placed
@@ -1667,10 +1667,10 @@ export const updateElements = (existing, updates) => {
       })
       .map((element) => element.id),
   );
-  const placedByClaude = new Set(
+  const placedByAssistant = new Set(
     updates.filter((u) => u.x !== undefined || u.y !== undefined).map((u) => u.id),
   );
-  let result = reshaped.size ? resnapArrows(placed, reshaped, placedByClaude) : placed;
+  let result = reshaped.size ? resnapArrows(placed, reshaped, placedByAssistant) : placed;
   for (const [frameId, ids] of framing) {
     result = setFrame(result, ids, frameId === "none" ? null : frameId);
   }
@@ -1839,7 +1839,7 @@ const carryMoves = (existing, changes) => {
     if (moved.has(element.id)) return;
     moved.set(element.id, { dx, dy });
     const patch = changes.get(element.id) ?? {};
-    // an element Claude moved explicitly keeps the position it was given
+    // an element an assistant moved explicitly keeps the position it was given
     if (patch.x === undefined) patch.x = element.x + dx;
     if (patch.y === undefined) patch.y = element.y + dy;
     changes.set(element.id, patch);

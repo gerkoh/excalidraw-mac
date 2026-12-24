@@ -1,6 +1,6 @@
 // A link from one element to another in the same drawing, kept in the element's `link` the way
 // Excalidraw's own "Link to object" (⌘K) writes it: the app's address with ?element=<id>.
-// So a link made by hand and one made by Claude are the same thing.
+// So a link made by hand and one made by an assistant are the same thing.
 const KEY = "element";
 
 export const linkToElement = (id) => {

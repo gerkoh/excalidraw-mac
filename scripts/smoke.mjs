@@ -4,7 +4,7 @@
 //
 // It tests a clone of the app in a temp folder, with a throwaway data folder and throwaway
 // drawings, so your own app, settings and drawings are never touched. Features are driven over
-// the socket Claude uses; what the page may do is checked over Chromium's debugging port.
+// the socket an assistant uses; what the page may do is checked over Chromium's debugging port.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -258,7 +258,7 @@ const quit = async ({ child, exited }) => {
   ]);
 };
 
-// The MCP bridge the way Claude starts it: the app's own binary in Node mode.
+// The MCP bridge the way an assistant starts it: the app's own binary in Node mode.
 const askBridge = (messages, lastId) =>
   new Promise((resolve, reject) => {
     const child = spawn(binary, [path.join(resources, "mcp/excalidraw-mac-mcp.cjs")], {
@@ -374,7 +374,7 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
     ),
   );
   await check(
-    "outlines what Claude changed where it is, with the Slides panel beside the canvas",
+    "outlines what an assistant changed where it is, with the Slides panel beside the canvas",
     async () => {
       let last = null;
       const shape = { id: "outlined", type: "rectangle", x: 2400, y: 300, width: 200, height: 100 };
@@ -633,7 +633,7 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
     fs.rmSync(folder, { recursive: true });
     // the tab it drew in says who did it, by the name this client gave when it connected
     const editor = await evaluate(`
-      const marker = document.querySelector(".drawing-tab-claude");
+      const marker = document.querySelector(".drawing-tab-assistant");
       return marker ? marker.title : "no marker";
     `);
     assert(editor === "smoke edited this drawing", `the tab's marker says: ${editor}`);
@@ -732,7 +732,7 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
     await evaluate("electronAPI.setSlidesShown(false)");
     assert(name === "Smoke slide", name);
   });
-  await check("MCP bridge answers Claude", async () => {
+  await check("MCP bridge answers an assistant", async () => {
     const replies = await askBridge(
       [
         {
@@ -756,7 +756,7 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
   });
 };
 
-// A deck built and changed the way Claude does it for the requests in mcp/mcp-how-to-use.md,
+// A deck built and changed the way an assistant does it for the requests in mcp/mcp-how-to-use.md,
 // each in the fewest calls that entry gives, checked through the app's own outline. This is
 // the place to try a change to a tool end to end, instead of a script written for the occasion.
 const checkDeck = async ({ evaluate, send }) => {

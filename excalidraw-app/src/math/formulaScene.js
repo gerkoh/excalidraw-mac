@@ -2,7 +2,7 @@ import { newElementWith } from "@excalidraw/excalidraw";
 import { imageElement, imageFile } from "./mathImage.js";
 
 // Placing and editing formulas and graphs in a scene. Pure: each function takes the scene's
-// elements and returns what to set, so the dialogs and Claude's tools share it and it can be
+// elements and returns what to set, so the dialogs and an assistant's tools share it and it can be
 // tested alone.
 
 const liveImage = (element) => element?.type === "image" && !element.isDeleted;

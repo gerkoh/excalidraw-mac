@@ -227,7 +227,7 @@ const createSaveController = ({ writeFile, saveFileDialog, onStateChange }) => {
   // Save As dialog
   const saveAs = () => adoptFile(saveFileDialog);
 
-  // Save As to a path chosen elsewhere (Claude's save_as, where main picked the file)
+  // Save As to a path chosen elsewhere (an assistant's save_as, where main picked the file)
   const saveTo = (targetPath) =>
     adoptFile(async (content) =>
       (await writeFile(targetPath, content)) === true ? targetPath : null,

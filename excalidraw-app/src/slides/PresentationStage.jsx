@@ -341,7 +341,7 @@ export default function PresentationStage({
     return () => observer.disconnect();
   }, [api, moveTo]);
 
-  // Claude can change the drawing meanwhile: follow the slide being shown
+  // An assistant can change the drawing meanwhile: follow the slide being shown
   useEffect(() => {
     // every frame of a glide is reported too; only an edit can change the deck
     let version = null;

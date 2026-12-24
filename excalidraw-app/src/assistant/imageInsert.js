@@ -1,4 +1,4 @@
-// An image file Claude sends with insert_image, made ready for the drawing: shrunk if it is
+// An image file an assistant sends with insert_image, made ready for the drawing: shrunk if it is
 // larger than the user allows, and stored under a hash of its bytes, as Excalidraw stores a
 // pasted one. (Excalidraw shrinks a pasted image to 1440 px in its paste code; addFiles, the way
 // in from here, has no limit of its own, so the limits here are this app's.)
@@ -13,7 +13,7 @@ export const DEFAULT_MAX_IMAGE_SIDE = 3840;
 export const MAX_STORED_BYTES = 4 * 1024 * 1024;
 const SHRINK_STEP = 0.8;
 const SMALLEST_SIDE = 256;
-// The picture's size on the canvas when Claude gives no width: its own, shrunk to fit this.
+// The picture's size on the canvas when an assistant gives no width: its own, shrunk to fit this.
 export const DEFAULT_DISPLAY_SIDE = 720;
 
 const scaled = ({ width, height }, scale) => ({

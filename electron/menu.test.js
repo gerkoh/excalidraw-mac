@@ -498,7 +498,7 @@ describe("buildMenuTemplate: switching tabs", () => {
   });
 });
 
-describe("buildMenuTemplate: Claude", () => {
+describe("buildMenuTemplate: AI assistants", () => {
   const build = (overrides = {}) =>
     buildMenuTemplate({
       appName: "excalidraw-mac",
@@ -511,23 +511,26 @@ describe("buildMenuTemplate: Claude", () => {
     template.find((menu) => menu.label === "File").submenu.find((item) => item.label === label);
 
   it("shows whether assistants may edit drawings, and passes the new choice on", () => {
-    const setClaudeEditsAllowed = vi.fn();
-    const on = fileItem(build({ setClaudeEditsAllowed }), "Allow AI Assistants to Edit Drawings");
-    expect(on).toMatchObject({ type: "checkbox", checked: true, id: "allow-claude-edits" });
+    const setAssistantEditsAllowed = vi.fn();
+    const on = fileItem(
+      build({ setAssistantEditsAllowed }),
+      "Allow AI Assistants to Edit Drawings",
+    );
+    expect(on).toMatchObject({ type: "checkbox", checked: true, id: "allow-assistant-edits" });
     on.click({ checked: false });
-    expect(setClaudeEditsAllowed).toHaveBeenCalledWith(false);
+    expect(setAssistantEditsAllowed).toHaveBeenCalledWith(false);
 
     const off = fileItem(
-      build({ claudeEditsAllowed: false }),
+      build({ assistantEditsAllowed: false }),
       "Allow AI Assistants to Edit Drawings",
     );
     expect(off.checked).toBe(false);
   });
 
   it("offers Help → Connect an AI Assistant…", () => {
-    const showConnectToClaude = vi.fn();
-    const help = build({ showConnectToClaude }).find((menu) => menu.role === "help");
+    const showConnectAssistant = vi.fn();
+    const help = build({ showConnectAssistant }).find((menu) => menu.role === "help");
     help.submenu.find((item) => item.label === "Connect an AI Assistant…").click();
-    expect(showConnectToClaude).toHaveBeenCalledTimes(1);
+    expect(showConnectAssistant).toHaveBeenCalledTimes(1);
   });
 });

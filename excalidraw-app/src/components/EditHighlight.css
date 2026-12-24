@@ -1,4 +1,4 @@
-/* Outlines around what Claude just changed: Excalidraw's brand violet, fading in quickly,
+/* Outlines around what an assistant just changed: Excalidraw's brand violet, fading in quickly,
    holding, then fading out, like the classic "yellow fade" for changed content. */
 /* placed over the canvas each frame (EditHighlight.jsx), and clipped to it: an outline never
    spills over the Slides panel beside the canvas */

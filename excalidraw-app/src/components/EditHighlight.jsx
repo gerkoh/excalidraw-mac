@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 import { hashElementsVersion } from "@excalidraw/excalidraw";
-import { canvasArea, highlightRects } from "../mcp/editHighlight";
+import { canvasArea, highlightRects } from "../assistant/editHighlight";
 import "./EditHighlight.css";
 
 // How long the outline stays, fading in and out (matches EditHighlight.css).
 export const FLASH_MS = 1400;
 
-// Outlines the elements Claude just changed, then fades. It lays over the canvas and never
+// Outlines the elements an assistant just changed, then fades. It lays over the canvas and never
 // touches the drawing. Nothing about where an outline goes is remembered: every frame it is
 // placed again from where the element and the view are at that moment, so it rides along
 // while the user pans or zooms, the camera glides to the new content, an element is moved, or

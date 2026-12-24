@@ -141,7 +141,7 @@ mcp/server.cjs  (MCP server; holds no drawing state)
 electron/mcpBridge.js  (main process: routes each request to the window that owns the tab)
   │ IPC "mcp-request" / "mcp-response"
   ▼
-excalidraw-app/src/mcp/  (renderer: reads and edits the live Excalidraw scene)
+excalidraw-app/src/assistant/  (renderer: reads and edits the live Excalidraw scene)
 ```
 
 Edits go through the same scene as the user's own, so autosave, unsaved-changes prompts and
@@ -312,7 +312,7 @@ sequenceDiagram
 | `electron/mcpExport.js`                      | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |
 | `electron/mcpSave.js`                        | main     | Where `save_as` puts an Untitled drawing (`defaultOpenDir`, a free name)                                 |
 | `excalidraw-app/src/slides/`                 | renderer | Slides panel and presenting: slide order, thumbnails, the camera and the full-screen stage               |
-| `excalidraw-app/src/mcp/`                    | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
+| `excalidraw-app/src/assistant/`              | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
 
 ## Design Considerations
 

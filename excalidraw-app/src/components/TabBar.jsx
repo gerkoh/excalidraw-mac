@@ -3,7 +3,7 @@ import { MAX_TABS } from "../../../electron/tabSession.js";
 import { TITLE_BAR_HEIGHT, TRAFFIC_LIGHT_INSET } from "../../../electron/windowChrome.js";
 import { tabLabel } from "../tabs/tabModel";
 import "./TabBar.css";
-import { UNNAMED_ASSISTANT } from "../mcp/assistantName.js";
+import { UNNAMED_ASSISTANT } from "../assistant/assistantName.js";
 
 // How long ⌘ is held on its own before the ⌘N badges appear.
 export const BADGE_DELAY_MS = 400;
@@ -57,7 +57,7 @@ const TabBar = ({
   theme,
   tabs,
   activeId,
-  claudeTabs,
+  assistantTabs,
   // tabId -> the name of the assistant that made the edit, when it gave one
   editors,
   trafficLights,
@@ -161,7 +161,7 @@ const TabBar = ({
           const name = nameFor(tab);
           const shortcut = shortcutFor(index);
           // "editing" or "leaving" (fading out); the screen-reader note goes as the fade starts
-          const claudeStatus = claudeTabs?.get(tab.id);
+          const markerStatus = assistantTabs?.get(tab.id);
           const editor = editors?.get(tab.id) ?? UNNAMED_ASSISTANT;
           return (
             <div
@@ -187,10 +187,10 @@ const TabBar = ({
                 className="drawing-tab-main"
                 onClick={() => onSelect(tab.id)}
               >
-                {claudeStatus && (
+                {markerStatus && (
                   <span
-                    className="drawing-tab-claude"
-                    data-leaving={claudeStatus === "leaving" ? "true" : undefined}
+                    className="drawing-tab-assistant"
+                    data-leaving={markerStatus === "leaving" ? "true" : undefined}
                     aria-hidden="true"
                     title={`${editor} edited this drawing`}
                   >
@@ -199,7 +199,7 @@ const TabBar = ({
                 )}
                 <span className="drawing-tab-label">{name}</span>
                 {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
-                {claudeStatus === "editing" && (
+                {markerStatus === "editing" && (
                   <span className="drawing-tab-sr"> ({editor} edited)</span>
                 )}
               </button>

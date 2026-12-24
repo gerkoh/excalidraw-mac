@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 //
 // A tab hidden and untouched for RELEASE_MS gives that memory back by setting its canvas size
 // to 0 (Excalidraw sizes its canvases from appState.width/height). Showing the tab sizes them
-// to the tab again before it paints. Claude working in a hidden tab wakes it first (`wake`), so
+// to the tab again before it paints. An assistant working in a hidden tab wakes it first (`wake`), so
 // fitting the view and placing things use the real viewport. Recently used tabs keep their
 // canvases, so switching back and forth never redraws.
 export const RELEASE_MS = 60000;
@@ -60,7 +60,7 @@ export default function useCanvasRelease({ api, active, containerRef }) {
 
   useEffect(() => cancel, [cancel]);
 
-  // Every change in a hidden tab (Claude editing it, or a window resize that sized its
+  // Every change in a hidden tab (an assistant editing it, or a window resize that sized its
   // canvases again) restarts the countdown.
   const observe = useCallback(
     (appState) => {

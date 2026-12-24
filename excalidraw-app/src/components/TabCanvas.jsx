@@ -207,9 +207,9 @@ const TabCanvas = memo(function TabCanvas({
     );
   }, []);
 
-  // What Claude draws with. During a presentation it can still edit, but not move the camera or
+  // What an assistant draws with. During a presentation it can still edit, but not move the camera or
   // the selection under the presenter.
-  // The slide on screen while presenting, or else the one picked in the Slides panel. Claude is
+  // The slide on screen while presenting, or else the one picked in the Slides panel. An assistant is
   // told about it: the canvas selection alone doesn't say which slide "this slide" is.
   const stageSlideRef = useRef(null);
   const onStageSlide = useCallback((id) => {
@@ -220,7 +220,7 @@ const TabCanvas = memo(function TabCanvas({
     panelSlideRef.current = slidesShown ? currentId : null;
   }, [slidesShown, currentId]);
 
-  const claudeApi = useMemo(
+  const assistantApi = useMemo(
     () =>
       excalidrawAPI && {
         ...excalidrawAPI,
@@ -236,12 +236,12 @@ const TabCanvas = memo(function TabCanvas({
     [excalidrawAPI],
   );
 
-  // Every tab's editor, active or hidden, so Claude can draw in any open drawing.
+  // Every tab's editor, active or hidden, so an assistant can draw in any open drawing.
   useEffect(() => {
-    if (!claudeApi || !onApi) return undefined;
-    onApi(claudeApi, canvases.wake);
+    if (!assistantApi || !onApi) return undefined;
+    onApi(assistantApi, canvases.wake);
     return () => onApi(null);
-  }, [claudeApi, onApi, canvases.wake]);
+  }, [assistantApi, onApi, canvases.wake]);
 
   const handleChange = useCallback(
     (sceneElements, liveAppState, files) => {

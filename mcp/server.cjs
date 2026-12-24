@@ -1,4 +1,4 @@
-// MCP server that Claude Code or Claude Desktop starts over stdio. It holds no drawing state:
+// MCP server that an AI assistant (Claude Code, Claude Desktop, Codex, …) starts over stdio. It holds no drawing state:
 // every tool call is passed to the running excalidraw-mac app, which edits the open tab and
 // autosaves it like any other change.
 //

@@ -3,26 +3,26 @@ import { addBlankTab, closeTab, isBlankTab } from "../tabs/tabModel";
 import { assistantName } from "./assistantName.js";
 
 // The request handler (scene editing, diagram layout, formulas, graphs, code blocks) loads on
-// Claude's first request, so a launch without Claude never pays for it.
+// an assistant's first request, so a launch where none connects never pays for it.
 const loadHandler = () => import("./handleMcpRequest");
 
-// How long a tab shows the "Claude" marker after Claude changes it, and how long it then
+// How long a tab shows its marker after an assistant changes it, and how long it then
 // takes to fade out (matches the exit animation in TabBar.css).
 const MARKER_MS = 4000;
 const MARKER_EXIT_MS = 100;
 const API_WAIT_MS = 8000;
 const API_POLL_MS = 50;
-// How long a tab handed out by new_tab is kept for whoever asked. Two Claude sessions can share
+// How long a tab handed out by new_tab is kept for whoever asked. Two an assistant sessions can share
 // the app, and planning a drawing takes a minute or so, during which the tab is still blank.
 const NEW_TAB_CLAIM_MS = 10 * 60 * 1000;
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Answers Claude's tool calls for this window: keeps every tab's Excalidraw editor,
-// runs each request through handleMcpRequest, and tracks which tabs Claude just edited.
-// The elements Claude changed are outlined (flash) once the user sees them: right away in
+// Answers an assistant's tool calls for this window: keeps every tab's Excalidraw editor,
+// runs each request through handleMcpRequest, and tracks which tabs an assistant just edited.
+// The elements an assistant changed are outlined (flash) once the user sees them: right away in
 // the tab they're looking at, otherwise when they switch to that tab or back to the window.
-const useClaudeBridge = ({
+const useAssistantBridge = ({
   sessionRef,
   commit,
   openPath,
@@ -46,7 +46,7 @@ const useClaudeBridge = ({
   const saveTabToRef = useRef(saveTabTo);
   const configRef = useRef(config);
   // tabId -> "editing" while the marker shows, "leaving" while it fades out.
-  const [claudeTabs, setClaudeTabs] = useState(() => new Map());
+  const [assistantTabs, setAssistantTabs] = useState(() => new Map());
   // tabId -> who made the edit the marker is for ("Claude", "Codex"), when it said who it is
   const [editors, setEditors] = useState(() => new Map());
   const [flash, setFlash] = useState(null);
@@ -78,7 +78,7 @@ const useClaudeBridge = ({
     return reporter;
   }, []);
 
-  // Outlines what Claude changed in a tab, if the user is looking at it now.
+  // Outlines what an assistant changed in a tab, if the user is looking at it now.
   const showUnseen = useCallback(
     (tabId) => {
       const ids = unseenRef.current.get(tabId);
@@ -91,7 +91,7 @@ const useClaudeBridge = ({
     [sessionRef],
   );
 
-  // Outlines these elements for a moment: what Claude changed, or what it is pointing at.
+  // Outlines these elements for a moment: what an assistant changed, or what it is pointing at.
   const outline = useCallback(
     (tabId, ids = []) => {
       if (ids.length === 0) return;
@@ -103,7 +103,7 @@ const useClaudeBridge = ({
     [showUnseen],
   );
 
-  const markClaudeEdit = useCallback(
+  const markAssistantEdit = useCallback(
     (tabId, ids = [], by = null) => {
       outline(tabId, ids);
       setEditors((current) => {
@@ -115,7 +115,7 @@ const useClaudeBridge = ({
       });
 
       const setStatus = (status) =>
-        setClaudeTabs((current) => {
+        setAssistantTabs((current) => {
           const next = new Map(current);
           if (status) next.set(tabId, status);
           else next.delete(tabId);
@@ -162,7 +162,7 @@ const useClaudeBridge = ({
     // A new or just-opened tab mounts its editor a moment later, and a file loads after that.
     // Editing before the load finishes would be overwritten by it.
     // A background tab that was never shown has no editor yet: load it (it stays hidden).
-    // One that released its canvases gets them back, so Claude works with the real viewport.
+    // One that released its canvases gets them back, so an assistant works with the real viewport.
     const waitForApi = async (tabId) => {
       loadTabRef.current?.(tabId);
       const deadline = Date.now() + API_WAIT_MS;
@@ -186,7 +186,7 @@ const useClaudeBridge = ({
       getSession: () => sessionRef.current,
       getConfig: () => configRef.current,
       waitForApi,
-      markClaudeEdit,
+      markAssistantEdit,
       outline,
       selectTab: (tabId) => {
         const current = sessionRef.current;
@@ -210,7 +210,7 @@ const useClaudeBridge = ({
       },
       saveTabTo: (tabId, filePath) => saveTabToRef.current(tabId, filePath),
       openPath: async (filePath) => {
-        // a full window is left alone: Claude gets the error, the user gets no popup
+        // a full window is left alone: an assistant gets the error, the user gets no popup
         if (openPathRef.current(filePath) === "full") {
           throw new Error((await loadHandler()).TAB_LIMIT_ERROR);
         }
@@ -229,7 +229,7 @@ const useClaudeBridge = ({
           const by = assistantName(client);
           const asked = {
             ...ctx,
-            markClaudeEdit: (tabId, ids) => markClaudeEdit(tabId, ids, by),
+            markAssistantEdit: (tabId, ids) => markAssistantEdit(tabId, ids, by),
           };
           const result = await handleMcpRequest(asked, method, params);
           window.electronAPI.sendMcpResponse({ requestId, result });
@@ -239,15 +239,15 @@ const useClaudeBridge = ({
       },
     );
     return unsubscribe;
-  }, [sessionRef, commit, markClaudeEdit, outline]);
+  }, [sessionRef, commit, markAssistantEdit, outline]);
 
-  // Ready once the tabs are restored, so a first list_tabs (e.g. right after Claude started
+  // Ready once the tabs are restored, so a first list_tabs (e.g. right after an assistant started
   // the app) sees them; main holds requests until then.
   useEffect(() => {
     if (sessionLoaded) window.electronAPI.mcpReady?.();
   }, [sessionLoaded]);
 
-  return { apiReporter, claudeTabs, editors, flash, endFlash, markClaudeEdit };
+  return { apiReporter, assistantTabs, editors, flash, endFlash, markAssistantEdit };
 };
 
-export default useClaudeBridge;
+export default useAssistantBridge;

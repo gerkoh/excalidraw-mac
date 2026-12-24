@@ -1,7 +1,7 @@
 import { getCommonBounds, getNonDeletedElements } from "@excalidraw/excalidraw";
 
-// What the user is looking at and pointing at, so Claude can answer "explain this" without
-// the user naming elements, and so Claude can point back ("these three").
+// What the user is looking at and pointing at, so an assistant can answer "explain this" without
+// the user naming elements, and so an assistant can point back ("these three").
 
 // Beyond this many, read_drawing_json counts elements instead of listing them, so a big drawing
 // doesn't double its reply.
@@ -9,7 +9,7 @@ export const MAX_LISTED = 40;
 
 const round = (value) => Math.round(value * 100) / 100;
 
-// The fields that tell Claude which element it is, out of read_drawing_json's fuller summary.
+// The fields that tell an assistant which element it is, out of read_drawing_json's fuller summary.
 const IDENTITY_KEYS = ["id", "type", "text", "label", "from", "to", "groupIds", "frameId"];
 
 const identify = (summary) =>
@@ -17,7 +17,7 @@ const identify = (summary) =>
     IDENTITY_KEYS.filter((key) => summary[key] !== undefined).map((key) => [key, summary[key]]),
   );
 
-// Ids as Claude knows them: a shape's label stands for the shape, and deleted or unknown ids
+// Ids as an assistant knows them: a shape's label stands for the shape, and deleted or unknown ids
 // are dropped.
 const resolveIds = (elements, ids) => {
   const live = new Map(getNonDeletedElements(elements).map((element) => [element.id, element]));
@@ -68,7 +68,7 @@ const visibleArea = (appState) => {
   };
 };
 
-// Elements Claude can refer to (not shape labels) that overlap the visible area, in drawing
+// Elements an assistant can refer to (not shape labels) that overlap the visible area, in drawing
 // order.
 export const idsInView = (elements, appState) => {
   const area = visibleArea(appState);

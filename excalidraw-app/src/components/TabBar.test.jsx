@@ -8,13 +8,13 @@ const tabs = [
   { id: "tab-3", filePath: null, initialFilePath: null, dirty: false },
 ];
 
-const renderBar = (claudeTabs, editors) =>
+const renderBar = (assistantTabs, editors) =>
   render(
     <TabBar
       theme="dark"
       tabs={tabs}
       activeId="tab-1"
-      claudeTabs={claudeTabs}
+      assistantTabs={assistantTabs}
       editors={editors}
       trafficLights
       onSelect={vi.fn()}
@@ -138,10 +138,12 @@ describe("TabBar", () => {
     expect(
       screen.getByRole("tab", { name: /^notes\s*\(edited\)\s*\(Codex edited\)$/ }),
     ).toBeTruthy();
-    expect(document.querySelector(".drawing-tab-claude").title).toBe("Codex edited this drawing");
+    expect(document.querySelector(".drawing-tab-assistant").title).toBe(
+      "Codex edited this drawing",
+    );
     expect(screen.getByRole("tab", { name: "plan" })).toBeTruthy();
-    expect(document.querySelectorAll(".drawing-tab-claude")).toHaveLength(1);
-    expect(document.querySelector(".drawing-tab-claude").dataset.leaving).toBeUndefined();
+    expect(document.querySelectorAll(".drawing-tab-assistant")).toHaveLength(1);
+    expect(document.querySelector(".drawing-tab-assistant").dataset.leaving).toBeUndefined();
   });
 
   it("says an AI assistant edited a tab when it didn't say who it is", () => {
@@ -154,7 +156,7 @@ describe("TabBar", () => {
   it("keeps a leaving marker on screen to fade, without the spoken note", () => {
     renderBar(new Map([["tab-2", "leaving"]]));
     expect(screen.getByRole("tab", { name: /^notes\s*\(edited\)$/ })).toBeTruthy();
-    expect(document.querySelector(".drawing-tab-claude").dataset.leaving).toBe("true");
+    expect(document.querySelector(".drawing-tab-assistant").dataset.leaving).toBe("true");
   });
 
   it("marks unsaved drawings for sight and for screen readers", () => {

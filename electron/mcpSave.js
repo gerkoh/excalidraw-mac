@@ -2,7 +2,7 @@ const path = require("path");
 const { expandHome } = require("./config");
 
 // Where save_as puts an Untitled drawing: config.json `defaultOpenDir`, the folder the save
-// dialog opens in. Claude names the file but never picks the folder, and never overwrites:
+// dialog opens in. An assistant names the file but never picks the folder, and never overwrites:
 // a taken name gets -1, -2, ...
 
 // how many -1, -2, ... names to try before giving up

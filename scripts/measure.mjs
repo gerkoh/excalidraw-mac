@@ -7,7 +7,7 @@
 //
 // It runs the current build (npm run build first) as a separate copy of the app, with a
 // throwaway data folder and copies of drawings in a temp folder: your own app, settings and
-// drawings are never touched. It drives the copy over the same socket Claude uses.
+// drawings are never touched. It drives the copy over the same socket an assistant uses.
 //
 //   node scripts/measure.mjs [--edits 20] [--gap 1000] [--json]
 //
@@ -258,7 +258,7 @@ const main = async () => {
   fs.writeFileSync(
     path.join(userData, "excalidraw-mac.json"),
     JSON.stringify({
-      allowClaudeEdits: true,
+      allowAssistantEdits: true,
       openTabs: { tabs: files.map((filePath) => ({ filePath })), activeIndex: 0 },
     }),
   );

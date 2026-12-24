@@ -9,7 +9,7 @@ export const createTabId = () => {
 
 // filePath stays null until the canvas reports a successful load or save, so a missing
 // file is never announced to the window title. initialFilePath is what the canvas loads.
-// loaded: whether the tab's canvas exists. A tab loads the first time it is shown (or Claude
+// loaded: whether the tab's canvas exists. A tab loads the first time it is shown (or an assistant
 // works in it) and then stays loaded, so restoring eight tabs reads and draws one, not eight.
 export const createTab = (filePath = null) => ({
   id: createTabId(),

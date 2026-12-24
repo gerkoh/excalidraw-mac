@@ -103,7 +103,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   takePendingLibraryInstalls: () => ipcRenderer.invoke("take-pending-library-installs"),
   onLibraryInstallRequested: subscribe("library-install-requested"),
 
-  // Claude MCP bridge: main relays a tool call ({ requestId, method, params }) and the
+  // The MCP bridge for AI assistants: main relays a tool call ({ requestId, method, params }) and the
   // renderer answers with { requestId, result } or { requestId, error }
   onMcpRequest: subscribe("mcp-request"),
   sendMcpResponse: (response) => ipcRenderer.send("mcp-response", response),

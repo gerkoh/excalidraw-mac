@@ -1,6 +1,6 @@
 // Turns a function of x, as people type it ("2x^2 + sin(x)", "|x - 1|", "y = e^x"), into a
 // JavaScript function. A small parser of its own rather than eval: these strings can come from
-// Claude, and only the names below can ever be called.
+// an assistant, and only the names below can ever be called.
 
 const FUNCTIONS = {
   sin: Math.sin,

@@ -1,16 +1,16 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import useClaudeBridge from "./useClaudeBridge";
+import useAssistantBridge from "./useAssistantBridge";
 
 // Every request stands in for a tool call that edits tab-1, unless a test sets its own.
 const request = vi.hoisted(() => ({ handle: null }));
 vi.mock("./handleMcpRequest", () => ({
   TAB_LIMIT_ERROR: "full",
   handleMcpRequest: async (ctx) =>
-    request.handle ? request.handle(ctx) : ctx.markClaudeEdit("tab-1"),
+    request.handle ? request.handle(ctx) : ctx.markAssistantEdit("tab-1"),
 }));
 
-describe("useClaudeBridge", () => {
+describe("useAssistantBridge", () => {
   let onRequest;
 
   beforeEach(() => {
@@ -31,7 +31,7 @@ describe("useClaudeBridge", () => {
 
   const setup = () =>
     renderHook(() =>
-      useClaudeBridge({
+      useAssistantBridge({
         sessionRef: { current: null },
         commit: vi.fn(),
         openPath: vi.fn(),
@@ -42,7 +42,7 @@ describe("useClaudeBridge", () => {
 
   const edit = () => act(async () => onRequest(null, { requestId: 1, method: "x", params: {} }));
 
-  it("gives a hidden tab its canvases back before Claude works in it", async () => {
+  it("gives a hidden tab its canvases back before an assistant works in it", async () => {
     let size = { isLoading: false, width: 0, height: 0 };
     const api = { getAppState: () => size };
     const wake = vi.fn(() => {
@@ -61,7 +61,7 @@ describe("useClaudeBridge", () => {
     const editAs = (client) =>
       act(async () => onRequest(null, { requestId: 1, method: "x", params: {}, client }));
     await editAs("codex-mcp-client");
-    expect(result.current.claudeTabs.get("tab-1")).toBe("editing");
+    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
     expect(result.current.editors.get("tab-1")).toBe("Codex");
     // the next edit is by someone else
     await editAs("claude-code");
@@ -71,30 +71,30 @@ describe("useClaudeBridge", () => {
     expect(result.current.editors.get("tab-1")).toBe("An AI assistant");
   });
 
-  it("shows the Claude marker, fades it, then removes it", async () => {
+  it("shows the assistant marker, fades it, then removes it", async () => {
     const { result } = setup();
     await edit();
-    expect(result.current.claudeTabs.get("tab-1")).toBe("editing");
+    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
     act(() => vi.advanceTimersByTime(4000));
-    expect(result.current.claudeTabs.get("tab-1")).toBe("leaving");
+    expect(result.current.assistantTabs.get("tab-1")).toBe("leaving");
     act(() => vi.advanceTimersByTime(100));
-    expect(result.current.claudeTabs.has("tab-1")).toBe(false);
+    expect(result.current.assistantTabs.has("tab-1")).toBe(false);
   });
 
-  it("brings a fading marker back when Claude edits again", async () => {
+  it("brings a fading marker back when an assistant edits again", async () => {
     const { result } = setup();
     await edit();
     act(() => vi.advanceTimersByTime(4050));
-    expect(result.current.claudeTabs.get("tab-1")).toBe("leaving");
+    expect(result.current.assistantTabs.get("tab-1")).toBe("leaving");
     await edit();
-    expect(result.current.claudeTabs.get("tab-1")).toBe("editing");
+    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
     // the fade's pending removal was cancelled
     act(() => vi.advanceTimersByTime(100));
-    expect(result.current.claudeTabs.get("tab-1")).toBe("editing");
+    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
   });
 });
 
-describe("useClaudeBridge blank tabs", () => {
+describe("useAssistantBridge blank tabs", () => {
   let ctx;
   let sessionRef;
   let hook;
@@ -123,7 +123,7 @@ describe("useClaudeBridge blank tabs", () => {
     const commit = (next) => {
       sessionRef.current = next;
     };
-    hook = renderHook(() => useClaudeBridge({ sessionRef, commit, sessionLoaded: false }));
+    hook = renderHook(() => useAssistantBridge({ sessionRef, commit, sessionLoaded: false }));
     request.handle = async (given) => {
       ctx = given;
     };
@@ -177,9 +177,9 @@ describe("useClaudeBridge blank tabs", () => {
   });
 });
 
-// What Claude changed is outlined only once the user can see it: its tab must be the one
+// What an assistant changed is outlined only once the user can see it: its tab must be the one
 // showing and the window must have focus.
-describe("useClaudeBridge flash", () => {
+describe("useAssistantBridge flash", () => {
   let focused;
   const api = { getAppState: () => ({ isLoading: false }) };
 
@@ -196,7 +196,7 @@ describe("useClaudeBridge flash", () => {
 
   const setup = (activeId) => {
     const sessionRef = { current: { activeId, tabs: [{ id: "tab-1" }, { id: "tab-2" }] } };
-    const hook = renderHook((props) => useClaudeBridge({ sessionRef, ...props }), {
+    const hook = renderHook((props) => useAssistantBridge({ sessionRef, ...props }), {
       initialProps: { activeId, sessionLoaded: false },
     });
     act(() => {
@@ -207,7 +207,7 @@ describe("useClaudeBridge flash", () => {
       sessionRef.current = { ...sessionRef.current, activeId: tabId };
       hook.rerender({ activeId: tabId, sessionLoaded: false });
     };
-    const edit = (tabId, ids) => act(() => hook.result.current.markClaudeEdit(tabId, ids));
+    const edit = (tabId, ids) => act(() => hook.result.current.markAssistantEdit(tabId, ids));
     return { hook, switchTo, edit };
   };
 
@@ -246,6 +246,6 @@ describe("useClaudeBridge flash", () => {
     const { hook, edit } = setup("tab-1");
     edit("tab-1", []);
     expect(hook.result.current.flash).toBeNull();
-    expect(hook.result.current.claudeTabs.get("tab-1")).toBe("editing");
+    expect(hook.result.current.assistantTabs.get("tab-1")).toBe("editing");
   });
 });

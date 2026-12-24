@@ -1,4 +1,4 @@
-// Lets the MCP bridge script (run by Claude Code or Claude Desktop) reach the running app.
+// Lets the MCP bridge script (run by an AI assistant) reach the running app.
 //
 //   bridge script ──newline-delimited JSON over a Unix socket──▶ socket server (here)
 //   ──IPC "mcp-request"──▶ the window that owns the tab ──"mcp-response"──▶ back the same way
@@ -36,7 +36,7 @@ const SOCKET_FILE_NAME = "mcp.sock";
 const MAX_REQUEST_BYTES = 22 * 1024 * 1024;
 const RENDERER_TIMEOUT_MS = 15000;
 
-// Tab ids are only unique within a window, so Claude sees "w<webContentsId>:<tabId>".
+// Tab ids are only unique within a window, so an assistant sees "w<webContentsId>:<tabId>".
 const toGlobalTabId = (webContentsId, tabId) => `w${webContentsId}:${tabId}`;
 const parseGlobalTabId = (globalId) => {
   const match = /^w(\d+):(.+)$/.exec(String(globalId));

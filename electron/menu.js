@@ -17,10 +17,10 @@ const buildMenuTemplate = ({
   prepareToDiscardContents = async () => true,
   themePreference,
   setThemePreference,
-  claudeEditsAllowed = true,
-  setClaudeEditsAllowed = () => {},
+  assistantEditsAllowed = true,
+  setAssistantEditsAllowed = () => {},
   showTabLimit = () => {},
-  showConnectToClaude = () => {},
+  showConnectAssistant = () => {},
   slidesShown = false,
   setSlidesShown = () => {},
   slideLinksShown = true,
@@ -133,13 +133,13 @@ const buildMenuTemplate = ({
           },
         },
         { type: "separator" },
-        // Off closes the socket the Claude MCP bridge connects to.
+        // Off closes the socket the assistant MCP bridge connects to.
         {
-          id: "allow-claude-edits",
+          id: "allow-assistant-edits",
           label: "Allow AI Assistants to Edit Drawings",
           type: "checkbox",
-          checked: claudeEditsAllowed,
-          click: (item) => setClaudeEditsAllowed(item.checked),
+          checked: assistantEditsAllowed,
+          click: (item) => setAssistantEditsAllowed(item.checked),
         },
       ],
     },
@@ -252,7 +252,7 @@ const buildMenuTemplate = ({
     },
     {
       role: "help",
-      submenu: [{ label: "Connect an AI Assistant…", click: () => showConnectToClaude() }],
+      submenu: [{ label: "Connect an AI Assistant…", click: () => showConnectAssistant() }],
     },
   ];
 };

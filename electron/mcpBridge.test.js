@@ -324,7 +324,7 @@ describe("createRendererRouter", () => {
     expect(grantAccess).not.toHaveBeenCalled();
   });
 
-  it("gives the page access to a file Claude opens", async () => {
+  it("gives the page access to a file an assistant opens", async () => {
     windows = [fakeWindow(3, () => ({ tabId: "tab-1" }))];
     focused = windows[0];
     router.markReady(3);

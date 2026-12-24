@@ -4,7 +4,7 @@ const { isAllowedPath } = require("./fileService");
 const { expandHome } = require("./config");
 
 // Where export_image writes, and the writing itself. An image is named after its drawing
-// (plan.excalidraw -> plan.png), or a plain file name Claude gives; Claude never picks a folder.
+// (plan.excalidraw -> plan.png), or a plain file name an assistant gives; an assistant never picks a folder.
 // The folder is config.json `exportDir`, else `defaultOpenDir`, else the drawing's own folder.
 
 const EXPORT_FORMATS = ["png", "svg"];

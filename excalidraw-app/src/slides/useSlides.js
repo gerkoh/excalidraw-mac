@@ -22,7 +22,7 @@ import {
   startSection,
   withRoomForData,
 } from "./slideModel";
-import { arrangeSlides, keepArranged, tidyDrawing } from "../mcp/sceneOps";
+import { arrangeSlides, keepArranged, tidyDrawing } from "../assistant/sceneOps";
 import { reducedMotion } from "./camera";
 
 // Share of the window a slide takes when you go to it from the panel.
@@ -143,7 +143,7 @@ export default function useSlides({ api, enabled }) {
           const moved = moveSlide(elements, id, index);
           return moved === elements ? elements : joinSection(moved, id);
         }, true),
-      // what Claude's arrange_slides does: labels that spill are fitted, what lies loose on a
+      // what an assistant's arrange_slides does: labels that spill are fitted, what lies loose on a
       // slide joins it, and the slides are set out in their rows
       tidy: () =>
         edit((elements) => {

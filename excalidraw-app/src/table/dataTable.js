@@ -78,7 +78,7 @@ const toNumber = (cell) => {
 export const isChecked = (cell) =>
   cell === true || (typeof cell === "string" && MEANINGS.green.includes(cell.toLowerCase()));
 
-// What a column holds when Claude doesn't say: ticks, numbers, or else words.
+// What a column holds when an assistant doesn't say: ticks, numbers, or else words.
 const inferType = (cells) => {
   const given = cells.filter((cell) => !isEmpty(cell));
   if (given.length && given.every((cell) => typeof cell === "boolean")) return "check";

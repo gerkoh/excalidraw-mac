@@ -45,7 +45,7 @@ import {
 import { displaySize, imageNote, loadImage } from "./imageInsert";
 import { describeSelection, describeView, idsInView, selectionScopeIds } from "./selection";
 
-// Runs one request from Claude (relayed by main over IPC) against this window's tabs.
+// Runs one request from an assistant (relayed by main over IPC) against this window's tabs.
 // Tab ids here are this window's own ("tab-3"); main adds the window prefix.
 //
 // ctx: {
@@ -59,7 +59,7 @@ import { describeSelection, describeView, idsInView, selectionScopeIds } from ".
 //                                                         throws TAB_LIMIT_ERROR when the window is full
 //   saveTabTo(tabId, filePath): Promise<string | null>     Save As without a dialog: the path, or
 //                                                         null if it could not be written
-//   markClaudeEdit(tabId, ids): void                      flashes the "Claude" marker on the tab
+//   markAssistantEdit(tabId, ids): void                      flashes the marker on the tab
 //                                                         and outlines ids once the user sees it
 //   exportPng?(api): Promise<string>                      base64 PNG (injectable for tests)
 //   tableFonts?(text): Promise<string>                    @font-face rules for a table picture
@@ -69,7 +69,7 @@ import { describeSelection, describeView, idsInView, selectionScopeIds } from ".
 //                                                         made ready for the drawing (for tests)
 // }
 
-// What Claude is told when a full window can't take another tab. Nothing is replaced.
+// What an assistant is told when a full window can't take another tab. Nothing is replaced.
 export const TAB_LIMIT_ERROR = `This window already has ${MAX_TABS} tabs, the most it can hold. Ask the user to close a tab, or work in one that is already open.`;
 
 const describeTab = (tab, activeId) => ({
@@ -104,7 +104,7 @@ const placeMathImage = (ctx, api, tab, result, on) => {
   const clear = keepSlidesClear(placed, [result.element.id]);
   applyScene(api, clear.elements);
   if (clear.arranged) followSlide(api, anchor);
-  ctx.markClaudeEdit(tab.id, [result.element.id]);
+  ctx.markAssistantEdit(tab.id, [result.element.id]);
   const { id, width, height } = result.element;
   return {
     tabId: tab.id,
@@ -117,7 +117,7 @@ const placeMathImage = (ctx, api, tab, result, on) => {
 };
 
 // Whether the user can see any of these elements now. An edit never moves their view, so this
-// is how Claude knows that showing it takes a fit_view.
+// is how an assistant knows that showing it takes a fit_view.
 const inViewOf = (api, ids) => {
   const seen = new Set(idsInView(api.getSceneElements(), api.getAppState()));
   return { inView: ids.some((id) => seen.has(id)) };
@@ -132,7 +132,7 @@ const resolveTab = (ctx, tabId) => {
   return { tab, session };
 };
 
-// The longest side of view_drawing_image's preview, which Claude reads as an image.
+// The longest side of view_drawing_image's preview, which an assistant reads as an image.
 const PREVIEW_MAX_SIDE = 1600;
 // One slide, sent back with every draw: enough to read its labels, at half the cost.
 const SLIDE_PREVIEW_MAX_SIDE = 1100;
@@ -204,7 +204,7 @@ const defaultRenderDrawing = async (
 const loadDrawingFonts = async (sampleText) => {
   if (!document.fonts?.load) return;
   try {
-    // the three fonts Claude can pick: hand-drawn, normal and code
+    // the three fonts an assistant can pick: hand-drawn, normal and code
     await Promise.all(
       ["Excalifont", "Nunito", "Comic Shanns"].map((family) =>
         document.fonts.load(`20px ${family}`, sampleText || "Aa"),
@@ -215,12 +215,12 @@ const loadDrawingFonts = async (sampleText) => {
   }
 };
 
-// One undoable step, so ⌘Z takes back exactly what Claude did in this call.
+// One undoable step, so ⌘Z takes back exactly what an assistant did in this call.
 const applyScene = (api, elements) => {
   api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
 };
 
-// changed(result) names the elements to outline for the user: what Claude added or edited,
+// changed(result) names the elements to outline for the user: what an assistant added or edited,
 // not the shapes an arrow merely got bound to.
 // A text box the user has open keeps its own copy of the words and writes it back when it
 // closes, over anything put in the element meanwhile. A change to that element would be
@@ -243,7 +243,7 @@ const editTab = async (ctx, tabId, edit, params, changed = () => []) => {
   const result = edit(api.getSceneElementsIncludingDeleted());
   refuseIfTyping(api, result.elements);
   applyScene(api, result.elements);
-  ctx.markClaudeEdit(tab.id, changed(result));
+  ctx.markAssistantEdit(tab.id, changed(result));
   return { api, tab, result };
 };
 
@@ -309,7 +309,7 @@ const followSlide = (api, anchor) => {
   });
 };
 
-// Ids Claude can use: shapes, text and arrows, not the label text Excalidraw binds to them.
+// Ids an assistant can use: shapes, text and arrows, not the label text Excalidraw binds to them.
 const idsOf = (added) => added.filter((element) => !element.containerId).map((e) => e.id);
 
 // Where a slide is in the deck: the slide before it, its section, and whether it is skipped.
@@ -862,7 +862,7 @@ const handlers = {
 
   // The one tool that moves the user's view: zooms and scrolls so the drawing (or the given
   // elements) fits the window, never past 100%, and shows that tab. With highlight, the
-  // elements are also outlined for a moment, so the user sees exactly which ones Claude means.
+  // elements are also outlined for a moment, so the user sees exactly which ones an assistant means.
   // Their selection is left alone: it is how they say "this".
   fit_view: async (ctx, { tabId, ids, highlight = false } = {}) => {
     const wanted = Array.isArray(ids) && ids.length ? new Set(ids) : null;
@@ -893,11 +893,11 @@ const handlers = {
   new_tab: async (ctx) => {
     const tabId = ctx.addTab();
     if (!tabId) throw new Error(TAB_LIMIT_ERROR);
-    ctx.markClaudeEdit(tabId);
+    ctx.markAssistantEdit(tabId);
     return { tabId };
   },
 
-  // Only blank tabs, so nothing the user or Claude drew can be lost. The last tab stays: closing
+  // Only blank tabs, so nothing the user or an assistant drew can be lost. The last tab stays: closing
   // it would close the window.
   close_tab: async (ctx, { tabId } = {}) => {
     if (!tabId) throw new Error("Give the id of the tab to close.");
@@ -926,7 +926,7 @@ const handlers = {
     }
     const saved = await ctx.saveTabTo(tab.id, filePath);
     if (!saved) throw new Error(`Could not write ${filePath}.`);
-    ctx.markClaudeEdit(tab.id);
+    ctx.markAssistantEdit(tab.id);
     return { tabId: tab.id, path: saved };
   },
 

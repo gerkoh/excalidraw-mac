@@ -76,7 +76,7 @@ describe("addElements", () => {
       { type: "arrow", x: 0, y: 0, from: "a", to: "b", label: "calls" },
     ]);
     const arrow = added.find((element) => element.type === "arrow");
-    expect(arrow.id).toMatch(/^claude-/);
+    expect(arrow.id).toMatch(/^assistant-/);
     expect(arrow.startBinding).toMatchObject({ elementId: "a" });
     expect(arrow.endBinding).toMatchObject({ elementId: "b" });
     const a = elements.find((element) => element.id === "a");
