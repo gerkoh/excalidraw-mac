@@ -2656,3 +2656,94 @@ describe("any diagram laid out", () => {
     { runs: 250 },
   );
 });
+
+// Breaks the rules above did not notice in how things are carried (npm run test:strength).
+describe("what a move leaves alone", () => {
+  const place = { placement: "exact" };
+  const drawn = () =>
+    addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        box("b", 400, 0, "B"),
+        {
+          id: "bent",
+          type: "arrow",
+          from: "a",
+          to: "b",
+          x: 0,
+          y: 0,
+          points: [
+            [0, 0],
+            [150, -90],
+            [300, 0],
+          ],
+        },
+        {
+          id: "rule",
+          type: "line",
+          x: 0,
+          y: 300,
+          points: [
+            [0, 0],
+            [500, 0],
+          ],
+        },
+        { id: "slide", type: "frame", label: "Slide", children: ["a", "b", "bent", "rule"] },
+      ],
+      place,
+    ).elements;
+  const get = (elements, id) => elements.find((element) => element.id === id);
+
+  it("keeps an arrow's bends when both its boxes go the same way, and straightens it when one goes", () => {
+    const before = drawn();
+    const bends = get(before, "bent").points;
+    expect(bends).toHaveLength(3);
+    const together = updateElements(before, [
+      { id: "a", x: 30, y: 70 },
+      { id: "b", x: 430, y: 70 },
+    ]);
+    expect(get(together, "bent").points).toEqual(bends);
+    expect(get(together, "bent").y - get(before, "bent").y).toBe(70);
+    const apart = updateElements(before, [{ id: "b", y: 250 }]);
+    expect(get(apart, "bent").points).toHaveLength(2);
+    // nothing asked to move, nothing moves
+    const still = updateElements(before, [{ id: "a", x: 0, y: 0 }]);
+    expect(get(still, "bent")).toBe(get(before, "bent"));
+  });
+
+  it("puts an arrow or a line where it is told and takes nothing with it", () => {
+    const before = drawn();
+    const after = updateElements(before, [
+      { id: "bent", x: 900, y: 900 },
+      { id: "rule", x: -50, y: 640 },
+      // its box moves in the same step: the arrow stays where it was told
+      { id: "a", x: 10, y: 20 },
+    ]);
+    expect(get(after, "bent")).toMatchObject({
+      x: 900,
+      y: 900,
+      points: get(before, "bent").points,
+    });
+    expect(get(after, "rule")).toMatchObject({ x: -50, y: 640 });
+    expect(get(after, "b")).toBe(get(before, "b"));
+  });
+
+  it("leaves what was deleted where it lay when its slide or its box moves", () => {
+    const before = drawn().map((element) =>
+      element.id === "b" || element.containerId === "a" ? { ...element, isDeleted: true } : element,
+    );
+    const gone = before.filter((element) => element.isDeleted);
+    expect(gone).toHaveLength(2);
+    const slide = get(before, "slide");
+    const after = updateElements(before, [{ id: "slide", x: slide.x + 100, y: slide.y + 50 }]);
+    for (const element of gone) expect(get(after, element.id)).toBe(element);
+    // what is still there went with the slide; the arrow's end on the deleted box went too
+    expect(get(after, "a").x).toBe(100);
+    expect(get(after, "rule").y).toBe(350);
+    const [was, now] = [get(before, "bent"), get(after, "bent")];
+    expect(now.x - was.x).toBeCloseTo(100, 6);
+    expect(now.y - was.y).toBeCloseTo(50, 6);
+    expect(now.points).toEqual(was.points);
+  });
+});
