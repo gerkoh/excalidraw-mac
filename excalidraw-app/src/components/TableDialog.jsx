@@ -56,6 +56,9 @@ const CALCULATION_LABELS = {
 const CALCULATION_HINT = "A result shown under this column, worked out from its cells.";
 
 // how far the pointer goes before a press on a handle is a drag and not a click
+// what the grid keeps however far the divider is dragged: its headings and this many rows
+const ROWS_KEPT = 3;
+const GRID_EDGES_PX = 6;
 const DRAG_START_PX = 4;
 // how near an edge of the grid a drag makes it scroll, and how far each frame
 const SCROLL_EDGE_PX = 36;
@@ -105,6 +108,21 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
   const focusRef = useRef(null);
 
   useEffect(() => gridRef.current?.querySelector("tbody input")?.focus(), []);
+
+  // What the sheet needs for everything but the preview, measured as it is laid out: all that
+  // isn't the grid, and the grid's headings with a few rows under them, so the data is never
+  // squeezed out by the picture of it.
+  const roomKept = () => {
+    const grid = gridRef.current;
+    const sheet = grid?.closest('[role="dialog"]');
+    const preview = sheet?.querySelector(".formula-dialog-preview");
+    if (!preview) return 300;
+    const tall = (node) => node?.getBoundingClientRect().height ?? 0;
+    const rows = [...grid.querySelectorAll("tbody tr")].slice(0, ROWS_KEPT);
+    const kept = tall(grid.querySelector("thead")) + rows.reduce((sum, row) => sum + tall(row), 0);
+    // and the grid's own edges, when there is anything to keep
+    return tall(sheet) - tall(preview) - tall(grid) + kept + (kept && GRID_EDGES_PX);
+  };
 
   // the field to move to once the grid has the row or column it is in
   useEffect(() => {
@@ -355,6 +373,8 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
       onSubmit={submit}
       onCancel={onCancel}
       onKeyDown={onKeyDown}
+      minRest={roomKept}
+      previewOptional
       undo={undo}
       redo={redo}
     >

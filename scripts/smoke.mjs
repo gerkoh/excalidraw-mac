@@ -495,6 +495,11 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
         assert(seen.open, `clicked ${JSON.stringify({ at, view, picture, canvas, seen })}`);
         return true;
       });
+      // the picture of the table is shown when asked for
+      await evaluate(`
+        document.querySelector(".table-dialog .sheet-preview-toggle").click();
+        return true;
+      `);
       await until("the preview, in the drawing's fonts", () =>
         evaluate(`
         const preview = document.querySelector(".table-dialog .formula-dialog-preview img");

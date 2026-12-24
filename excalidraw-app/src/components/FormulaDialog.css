@@ -321,7 +321,6 @@
 }
 
 .table-dialog-grid {
-  max-height: 320px;
   overflow: auto;
   border: 1px solid var(--fd-border);
   border-radius: 8px;
@@ -629,9 +628,32 @@
   max-height: none;
 }
 
+/* The data comes first in the table editor: the grid shows as many rows as the window has room
+   for, and the picture of the table is shown when asked for (Show preview). The small sheet
+   sits higher than the others, for the rows that gains. */
 .table-dialog-grid {
   flex: 0 1 auto;
-  min-height: 120px;
+  min-height: 200px;
+}
+
+.formula-dialog-backdrop:has(> .table-dialog):not(.sheet-full) {
+  padding-top: 48px;
+}
+
+/* without the preview the options are the last thing over the buttons */
+.table-dialog-options {
+  margin-bottom: 14px;
+}
+
+/* the button that shows or hides an optional preview, apart from Cancel and Apply */
+.formula-dialog-buttons .sheet-preview-toggle {
+  margin-right: auto;
+  color: var(--fd-muted);
+}
+
+.formula-dialog-buttons .sheet-preview-toggle:hover,
+.formula-dialog-buttons .sheet-preview-toggle[aria-pressed="true"] {
+  color: var(--fd-text);
 }
 
 /* the divider between what is edited and the preview: a bar to drag, with a grip in its middle */

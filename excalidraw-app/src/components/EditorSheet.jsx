@@ -25,7 +25,8 @@ const ExpandIcon = ({ expanded }) => (
 // The sheet every editor opens in (table, code block, graph, formula): a title with the editor's
 // own controls beside it, what is edited, a divider to drag, the preview, and Cancel and Insert.
 // An editor that shows its result as it is typed (code) passes no `preview` and has neither the
-// divider nor the preview.
+// divider nor the preview; one whose preview is `previewOptional` (the table) has them once
+// Show preview is pressed.
 //
 // The button in the corner makes the sheet fill the window (the tab's own area, not the screen)
 // and the X closes it without applying. The divider gives the preview or what is edited more
@@ -46,7 +47,11 @@ export default function EditorSheet({
   children,
   preview,
   grow = "editor",
-  // the least the sheet keeps for everything but the preview, however far the divider is dragged
+  // the preview stays away until asked for with the button beside Cancel, for an editor where
+  // what is edited shows the same thing (a table's grid); the choice is remembered
+  previewOptional = false,
+  // the least the sheet keeps for everything but the preview, however far the divider is dragged:
+  // a height, or a function that measures it
   minRest = 300,
   submitLabel,
   canSubmit = true,
@@ -67,6 +72,15 @@ export default function EditorSheet({
     const saved = Number(window.localStorage?.getItem(heightKey));
     return Number.isFinite(saved) && saved > 0 ? saved : null;
   });
+  const shownKey = `${name}DialogPreviewShown`;
+  const [previewAsked, setPreviewAsked] = useState(
+    () => window.localStorage?.getItem(shownKey) === "true",
+  );
+  const previewShown = preview !== undefined && (!previewOptional || previewAsked);
+  const togglePreview = () => {
+    window.localStorage?.setItem(shownKey, String(!previewAsked));
+    setPreviewAsked(!previewAsked);
+  };
   const backdropRef = useRef(null);
   const sheetRef = useRef(null);
   const previewRef = useRef(null);
@@ -104,8 +118,30 @@ export default function EditorSheet({
     const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
     return Math.max(sheet, backdrop.clientHeight - padding - 16);
   };
+  // what the sheet keeps for everything but the preview: a number, or measured by the editor
+  const rest = () => (typeof minRest === "function" ? minRest() : minRest);
+  // A height remembered from another day (a taller window, another table) is fitted to this
+  // sheet when it opens, when it fills the window or stops, and when the window changes size,
+  // so what is edited always keeps its room.
+  const fitRemembered = () =>
+    setPreviewHeight((height) => {
+      const room = tallest();
+      // nothing remembered, or nothing laid out yet to measure
+      if (!height || !room) return height;
+      return Math.round(Math.max(MIN_PREVIEW_HEIGHT, Math.min(height, room - rest())));
+    });
+  // the browser says when the sheet or the room around it is laid out or changes size
+  useEffect(() => {
+    if (!window.ResizeObserver) return undefined;
+    const watcher = new window.ResizeObserver(fitRemembered);
+    watcher.observe(backdropRef.current);
+    watcher.observe(sheetRef.current);
+    return () => watcher.disconnect();
+    // it measures the page as it is laid out, and what it reads from here doesn't change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const resizePreview = (height) => {
-    const next = Math.round(Math.max(MIN_PREVIEW_HEIGHT, Math.min(height, tallest() - minRest)));
+    const next = Math.round(Math.max(MIN_PREVIEW_HEIGHT, Math.min(height, tallest() - rest())));
     setPreviewHeight(next);
     window.localStorage?.setItem(heightKey, String(next));
   };
@@ -194,7 +230,7 @@ export default function EditorSheet({
           </button>
         </div>
         {children}
-        {preview !== undefined && (
+        {previewShown && (
           <>
             <div
               className="sheet-divider"
@@ -220,6 +256,16 @@ export default function EditorSheet({
           </>
         )}
         <div className="formula-dialog-buttons">
+          {previewOptional && preview !== undefined && (
+            <button
+              type="button"
+              className="sheet-preview-toggle"
+              aria-pressed={previewAsked}
+              onClick={togglePreview}
+            >
+              {previewAsked ? "Hide preview" : "Show preview"}
+            </button>
+          )}
           <button type="button" onClick={onCancel}>
             Cancel
           </button>

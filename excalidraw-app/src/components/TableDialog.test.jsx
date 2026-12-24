@@ -145,6 +145,7 @@ describe("TableDialog", () => {
   });
 
   it("shows the table as it will be drawn, a moment after a change", async () => {
+    window.localStorage.setItem("tableDialogPreviewShown", "true");
     vi.useFakeTimers();
     try {
       const { type } = setup({ initialTable: accounts });
@@ -194,6 +195,7 @@ describe("TableDialog", () => {
   });
 
   it("has a divider that gives the preview or the grid more height, and remembers it", () => {
+    window.localStorage.setItem("tableDialogPreviewShown", "true");
     setup({ initialTable: accounts });
     const divider = () => screen.getByRole("separator");
     const preview = () => document.querySelector(".formula-dialog-preview");
@@ -203,6 +205,8 @@ describe("TableDialog", () => {
     };
     sized(document.querySelector(".table-dialog"), 900);
     sized(preview(), 200);
+    // all but the preview and the grid is 300, and the grid's own least is nothing here
+    sized(document.querySelector(".table-dialog-grid"), 400);
     expect(preview().style.height).toBe("");
     // dragged up 150px, the preview is that much taller
     fireEvent.pointerDown(divider(), { clientY: 500, pointerId: 1 });
@@ -359,5 +363,48 @@ describe("TableDialog", () => {
     drop(field("Move row 2"));
     expect(field("Row 1, Account").value).toBe("u-305");
     delete document.elementFromPoint;
+  });
+
+  it("keeps the grid its room when it opens, whatever preview height was remembered", () => {
+    window.localStorage.setItem("tableDialogPreviewShown", "true");
+    // the browser's word that the sheet has been laid out, which jsdom never gives
+    let laidOut = () => {};
+    window.ResizeObserver = class {
+      constructor(callback) {
+        laidOut = callback;
+      }
+      observe() {}
+      disconnect() {}
+    };
+    window.localStorage.setItem("tableDialogPreviewHeight", "800");
+    setup({ initialTable: accounts });
+    const preview = document.querySelector(".formula-dialog-preview");
+    expect(preview.style.height).toBe("800px");
+    const sized = (node, height) => {
+      node.getBoundingClientRect = () => ({ height });
+    };
+    // a sheet 1000 tall: all but the preview and the grid is 300, the grid's least nothing here
+    sized(document.querySelector(".table-dialog"), 1000);
+    sized(preview, 600);
+    sized(document.querySelector(".table-dialog-grid"), 100);
+    act(() => laidOut());
+    // the preview has what the rest leaves, and what was remembered is kept
+    expect(preview.style.height).toBe("700px");
+    expect(window.localStorage.getItem("tableDialogPreviewHeight")).toBe("800");
+    delete window.ResizeObserver;
+  });
+
+  it("hides the preview until Show preview is pressed, and remembers that it was", () => {
+    const first = setup({ initialTable: accounts });
+    expect(document.querySelector(".formula-dialog-preview")).toBeNull();
+    expect(screen.queryByRole("separator")).toBeNull();
+    first.click("Show preview");
+    expect(document.querySelector(".formula-dialog-preview")).not.toBeNull();
+    expect(screen.queryByRole("separator")).not.toBeNull();
+    cleanup();
+    const second = setup({ initialTable: accounts });
+    expect(document.querySelector(".formula-dialog-preview")).not.toBeNull();
+    second.click("Hide preview");
+    expect(document.querySelector(".formula-dialog-preview")).toBeNull();
   });
 });
