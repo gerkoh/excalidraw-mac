@@ -1884,18 +1884,29 @@ export const resideElbows = (elements) => {
 // Puts every elbow arrow whose shapes moved or changed size back on a right-angle path
 // between them; its label follows.
 const rerouteElbows = (elements, before) => {
+  // which shapes moved or changed size: an element left as it was is the very same object,
+  // so most of a large drawing is passed over at a glance
+  const changed = new Set();
+  for (const now of elements) {
+    const was = before.get(now.id);
+    if (!was || was === now) continue;
+    if (
+      now.x !== was.x ||
+      now.y !== was.y ||
+      now.width !== was.width ||
+      now.height !== was.height
+    ) {
+      changed.add(now.id);
+    }
+  }
+  if (changed.size === 0) return elements;
   const byId = new Map(elements.map((element) => [element.id, element]));
-  const changed = (id) => {
-    const now = byId.get(id);
-    const was = before.get(id);
-    return now && was && ["x", "y", "width", "height"].some((key) => now[key] !== was[key]);
-  };
   const fixes = new Map();
   for (const arrow of elements) {
     if (arrow.type !== "arrow" || !arrow.elbowed || arrow.isDeleted) continue;
     const startId = arrow.startBinding?.elementId;
     const endId = arrow.endBinding?.elementId;
-    if (!changed(startId) && !changed(endId)) continue;
+    if (!changed.has(startId) && !changed.has(endId)) continue;
     // a loose end stays where it was before anything moved
     const old = before.get(arrow.id) ?? arrow;
     const [lx, ly] = old.points.at(-1);
@@ -2274,6 +2285,33 @@ const carryMoves = (existing, changes) => {
     changes.set(element.id, patch);
   };
 
+  // What rides along with what, looked up once: a drawing of thousands of elements is
+  // otherwise searched from end to end for every element that moves. Each list is in the
+  // drawing's own order.
+  let labelsOf = null;
+  let contentsOf = null;
+  const index = () => {
+    labelsOf = new Map();
+    contentsOf = new Map();
+    const put = (map, key, value) => {
+      const list = map.get(key);
+      if (list) list.push(value);
+      else map.set(key, [value]);
+    };
+    existing.forEach((other, at) => {
+      if (other.isDeleted) return;
+      if (other.containerId) put(labelsOf, other.containerId, { other, at });
+      if (other.frameId) put(contentsOf, other.frameId, { other, at });
+    });
+  };
+  const labels = (id) => (labelsOf.get(id) ?? []).map((entry) => entry.other);
+  const carriedBy = (element) => {
+    const bound = labelsOf.get(element.id) ?? [];
+    const held = element.type === "frame" ? (contentsOf.get(element.id) ?? []) : [];
+    if (held.length === 0) return bound.map((entry) => entry.other);
+    return [...bound, ...held].sort((a, b) => a.at - b.at).map((entry) => entry.other);
+  };
+
   for (const [id, patch] of [...changes]) {
     const element = byId.get(id);
     if (!element || element.type === "arrow" || element.type === "line") continue;
@@ -2281,18 +2319,14 @@ const carryMoves = (existing, changes) => {
     const dy = patch.y !== undefined ? patch.y - element.y : 0;
     if (dx === 0 && dy === 0) continue;
     moved.set(id, { dx, dy });
-    const carried = existing.filter(
-      (other) =>
-        !other.isDeleted &&
-        (other.containerId === id || (element.type === "frame" && other.frameId === id)),
-    );
-    for (const other of carried) {
+    if (!labelsOf) index();
+    for (const other of carriedBy(element)) {
       shift(other, dx, dy);
-      for (const label of existing.filter((t) => t.containerId === other.id && !t.isDeleted)) {
-        shift(label, dx, dy);
-      }
+      for (const label of labels(other.id)) shift(label, dx, dy);
     }
   }
+  // nothing moved: no arrow has an end to follow
+  if (moved.size === 0) return;
 
   for (const arrow of existing) {
     if (arrow.type !== "arrow" || arrow.isDeleted || moved.has(arrow.id)) continue;
@@ -2334,7 +2368,7 @@ const carryMoves = (existing, changes) => {
       height: Math.max(...ys) - Math.min(...ys),
     });
     // the arrow's own label rides along with the arrow
-    for (const label of existing.filter((t) => t.containerId === arrow.id && !t.isDeleted)) {
+    for (const label of labels(arrow.id)) {
       const mid = {
         dx: ((start?.dx ?? 0) + (end?.dx ?? 0)) / 2,
         dy: ((start?.dy ?? 0) + (end?.dy ?? 0)) / 2,

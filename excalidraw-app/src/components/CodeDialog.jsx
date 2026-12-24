@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   CODE_LANGUAGES,
   CODE_THEME,
@@ -26,6 +26,47 @@ const lastLanguage = () => {
 // just the code and picks its language. ⌘Z takes back a change (typing, an indent, a paste, the
 // language) and ⇧⌘Z or ⌘Y does it again: the field's own undo loses its place whenever the
 // text is changed for it.
+// A keystroke changes one line of a block that may have hundreds. Every line is coloured
+// again (a comment opened on one line recolours the ones under it), but only a line that
+// looks different afterwards is drawn again: `looks` is all there is to how a line looks.
+const looksOf = (runs) =>
+  runs
+    .map((run) => `${run.fill}\u0001${run.bold ? 1 : 0}${run.italic ? 1 : 0}\u0001${run.text}`)
+    .join("\u0002");
+
+const CodeLine = memo(
+  function CodeLine({ runs }) {
+    return (
+      <div className="code-editor-line">
+        {runs.map((run, index) => (
+          <span
+            key={index}
+            style={{
+              color: run.fill,
+              fontWeight: run.bold ? "bold" : undefined,
+              fontStyle: run.italic ? "italic" : undefined,
+            }}
+          >
+            {run.text}
+          </span>
+        ))}
+      </div>
+    );
+  },
+  (before, after) => before.looks === after.looks,
+);
+
+// the numbers change only when a line is added or taken away
+const LineNumbers = memo(function LineNumbers({ count }) {
+  return (
+    <div className="code-editor-gutter" aria-hidden="true">
+      {Array.from({ length: count }, (_, at) => (
+        <div key={at}>{at + 1}</div>
+      ))}
+    </div>
+  );
+});
+
 export default function CodeDialog({ theme, initialCode = null, onSubmit, onCancel }) {
   const editing = initialCode !== null;
   const history = useDraftHistory({
@@ -159,28 +200,11 @@ export default function CodeDialog({ theme, initialCode = null, onSubmit, onCanc
           fontFamily: CODE_THEME.fontFamily,
         }}
       >
-        <div className="code-editor-gutter" aria-hidden="true">
-          {lines.map((_, at) => (
-            <div key={at}>{at + 1}</div>
-          ))}
-        </div>
+        <LineNumbers count={lines.length} />
         <div className="code-editor-body">
           <pre aria-hidden="true">
             {lines.map((runs, at) => (
-              <div key={at} className="code-editor-line">
-                {runs.map((run, index) => (
-                  <span
-                    key={index}
-                    style={{
-                      color: run.fill,
-                      fontWeight: run.bold ? "bold" : undefined,
-                      fontStyle: run.italic ? "italic" : undefined,
-                    }}
-                  >
-                    {run.text}
-                  </span>
-                ))}
-              </div>
+              <CodeLine key={at} runs={runs} looks={looksOf(runs)} />
             ))}
           </pre>
           <textarea

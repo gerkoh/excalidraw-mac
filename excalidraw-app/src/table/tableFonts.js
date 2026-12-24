@@ -7,8 +7,31 @@ import { FONT_FAMILY, convertToExcalidrawElements, exportToSvg } from "@excalidr
 
 // @font-face rules (fonts as data: URLs) for the hand-drawn and code fonts, holding the
 // characters of `text`. "" when they can't be made: the table is then drawn in a fallback font.
+//
+// Cutting the fonts down takes tens of milliseconds, and tables mostly share their characters
+// (digits, a few letters), as does one table redrawn while it is edited: the rules for a set
+// of characters are kept and used again.
+const KEPT = 40;
+const kept = new Map();
+
 export const tableFontCss = async (text) => {
-  const characters = [...new Set(text.replace(/\s/g, ""))].join("") || "A";
+  const characters = [...new Set(text.replace(/\s/g, ""))].sort().join("") || "A";
+  if (kept.has(characters)) {
+    // used again: it becomes the newest, so the least used is the one let go
+    const css = kept.get(characters);
+    kept.delete(characters);
+    kept.set(characters, css);
+    return css;
+  }
+  const css = await cutFonts(characters);
+  if (css) {
+    kept.set(characters, css);
+    if (kept.size > KEPT) kept.delete(kept.keys().next().value);
+  }
+  return css;
+};
+
+const cutFonts = async (characters) => {
   try {
     const elements = convertToExcalidrawElements([
       { type: "text", x: 0, y: 0, text: characters, fontFamily: FONT_FAMILY.Excalifont },
