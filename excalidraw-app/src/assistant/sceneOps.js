@@ -700,7 +700,7 @@ export const wrapLabel = (text, maxChars) => {
 };
 
 // Whether the segment a-b passes through the box (grown by `pad` on every side).
-const segmentHitsBox = (a, b, box, pad) => {
+export const segmentHitsBox = (a, b, box, pad) => {
   const left = box.x - pad;
   const right = box.x + box.width + pad;
   const top = box.y - pad;
@@ -2274,6 +2274,12 @@ const placeLabels = (elements, labelIds) => {
 // when both ends (or the arrow's own frame) moved by the same amount.
 const carryMoves = (existing, changes) => {
   const byId = new Map(existing.map((element) => [element.id, element]));
+  // what an assistant itself said where to put: it stays there whatever else moves
+  const told = new Set(
+    [...changes]
+      .filter(([, patch]) => patch.x !== undefined || patch.y !== undefined)
+      .map(([id]) => id),
+  );
   const moved = new Map();
   const shift = (element, dx, dy) => {
     if (moved.has(element.id)) return;
@@ -2284,6 +2290,16 @@ const carryMoves = (existing, changes) => {
     if (patch.y === undefined) patch.y = element.y + dy;
     changes.set(element.id, patch);
   };
+  // puts an element this far from where it was, over anything it was carried by
+  const put = (element, dx, dy, more = {}) => {
+    moved.set(element.id, { dx, dy });
+    changes.set(element.id, {
+      ...(changes.get(element.id) ?? {}),
+      x: element.x + dx,
+      y: element.y + dy,
+      ...more,
+    });
+  };
 
   // What rides along with what, looked up once: a drawing of thousands of elements is
   // otherwise searched from end to end for every element that moves. Each list is in the
@@ -2293,15 +2309,15 @@ const carryMoves = (existing, changes) => {
   const index = () => {
     labelsOf = new Map();
     contentsOf = new Map();
-    const put = (map, key, value) => {
-      const list = map.get(key);
-      if (list) list.push(value);
+    const list = (map, key, value) => {
+      const held = map.get(key);
+      if (held) held.push(value);
       else map.set(key, [value]);
     };
     existing.forEach((other, at) => {
       if (other.isDeleted) return;
-      if (other.containerId) put(labelsOf, other.containerId, { other, at });
-      if (other.frameId) put(contentsOf, other.frameId, { other, at });
+      if (other.containerId) list(labelsOf, other.containerId, { other, at });
+      if (other.frameId) list(contentsOf, other.frameId, { other, at });
     });
   };
   const labels = (id) => (labelsOf.get(id) ?? []).map((entry) => entry.other);
@@ -2312,7 +2328,12 @@ const carryMoves = (existing, changes) => {
     return [...bound, ...held].sort((a, b) => a.at - b.at).map((entry) => entry.other);
   };
 
-  for (const [id, patch] of [...changes]) {
+  // Shapes before slides: a shape told where to go takes its label there, before the slide it
+  // is on (moved in the same step) carries the rest of its contents another way.
+  const slidesLast = [...changes].sort(
+    ([a], [b]) => (byId.get(a)?.type === "frame") - (byId.get(b)?.type === "frame"),
+  );
+  for (const [id, patch] of slidesLast) {
     const element = byId.get(id);
     if (!element || element.type === "arrow" || element.type === "line") continue;
     const dx = patch.x !== undefined ? patch.x - element.x : 0;
@@ -2327,53 +2348,50 @@ const carryMoves = (existing, changes) => {
   }
   // nothing moved: no arrow has an end to follow
   if (moved.size === 0) return;
+  if (!labelsOf) index();
 
+  // An arrow's end that is on a shape goes where the shape went (nowhere, when the shape
+  // stayed), and a loose end goes where the arrow's own slide went.
+  const STILL = { dx: 0, dy: 0 };
   for (const arrow of existing) {
-    if (arrow.type !== "arrow" || arrow.isDeleted || moved.has(arrow.id)) continue;
-    const start = arrow.startBinding && moved.get(arrow.startBinding.elementId);
-    const end = arrow.endBinding && moved.get(arrow.endBinding.elementId);
-    if (!start && !end) continue;
-    if (changes.get(arrow.id)?.x !== undefined || changes.get(arrow.id)?.y !== undefined) continue;
-    if (start && end && start.dx === end.dx && start.dy === end.dy) {
-      shift(arrow, start.dx, start.dy);
+    if (arrow.type !== "arrow" || arrow.isDeleted || told.has(arrow.id)) continue;
+    const carried = moved.get(arrow.id) ?? STILL;
+    const wentWith = (binding) => {
+      const shape = binding && byId.get(binding.elementId);
+      return shape && !shape.isDeleted ? (moved.get(shape.id) ?? STILL) : carried;
+    };
+    const start = wentWith(arrow.startBinding);
+    const end = wentWith(arrow.endBinding);
+    if (start.dx === end.dx && start.dy === end.dy) {
+      // the whole arrow goes one way, bends and all: already there if its slide took it
+      if (start.dx === carried.dx && start.dy === carried.dy) continue;
+      put(arrow, start.dx, start.dy);
+      for (const label of labels(arrow.id)) put(label, start.dx, start.dy);
       continue;
     }
-    // One end moved: move that point only. The origin is the first point, so moving the
-    // start shifts the origin and pulls the other points back by the same amount. Bends from
-    // the old route would now zigzag back to where things were, so the arrow is straightened.
+    // Its ends went different ways: each end point moves with its own. The origin is the
+    // first point, so moving the start shifts the origin and pulls the other points back by
+    // the same amount. Bends from the old route would now zigzag back to where things were,
+    // so the arrow is straightened.
     const original = arrow.points;
     const points = (original.length > 2 ? [original[0], original.at(-1)] : original).map(
       ([px, py]) => [px, py],
     );
-    let { x, y } = arrow;
-    if (start) {
-      x += start.dx;
-      y += start.dy;
-      for (let i = 1; i < points.length; i += 1) {
-        points[i] = [points[i][0] - start.dx, points[i][1] - start.dy];
-      }
+    for (let i = 1; i < points.length; i += 1) {
+      points[i] = [points[i][0] - start.dx, points[i][1] - start.dy];
     }
-    if (end) {
-      const last = points.length - 1;
-      points[last] = [points[last][0] + end.dx, points[last][1] + end.dy];
-    }
+    const last = points.length - 1;
+    points[last] = [points[last][0] + end.dx, points[last][1] + end.dy];
     const xs = points.map(([px]) => px);
     const ys = points.map(([, py]) => py);
-    changes.set(arrow.id, {
-      ...(changes.get(arrow.id) ?? {}),
-      x,
-      y,
+    put(arrow, start.dx, start.dy, {
       points,
       width: Math.max(...xs) - Math.min(...xs),
       height: Math.max(...ys) - Math.min(...ys),
     });
-    // the arrow's own label rides along with the arrow
+    // the arrow's own label rides along with the arrow's middle
     for (const label of labels(arrow.id)) {
-      const mid = {
-        dx: ((start?.dx ?? 0) + (end?.dx ?? 0)) / 2,
-        dy: ((start?.dy ?? 0) + (end?.dy ?? 0)) / 2,
-      };
-      shift(label, mid.dx, mid.dy);
+      put(label, (start.dx + end.dx) / 2, (start.dy + end.dy) / 2);
     }
   }
 };
