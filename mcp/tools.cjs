@@ -792,7 +792,7 @@ const TOOLS = [
       "and the reply says how many matched and how many pages there are; ask for another with " +
       "`page`, on a slide of its own or over this one with `replace`. With a file, `columns` " +
       "is optional: it picks the file's columns by name, in the order given, and sets their " +
-      "types. The picture keeps its table: read_drawing_json lists it with `table`, and " +
+      "types; a `calculate` then adds up the page shown, not the whole file. The picture keeps its table: read_drawing_json lists it with `table`, and " +
       "the user can double-click it to edit the cells themselves. " +
       "Without x/y it goes in the middle of the user's view, or with `frameId` under what " +
       "that slide holds; for a slide of its own, add a titled frame with add_elements first " +
@@ -912,7 +912,11 @@ const TOOLS = [
             .min(1)
             .max(100)
             .optional()
-            .describe("How many rows a page (one table) shows. Default 25."),
+            .describe(
+              "How many rows a page (one table) shows. Default 25. Don't raise it to fit " +
+                "everything: past about 30 rows a table is too tall to read. Draw the first " +
+                "page, say how many pages there are, and add more pages beside it if asked.",
+            ),
           page: z
             .number()
             .int()

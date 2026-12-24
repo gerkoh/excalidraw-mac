@@ -440,8 +440,7 @@ describe("pageOfFile", () => {
     expect(table.title).toBe("accounts");
     expect(table.columns).toEqual([{ name: "id" }, { name: "Plan" }, { name: "views" }]);
     expect(table.rows).toHaveLength(25);
-    expect(table).toMatchObject({ totalRows: 40 });
-    expect(table).not.toHaveProperty("firstRow");
+    expect(table).toMatchObject({ totalRows: 40, firstRow: 1 });
     expect(told).toEqual({
       rows: 40,
       matched: 40,

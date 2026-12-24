@@ -17,6 +17,7 @@
 // transparent and never comes forward. Pictures come from the page itself, not the screen.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -154,8 +155,14 @@ const commands = {
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   },
 
+  // As the MCP server would: a tool that takes a file's path (insert_image, insert_table) is
+  // sent the file's contents, read here.
   async call(method, json = "{}") {
-    console.log(JSON.stringify(await call(readState().socket, method, JSON.parse(json)), null, 2));
+    const { TOOLS } = createRequire(import.meta.url)("../mcp/tools.cjs");
+    const tool = TOOLS.find((each) => each.name === method);
+    const given = JSON.parse(json);
+    const params = tool?.prepare ? await tool.prepare(given) : given;
+    console.log(JSON.stringify(await call(readState().socket, method, params), null, 2));
   },
 
   async eval(expression) {

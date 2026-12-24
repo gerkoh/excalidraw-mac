@@ -352,9 +352,9 @@ export const asTable = (chosen, { title = "" } = {}) => {
     columns: chosen.columns.map((name) => ({ name })),
     rows: chosen.rows.map((row) => row.map(shorten)),
     ...(chosen.matched > chosen.rows.length && { totalRows: chosen.matched }),
-    // a page past the first says where it starts: "rows 26–50 of 312"
+    // a page says where it starts: "rows 26–50 of 312"
     ...(chosen.matched > chosen.rows.length &&
-      chosen.firstRow > 1 && { firstRow: chosen.firstRow }),
+      chosen.firstRow >= 1 && { firstRow: chosen.firstRow }),
   };
 };
 

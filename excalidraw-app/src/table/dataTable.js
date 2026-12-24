@@ -187,7 +187,7 @@ export const normalizeTable = (table = {}) => {
     ...(footer?.some((cell) => !isEmpty(cell)) && { footer: footer.map(cellText) }),
     ...(note && { note: String(note) }),
     ...(partial && { totalRows }),
-    ...(partial && firstRow > 1 && { firstRow }),
+    ...(partial && firstRow >= 1 && { firstRow }),
     ...(index && { index: true }),
     ...(fontSize !== undefined && fontSize !== DEFAULT_FONT_SIZE && { fontSize }),
   };
@@ -347,9 +347,11 @@ export const renderTable = (table, { fontCss = "", measure = measureWithCanvas }
     : 0;
   let summary = "";
   if (table.totalRows !== undefined) {
-    summary = before
-      ? `rows ${groupDigits(before + 1)}\u2013${groupDigits(before + table.rows.length)} of ${groupDigits(table.totalRows)}`
-      : `${groupDigits(table.rows.length)} of ${groupDigits(table.totalRows)} rows`;
+    // a page says which rows it is; rows picked out of a longer list say how many they are
+    summary =
+      table.firstRow !== undefined
+        ? `rows ${groupDigits(before + 1)}\u2013${groupDigits(before + table.rows.length)} of ${groupDigits(table.totalRows)}`
+        : `${groupDigits(table.rows.length)} of ${groupDigits(table.totalRows)} rows`;
   }
   const barHeight = round(lineHeight + padY * 1.6);
   const hasBar = Boolean(table.title || summary);

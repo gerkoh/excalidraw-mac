@@ -75,7 +75,7 @@ export const fromDraft = (draft) => ({
   // rows added past the count the table came with: the count no longer says anything
   ...(draft.totalRows > draft.rows.length && { totalRows: draft.totalRows }),
   ...(draft.totalRows > draft.rows.length &&
-    draft.firstRow > 1 &&
+    draft.firstRow >= 1 &&
     draft.firstRow + draft.rows.length - 1 <= draft.totalRows && { firstRow: draft.firstRow }),
   ...(draft.fontSize !== undefined && { fontSize: draft.fontSize }),
 });

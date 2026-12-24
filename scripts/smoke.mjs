@@ -677,6 +677,108 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
     assert(saved.dataURL.startsWith("data:image/png;base64,"), saved.dataURL.slice(0, 40));
     return `${Math.round(saved.dataURL.length / 1024)} KB kept`;
   });
+  await check("draws a page of a file's rows, through the bridge", async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-rows-"));
+    const file = path.join(folder, "accounts.csv");
+    const lines = Array.from({ length: 60 }, (_, at) => `u-${at + 1},${at % 2 ? "Free" : "Pro"}`);
+    fs.writeFileSync(file, ["id,plan", ...lines].join("\n"));
+    const replies = await askBridge(
+      [
+        {
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "smoke", version: "1" },
+          },
+        },
+        { method: "notifications/initialized" },
+        {
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: "insert_table",
+            arguments: {
+              tabId,
+              file: {
+                path: file,
+                where: [{ column: "plan", how: "is", value: "pro" }],
+                rowsPerPage: 10,
+                page: 2,
+              },
+              index: true,
+              x: 900,
+              y: 900,
+            },
+          },
+        },
+      ],
+      2,
+    );
+    fs.rmSync(folder, { recursive: true });
+    const reply = replies.get(2).result;
+    assert(reply && !reply.isError, JSON.stringify(replies.get(2)));
+    const placed = JSON.parse(reply.content[0].text);
+    assert(
+      placed.rows === 10 && placed.file.matched === 30 && placed.file.pages === 3,
+      JSON.stringify(placed.file),
+    );
+    const { elements } = await ask("read_drawing_json", { tabId, ids: [placed.id] });
+    const { table } = elements[0];
+    assert(table.firstRow === 11 && table.totalRows === 30, JSON.stringify(table).slice(0, 200));
+    assert(table.rows[0][0] === "u-21", `the page starts at ${table.rows[0][0]}`);
+    return `rows ${placed.file.shown} of ${placed.file.matched}`;
+  });
+  await check("draws by hand: a stroke, an elbow arrow, a lock and the layers", async () => {
+    await ask("add_elements", {
+      tabId,
+      placement: "exact",
+      elements: [
+        { id: "hand-a", type: "rectangle", x: 0, y: 1500, width: 120, height: 60, label: "A" },
+        { id: "hand-b", type: "rectangle", x: 300, y: 1650, width: 120, height: 60, label: "B" },
+        { id: "hand-ab", type: "arrow", from: "hand-a", to: "hand-b", elbowed: true },
+        {
+          id: "hand-ring",
+          type: "draw",
+          x: 0,
+          y: 1500,
+          points: [
+            [0, 0],
+            [40, -12],
+            [90, 0],
+            [40, 14],
+            [0, 0],
+          ],
+        },
+        {
+          id: "hand-back",
+          type: "rectangle",
+          x: -20,
+          y: 1480,
+          width: 480,
+          height: 260,
+          locked: true,
+        },
+      ],
+    });
+    await ask("update_elements", { tabId, updates: [{ id: "hand-back", layer: "back" }] });
+    const ids = ["hand-a", "hand-ab", "hand-ring", "hand-back"];
+    const { elements } = await ask("read_drawing_json", { tabId, ids });
+    const by = Object.fromEntries(elements.map((element) => [element.id, element]));
+    assert(by["hand-ab"].elbowed, JSON.stringify(by["hand-ab"]));
+    assert(by["hand-ring"].type === "draw", JSON.stringify(by["hand-ring"]));
+    assert(by["hand-back"].locked, JSON.stringify(by["hand-back"]));
+    // Excalidraw's own order: the backdrop is under the box it was added after
+    const all = (await ask("read_drawing_json", { tabId, scope: "all" })).elements ?? [];
+    const at = (id) => all.findIndex((element) => element.id === id);
+    if (all.length)
+      assert(
+        at("hand-back") < at("hand-a"),
+        `backdrop at ${at("hand-back")}, box at ${at("hand-a")}`,
+      );
+    return "all four kept";
+  });
   for (const format of ["png", "svg"]) {
     await check(`exports ${format.toUpperCase()}`, async () => {
       const { path: file, bytes } = await ask("export_image", { tabId, format });

@@ -207,10 +207,10 @@ describe("a page of a longer list", () => {
     expect(svg).not.toContain(">1<");
   });
 
-  it("the first page reads as before", () => {
-    const { svg } = draw({ ...page, firstRow: 1 });
-    expect(svg).toContain("2 of 40 rows");
-    expect(normalizeTable({ ...page, firstRow: 1 })).not.toHaveProperty("firstRow");
+  it("the first page says so too, and rows picked from a list say how many they are", () => {
+    expect(draw({ ...page, firstRow: 1 }).svg).toContain("rows 1\u20132 of 40");
+    const picked = { ...page, firstRow: undefined };
+    expect(draw(picked).svg).toContain("2 of 40 rows");
   });
 
   it("refuses a start that isn't a row of the list", () => {
