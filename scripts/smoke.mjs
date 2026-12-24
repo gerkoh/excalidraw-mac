@@ -554,7 +554,8 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
         evaluate(
           `return document.querySelector(".table-dialog [aria-label=\\"${label}\\"]").value`,
         );
-      await dragOnto("Highlight row 1", "Row 3, Account");
+      // by one of its fields, pulled down: the press puts the cursor in the field first
+      await dragOnto("Row 1, Account", "Row 3, Account");
       await until("the first row to be the last", async () => {
         const first = await valueOf("Row 1, Account");
         const last = await valueOf("Row 3, Account");
@@ -567,7 +568,8 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
         assert(second === "Account", second);
         return true;
       });
-      await dragOnto("Move column 2", "Column 1 name");
+      // back by its name, which isn't being typed in
+      await dragOnto("Column 2 name", "Column 1 name");
       await until("the column to be back", async () => {
         const first = await valueOf("Column 1 name");
         assert(first === "Account", first);

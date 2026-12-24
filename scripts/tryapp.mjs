@@ -6,6 +6,7 @@
 //   npm run try -- eval 'return document.title'         code in the page
 //   npm run try -- shot /tmp/x.png [css selector]       a picture of the page, or of one part
 //   npm run try -- click 400 300 [2]                    a click (or double-click) in the page
+//   npm run try -- drag 400 300 400 500 [800]           a press, a drag in steps, a wait (ms), a release
 //   npm run try -- key Escape                           a key press in the page
 //   npm run try -- ask "compare a and b in a table"     a fresh agent, asked as the user would
 //   npm run try -- ask "now add c" --continue           the same agent, asked again
@@ -187,6 +188,28 @@ const commands = {
         await page.send("Input.dispatchMouseEvent", { type, ...at, clickCount });
       }
     }
+    page.close();
+  },
+
+  // The mouse pressed at one place, moved to another in a few steps and let go there, after a
+  // wait if one is given (for what happens while it is held: a list that scrolls on).
+  async drag(x1, y1, x2, y2, hold = "0") {
+    const page = await connect(readState());
+    const [fromX, fromY, toX, toY] = [x1, y1, x2, y2].map(Number);
+    const mouse = (type, x, y) =>
+      page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await mouse("mousePressed", fromX, fromY);
+    const steps = 6;
+    for (let step = 1; step <= steps; step += 1) {
+      await mouse(
+        "mouseMoved",
+        fromX + ((toX - fromX) * step) / steps,
+        fromY + ((toY - fromY) * step) / steps,
+      );
+      await delay(30);
+    }
+    await delay(Number(hold));
+    await mouse("mouseReleased", toX, toY);
     page.close();
   },
 
