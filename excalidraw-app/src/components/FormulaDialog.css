@@ -414,22 +414,80 @@
   touch-action: none;
 }
 
-/* the dots a column is dragged by, in front of its name */
+/* The dots something is dragged by: a bar of them over a column, where the eye meets the
+   column first, and a few in front of a row. Always there, faint, and plain when pointed at. */
 .table-dialog-grid .table-dialog-grip {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  justify-content: center;
   padding: 0 3px;
   border-color: transparent;
+  color: color-mix(in srgb, var(--fd-muted) 65%, transparent);
   cursor: grab;
   touch-action: none;
 }
 
+.table-dialog-grid .table-dialog-grip-column {
+  width: 190px;
+  height: 14px;
+  margin-bottom: 3px;
+  border-radius: 4px;
+}
+
+.table-dialog-grid .table-dialog-grip:hover,
+.table-dialog-grid .table-dialog-grip:focus-visible,
+.table-dialog-grid th:hover > .table-dialog-grip-column,
+.table-dialog-grid tr:hover > th .table-dialog-grip {
+  color: var(--fd-text);
+  outline: none;
+}
+
 .table-dialog-grid .table-dialog-grip:hover,
 .table-dialog-grid .table-dialog-grip:focus-visible {
+  background: color-mix(in srgb, var(--fd-accent) 18%, transparent);
+}
+
+/* the button that adds a column sits beside the names, under the row of dots */
+.table-dialog-grid thead th:last-child button {
+  margin-top: 17px;
+}
+
+.table-dialog-rowhead {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+/* a column's name is dragged too, until it is being typed in */
+.table-dialog-heading input:not(:focus) {
+  cursor: grab;
+}
+
+/* while something is dragged: the hand is closed everywhere, nothing is selected, and a label
+   with its name goes with the pointer */
+.table-dialog-moving,
+.table-dialog-moving * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.table-dialog-ghost {
+  position: fixed;
+  z-index: 20;
+  max-width: 220px;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 1px solid var(--fd-accent);
+  border-radius: 6px;
+  background: var(--fd-bg);
   color: var(--fd-text);
-  border-color: var(--fd-accent);
-  outline: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* a row or a column being dragged is faded, and a line shows where it will land */
@@ -456,7 +514,7 @@
 }
 
 /* a highlighted row: its number filled in, its fields tinted as the row is in the picture */
-.table-dialog-marked th button {
+.table-dialog-marked th button[aria-pressed] {
   border-color: #f08c00;
   background: #ffd43b;
   color: #1b1b1f;

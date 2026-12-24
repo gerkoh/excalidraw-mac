@@ -57,12 +57,24 @@ const CALCULATION_HINT = "A result shown under this column, worked out from its 
 
 // how far the pointer goes before a press on a handle is a drag and not a click
 const DRAG_START_PX = 4;
+// how near an edge of the grid a drag makes it scroll, and how far each frame
+const SCROLL_EDGE_PX = 36;
+const SCROLL_STEP_PX = 10;
 
-// Six dots: the grip a column is dragged by.
-const GripIcon = () => (
-  <svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true" fill="currentColor">
-    {[2, 7, 12].flatMap((y) =>
-      [1.5, 6.5].map((x) => <circle key={`${x}:${y}`} cx={x} cy={y} r="1.2" />),
+// Six dots, the mark of something that can be dragged: upright beside a row, on their side over
+// a column.
+const GripIcon = ({ across = false }) => (
+  <svg
+    viewBox={across ? "0 0 14 8" : "0 0 8 14"}
+    width={across ? 14 : 8}
+    height={across ? 8 : 14}
+    aria-hidden="true"
+    fill="currentColor"
+  >
+    {[2, 7, 12].flatMap((far) =>
+      [1.5, 6.5].map((near) => (
+        <circle key={`${far}:${near}`} cx={across ? far : near} cy={across ? near : far} r="1.2" />
+      )),
     )}
   </svg>
 );
@@ -101,10 +113,17 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
     focusRef.current = null;
   });
 
-  // Moving a row or a column by dragging its handle: a line shows where it will land, and it
-  // moves when let go. `drag` is what is drawn; dragRef is the press it began with.
+  // Moving a row or a column by dragging it: a label follows the pointer, a line shows where
+  // it will land, and it moves when let go (Escape leaves it where it was). `drag` is what is
+  // drawn; pressRef is the press it began with.
+  //
+  // What can be dragged, most obvious first: the dots (over a column, in front of a row) and a
+  // row's number, in any direction; the empty parts of a row or of a column's heading; and the
+  // fields themselves where that can't be taken for editing. A column's name is dragged while
+  // it isn't being typed in (a click still puts the cursor in it). A row's field is dragged up
+  // or down, since sideways in a field selects its words.
   const [drag, setDrag] = useState(null);
-  const dragRef = useRef(null);
+  const pressRef = useRef(null);
   const draggedRef = useRef(false);
   const move = (kind, from, to) => {
     const next = kind === "row" ? moveRow(draft, from, to) : moveColumn(draft, from, to);
@@ -112,43 +131,147 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
     setDraft(next);
     return true;
   };
-  const placeUnder = (kind, event) => {
-    const under = document.elementFromPoint?.(event.clientX, event.clientY);
+  // The row or column the pointer is over; off the grid or past its last one, the nearest along
+  // the way it moves (a row is looked for up and down only, a column side to side).
+  const placeUnder = (kind, { clientX, clientY }) => {
+    const grid = gridRef.current;
+    const under = document.elementFromPoint?.(clientX, clientY);
     const place = under?.closest?.(kind === "row" ? "tr[data-row]" : "[data-column]");
-    if (!place || !gridRef.current?.contains(place)) return null;
-    return Number(kind === "row" ? place.dataset.row : place.dataset.column);
+    if (place && grid?.contains(place)) {
+      return Number(kind === "row" ? place.dataset.row : place.dataset.column);
+    }
+    const places = grid?.querySelectorAll(
+      kind === "row" ? "tbody tr[data-row]" : "thead th[data-column]",
+    );
+    let nearest = null;
+    let least = Infinity;
+    places?.forEach((each, at) => {
+      const box = each.getBoundingClientRect();
+      const far =
+        kind === "row"
+          ? Math.abs(clientY - (box.top + box.height / 2))
+          : Math.abs(clientX - (box.left + box.width / 2));
+      if (far < least) [nearest, least] = [at, far];
+    });
+    return nearest;
   };
-  const handle = (kind, from) => ({
-    onPointerDown: (event) => {
-      if (event.button) return;
-      draggedRef.current = false;
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-      dragRef.current = { kind, from, over: from, x: event.clientX, y: event.clientY };
-    },
-    onPointerMove: (event) => {
-      const press = dragRef.current;
-      if (!press) return;
-      const far = Math.hypot(event.clientX - press.x, event.clientY - press.y) >= DRAG_START_PX;
-      if (!draggedRef.current && !far) return;
+  // what a press at this place would drag, if anything
+  const pressedOn = (target) => {
+    const grip = target.closest?.("[data-handle]");
+    if (grip) {
+      const [kind, at] = grip.dataset.handle.split(":");
+      return { kind, from: Number(at), along: "any" };
+    }
+    const field = target.matches?.('input:not([type="checkbox"])');
+    if (!field && target.closest?.("button, select, input, label")) return null;
+    const row = target.closest?.("tr[data-row]");
+    if (row) return { kind: "row", from: Number(row.dataset.row), along: field ? "down" : "any" };
+    const column = target.closest?.("thead [data-column]");
+    if (!column || (field && document.activeElement === target)) return null;
+    return { kind: "column", from: Number(column.dataset.column), along: "any" };
+  };
+  const endDrag = () => {
+    pressRef.current = null;
+    setDrag(null);
+  };
+  const onGridPointerDown = (event) => {
+    draggedRef.current = false;
+    const what = event.button ? null : pressedOn(event.target);
+    pressRef.current = what && { ...what, over: what.from, x: event.clientX, y: event.clientY };
+  };
+  const onGridPointerMove = (event) => {
+    const press = pressRef.current;
+    if (!press) return;
+    if (!draggedRef.current) {
+      const across = Math.abs(event.clientX - press.x);
+      const down = Math.abs(event.clientY - press.y);
+      if (Math.hypot(across, down) < DRAG_START_PX) return;
+      // sideways in a row's field: its words are being selected
+      if (press.along === "down" && down <= across) {
+        pressRef.current = null;
+        return;
+      }
       draggedRef.current = true;
-      press.over = placeUnder(kind, event) ?? press.over;
-      setDrag({ kind, from: press.from, over: press.over });
-    },
-    onPointerUp: () => {
-      const press = dragRef.current;
-      dragRef.current = null;
-      setDrag(null);
-      if (press && draggedRef.current) move(kind, press.from, press.over);
-    },
-    onPointerCancel: () => {
-      dragRef.current = null;
-      setDrag(null);
-    },
-  });
+      // the press may have put the cursor in a field and begun a selection: neither is wanted
+      if (gridRef.current?.contains(document.activeElement)) document.activeElement.blur();
+      window.getSelection?.()?.removeAllRanges();
+      try {
+        gridRef.current?.setPointerCapture?.(event.pointerId);
+      } catch {
+        // not a pointer the browser is tracking: the moves still reach the grid
+      }
+    }
+    press.at = { clientX: event.clientX, clientY: event.clientY };
+    press.over = placeUnder(press.kind, press.at) ?? press.over;
+    setDrag({
+      kind: press.kind,
+      from: press.from,
+      over: press.over,
+      x: event.clientX,
+      y: event.clientY,
+    });
+  };
+  const onGridPointerUp = (event) => {
+    const press = pressRef.current;
+    endDrag();
+    if (!press || !draggedRef.current) return;
+    // where it is let go decides, should the last move not have been reported
+    move(press.kind, press.from, placeUnder(press.kind, event) ?? press.over);
+  };
+  // the click that ends a drag isn't one: nothing under it is pressed
+  const onGridClickCapture = (event) => {
+    if (!draggedRef.current) return;
+    draggedRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  // Escape while dragging puts it back, and doesn't close the editor
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const onKey = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      endDrag();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [dragging]);
+  // Held near an edge of the grid while dragging, the grid scrolls on under the pointer, so a
+  // row or a column can be taken further than what is in sight.
+  useEffect(() => {
+    if (!dragging) return undefined;
+    let frame = null;
+    const pull = (at, start, end) => {
+      if (at < start + SCROLL_EDGE_PX) return -SCROLL_STEP_PX;
+      return at > end - SCROLL_EDGE_PX ? SCROLL_STEP_PX : 0;
+    };
+    const scroll = () => {
+      frame = window.requestAnimationFrame(scroll);
+      const press = pressRef.current;
+      const grid = gridRef.current;
+      if (!press?.at || !grid?.scrollBy) return;
+      const box = grid.getBoundingClientRect();
+      // rows scroll under the headings, which stay where they are
+      const top = box.top + (grid.querySelector("thead")?.offsetHeight ?? 0);
+      const across = press.kind === "column" ? pull(press.at.clientX, box.left, box.right) : 0;
+      const down = press.kind === "row" ? pull(press.at.clientY, top, box.bottom) : 0;
+      const before = grid.scrollLeft + grid.scrollTop;
+      if (across || down) grid.scrollBy(across, down);
+      if (grid.scrollLeft + grid.scrollTop === before) return;
+      const over = placeUnder(press.kind, press.at) ?? press.over;
+      if (over === press.over) return;
+      press.over = over;
+      setDrag((current) => current && { ...current, over });
+    };
+    frame = window.requestAnimationFrame(scroll);
+    return () => window.cancelAnimationFrame(frame);
+  }, [dragging]);
   // the same from the keyboard, the focus going with what moved
-  const moveByKey = (kind, from, to) => {
+  const moveByKey = (kind, from, to, label = "Move") => {
     if (!move(kind, from, to)) return;
-    focusRef.current = `[data-handle="${kind}:${to}"]`;
+    focusRef.current = `[aria-label="${label} ${kind} ${to + 1}"]`;
   };
   // what a row or a column looks like while one is dragged: itself faded, a line where it lands
   const dragClass = (kind, at) => {
@@ -235,7 +358,22 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
       undo={undo}
       redo={redo}
     >
-      <div className="table-dialog-grid" ref={gridRef}>
+      <div
+        className={`table-dialog-grid${drag ? " table-dialog-moving" : ""}`}
+        ref={gridRef}
+        onPointerDown={onGridPointerDown}
+        onPointerMove={onGridPointerMove}
+        onPointerUp={onGridPointerUp}
+        onPointerCancel={endDrag}
+        onClickCapture={onGridClickCapture}
+      >
+        {drag && (
+          <div className="table-dialog-ghost" style={{ left: drag.x + 14, top: drag.y + 14 }}>
+            {drag.kind === "row"
+              ? `Row ${drag.from + 1}`
+              : draft.columns[drag.from].name || `Column ${drag.from + 1}`}
+          </div>
+        )}
         <table>
           <thead>
             <tr>
@@ -246,23 +384,23 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                   data-column={at}
                   className={dragClass("column", at).trim() || undefined}
                 >
+                  <button
+                    type="button"
+                    className="table-dialog-grip table-dialog-grip-column"
+                    data-handle={`column:${at}`}
+                    aria-label={`Move column ${at + 1}`}
+                    title="Drag to move this column (or press ← →)"
+                    onKeyDown={(event) => {
+                      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                      event.preventDefault();
+                      moveByKey("column", at, at + (event.key === "ArrowLeft" ? -1 : 1));
+                    }}
+                  >
+                    <GripIcon across />
+                  </button>
                   <div className="table-dialog-heading">
-                    <button
-                      type="button"
-                      className="table-dialog-grip"
-                      data-handle={`column:${at}`}
-                      aria-label={`Move column ${at + 1}`}
-                      title="Drag to move this column (or press ← →)"
-                      onKeyDown={(event) => {
-                        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                        event.preventDefault();
-                        moveByKey("column", at, at + (event.key === "ArrowLeft" ? -1 : 1));
-                      }}
-                      {...handle("column", at)}
-                    >
-                      <GripIcon />
-                    </button>
                     <input
+                      title="Click to rename. Drag to move this column."
                       aria-label={`Column ${at + 1} name`}
                       value={column.name}
                       onChange={(event) =>
@@ -338,27 +476,38 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
                 }
               >
                 <th>
-                  <button
-                    type="button"
-                    aria-label={`Highlight row ${at + 1}`}
-                    aria-pressed={row.highlight}
-                    title="Click to highlight this row. Drag to move it (or press ⌥↑ ⌥↓)."
-                    data-handle={`row:${at}`}
-                    onClick={() => {
-                      // the click that ends a drag isn't one
-                      if (draggedRef.current) draggedRef.current = false;
-                      else setDraft(toggleHighlight(draft, at));
-                    }}
-                    onKeyDown={(event) => {
-                      if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown"))
-                        return;
-                      event.preventDefault();
-                      moveByKey("row", at, at + (event.key === "ArrowUp" ? -1 : 1));
-                    }}
-                    {...handle("row", at)}
-                  >
-                    {at + 1}
-                  </button>
+                  <div className="table-dialog-rowhead">
+                    <button
+                      type="button"
+                      className="table-dialog-grip"
+                      data-handle={`row:${at}`}
+                      aria-label={`Move row ${at + 1}`}
+                      title="Drag to move this row (or press ↑ ↓)"
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                        event.preventDefault();
+                        moveByKey("row", at, at + (event.key === "ArrowUp" ? -1 : 1));
+                      }}
+                    >
+                      <GripIcon />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Highlight row ${at + 1}`}
+                      aria-pressed={row.highlight}
+                      title="Click to highlight this row. Drag to move it (or press ⌥↑ ⌥↓)."
+                      data-handle={`row:${at}`}
+                      onClick={() => setDraft(toggleHighlight(draft, at))}
+                      onKeyDown={(event) => {
+                        if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown"))
+                          return;
+                        event.preventDefault();
+                        moveByKey("row", at, at + (event.key === "ArrowUp" ? -1 : 1), "Highlight");
+                      }}
+                    >
+                      {at + 1}
+                    </button>
+                  </div>
                 </th>
                 {row.cells.map((cell, column) => (
                   <td
@@ -454,9 +603,9 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
         </label>
         <span className="formula-dialog-hint">
           "Under it" adds a row of results (a count, a sum) below the table. ⌘Z undoes a change here
-          and ⇧⌘Z or ⌘Y redoes it. Click a row's number to highlight it, or drag it to move the row;
-          drag the dots beside a column's name to move the column. Cells copied from a spreadsheet
-          can be pasted in.
+          and ⇧⌘Z or ⌘Y redoes it. Click a row's number to highlight it. Drag a row or a column by
+          its dots to move it; a column's name and a row's fields can be dragged too. Cells copied
+          from a spreadsheet can be pasted in.
         </span>
       </div>
     </EditorSheet>

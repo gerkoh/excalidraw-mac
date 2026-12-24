@@ -321,4 +321,43 @@ describe("TableDialog", () => {
     fireEvent.keyDown(document.body, { key: "z", metaKey: true });
     expect(field("Row 1, Account").value).toBe("u-305");
   });
+
+  it("moves a column by its name and a row by a field, where that isn't editing", () => {
+    const { field, onCancel } = setup({ initialTable: accounts });
+    const drag = (from, to, { x = 0, y = 0 }) => {
+      fireEvent.pointerDown(from, { clientX: 100, clientY: 100, pointerId: 1 });
+      document.elementFromPoint = () => to;
+      fireEvent.pointerMove(from, { clientX: 100 + x, clientY: 100 + y, pointerId: 1 });
+    };
+    const drop = (from) => fireEvent.pointerUp(from, { pointerId: 1 });
+    // a name that isn't being typed in drags its column, and a label goes with the pointer
+    drag(field("Column 1 name"), field("Column 3 name"), { x: 300 });
+    expect(document.querySelector(".table-dialog-ghost").textContent).toBe("Account");
+    drop(field("Column 1 name"));
+    expect(field("Column 3 name").value).toBe("Account");
+    expect(document.querySelector(".table-dialog-ghost")).toBeNull();
+    // one that is being typed in selects its words instead
+    field("Column 1 name").focus();
+    drag(field("Column 1 name"), field("Column 3 name"), { x: 300 });
+    drop(field("Column 1 name"));
+    expect(field("Column 1 name").value).toBe("Member");
+    // a row's field dragged down moves the row; dragged sideways it selects words
+    drag(field("Row 1, Account"), field("Row 2, Account"), { y: 40 });
+    drop(field("Row 1, Account"));
+    expect(field("Row 2, Account").value).toBe("u-305");
+    drag(field("Row 1, Account"), field("Row 2, Account"), { x: 40, y: 5 });
+    drop(field("Row 1, Account"));
+    expect(field("Row 1, Account").value).toBe("u-104");
+    // the dots in front of a row drag it any way
+    drag(field("Move row 2"), field("Row 1, Account"), { x: 30, y: -10 });
+    // Escape puts it back and leaves the editor open
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    drop(field("Move row 2"));
+    expect(field("Row 2, Account").value).toBe("u-305");
+    expect(onCancel).not.toHaveBeenCalled();
+    drag(field("Move row 2"), field("Row 1, Account"), { x: 30, y: -10 });
+    drop(field("Move row 2"));
+    expect(field("Row 1, Account").value).toBe("u-305");
+    delete document.elementFromPoint;
+  });
 });
