@@ -296,10 +296,21 @@ const commands = {
     if (status !== 0) throw new Error(`claude exited with ${status}`);
   },
 
-  async key(name) {
+  // `key Escape`, or with modifiers: `key Meta+z`, `key Meta+Shift+z`
+  async key(chord) {
     const page = await connect(readState());
     const codes = { Escape: 27, Enter: 13, Tab: 9, Backspace: 8 };
-    const key = { key: name, code: name, windowsVirtualKeyCode: codes[name] ?? 0 };
+    const bits = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+    const parts = chord.split("+");
+    const name = parts.pop();
+    const modifiers = parts.reduce((all, each) => all | (bits[each] ?? 0), 0);
+    const letter = name.length === 1;
+    const key = {
+      key: name,
+      code: letter ? `Key${name.toUpperCase()}` : name,
+      windowsVirtualKeyCode: codes[name] ?? (letter ? name.toUpperCase().charCodeAt(0) : 0),
+      ...(modifiers && { modifiers }),
+    };
     await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
     await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
     page.close();

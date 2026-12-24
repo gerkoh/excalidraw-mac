@@ -730,55 +730,68 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
     assert(table.rows[0][0] === "u-21", `the page starts at ${table.rows[0][0]}`);
     return `rows ${placed.file.shown} of ${placed.file.matched}`;
   });
-  await check("draws by hand: a stroke, an elbow arrow, a lock and the layers", async () => {
-    await ask("add_elements", {
-      tabId,
-      placement: "exact",
-      elements: [
-        { id: "hand-a", type: "rectangle", x: 0, y: 1500, width: 120, height: 60, label: "A" },
-        { id: "hand-b", type: "rectangle", x: 300, y: 1650, width: 120, height: 60, label: "B" },
-        { id: "hand-ab", type: "arrow", from: "hand-a", to: "hand-b", elbowed: true },
-        {
-          id: "hand-ring",
-          type: "draw",
-          x: 0,
-          y: 1500,
-          points: [
-            [0, 0],
-            [40, -12],
-            [90, 0],
-            [40, 14],
-            [0, 0],
-          ],
-        },
-        {
-          id: "hand-back",
-          type: "rectangle",
-          x: -20,
-          y: 1480,
-          width: 480,
-          height: 260,
-          locked: true,
-        },
-      ],
-    });
-    await ask("update_elements", { tabId, updates: [{ id: "hand-back", layer: "back" }] });
-    const ids = ["hand-a", "hand-ab", "hand-ring", "hand-back"];
-    const { elements } = await ask("read_drawing_json", { tabId, ids });
-    const by = Object.fromEntries(elements.map((element) => [element.id, element]));
-    assert(by["hand-ab"].elbowed, JSON.stringify(by["hand-ab"]));
-    assert(by["hand-ring"].type === "draw", JSON.stringify(by["hand-ring"]));
-    assert(by["hand-back"].locked, JSON.stringify(by["hand-back"]));
-    // Excalidraw's own order: the backdrop is under the box it was added after
-    const all = (await ask("read_drawing_json", { tabId, scope: "all" })).elements ?? [];
-    const at = (id) => all.findIndex((element) => element.id === id);
-    if (all.length)
-      assert(
-        at("hand-back") < at("hand-a"),
-        `backdrop at ${at("hand-back")}, box at ${at("hand-a")}`,
-      );
-    return "all four kept";
-  });
+  await check(
+    "draws by hand: a stroke, an elbow arrow, a lock, the layers and a crop",
+    async () => {
+      await ask("add_elements", {
+        tabId,
+        placement: "exact",
+        elements: [
+          { id: "hand-a", type: "rectangle", x: 0, y: 1500, width: 120, height: 60, label: "A" },
+          { id: "hand-b", type: "rectangle", x: 300, y: 1650, width: 120, height: 60, label: "B" },
+          { id: "hand-ab", type: "arrow", from: "hand-a", to: "hand-b", elbowed: true },
+          {
+            id: "hand-ring",
+            type: "draw",
+            x: 0,
+            y: 1500,
+            points: [
+              [0, 0],
+              [40, -12],
+              [90, 0],
+              [40, 14],
+              [0, 0],
+            ],
+          },
+          {
+            id: "hand-back",
+            type: "rectangle",
+            x: -20,
+            y: 1480,
+            width: 480,
+            height: 260,
+            locked: true,
+          },
+        ],
+      });
+      await ask("update_elements", { tabId, updates: [{ id: "hand-back", layer: "back" }] });
+      const ids = ["hand-a", "hand-ab", "hand-ring", "hand-back"];
+      const { elements } = await ask("read_drawing_json", { tabId, ids });
+      const by = Object.fromEntries(elements.map((element) => [element.id, element]));
+      assert(by["hand-ab"].elbowed, JSON.stringify(by["hand-ab"]));
+      assert(by["hand-ring"].type === "draw", JSON.stringify(by["hand-ring"]));
+      assert(by["hand-back"].locked, JSON.stringify(by["hand-back"]));
+      // Excalidraw's own order: the backdrop is under the box it was added after
+      const all = (await ask("read_drawing_json", { tabId, scope: "all" })).elements ?? [];
+      const at = (id) => all.findIndex((element) => element.id === id);
+      if (all.length)
+        assert(
+          at("hand-back") < at("hand-a"),
+          `backdrop at ${at("hand-back")}, box at ${at("hand-a")}`,
+        );
+      // a picture cut down to its top third, and shown whole again
+      const whole = (await ask("read_drawing_json", { tabId, ids: [tablePicture] })).elements[0];
+      const part = { x: 0, y: 0, width: 1, height: 0.25 };
+      await ask("update_elements", { tabId, updates: [{ id: tablePicture, crop: part }] });
+      const cut = (await ask("read_drawing_json", { tabId, ids: [tablePicture] })).elements[0];
+      assert(JSON.stringify(cut.crop) === JSON.stringify(part), JSON.stringify(cut.crop));
+      assert(Math.abs(cut.height - whole.height / 4) < 1, `${cut.height} of ${whole.height}`);
+      await ask("update_elements", { tabId, updates: [{ id: tablePicture, crop: "none" }] });
+      const back = (await ask("read_drawing_json", { tabId, ids: [tablePicture] })).elements[0];
+      assert(!back.crop && Math.abs(back.height - whole.height) < 1, JSON.stringify(back));
+      return "all kept, and a picture cropped";
+    },
+  );
   for (const format of ["png", "svg"]) {
     await check(`exports ${format.toUpperCase()}`, async () => {
       const { path: file, bytes } = await ask("export_image", { tabId, format });

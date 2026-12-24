@@ -13,6 +13,7 @@ const {
   layoutDiagram,
   outlineDrawing,
   overlappedSlides,
+  resideElbows,
   summarizeElements,
   updateElements,
   wrapLabel,
@@ -2045,5 +2046,97 @@ describe("cropping a picture", () => {
         [{ id: "img", crop: { x: 0, y: 0, width: 0.5, height: 1 }, naturalSize: null }],
       ),
     ).toThrow(/couldn't be read/);
+  });
+});
+
+describe("an elbow arrow after the user moves its shape", () => {
+  const drawn = () =>
+    addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        box("b", 300, 0, "B"),
+        { id: "ab", type: "arrow", from: "a", to: "b", elbowed: true, label: "calls" },
+      ],
+      { placement: "exact" },
+    ).elements;
+  // what a drag by hand leaves: the shape somewhere else, the arrow still on its old sides
+  const dragged = (elements, id, x, y) =>
+    elements.map((element) => (element.id === id ? { ...element, x, y } : element));
+  const arrowOf = (elements) => elements.find((element) => element.id === "ab");
+
+  it("is left alone while its sides still face each other", () => {
+    const elements = dragged(drawn(), "b", 320, 30);
+    expect(resideElbows(elements)).toBe(elements);
+  });
+
+  cases([
+    {
+      name: "below",
+      to: [0, 400],
+      sides: [
+        [0.5001, 1],
+        [0.5001, 0],
+      ],
+    },
+    {
+      name: "to the left",
+      to: [-400, 0],
+      sides: [
+        [0, 0.5001],
+        [1, 0.5001],
+      ],
+    },
+    {
+      name: "above",
+      to: [40, -400],
+      sides: [
+        [0.5001, 0],
+        [0.5001, 1],
+      ],
+    },
+  ])("takes the facing sides when its shape is dragged $name", ({ to, sides }) => {
+    const after = resideElbows(dragged(drawn(), "b", ...to));
+    const arrow = arrowOf(after);
+    expect(arrow.startBinding.fixedPoint).toEqual(sides[0]);
+    expect(arrow.endBinding.fixedPoint).toEqual(sides[1]);
+    expect(
+      arrow.points
+        .slice(1)
+        .every(([x, y], at) => x === arrow.points[at][0] || y === arrow.points[at][1]),
+    ).toBe(true);
+    const label = after.find((element) => element.containerId === "ab");
+    const middle = arrow.points[Math.floor((arrow.points.length - 1) / 2)];
+    expect(Math.abs(label.x + label.width / 2 - (arrow.x + middle[0]))).toBeLessThan(
+      Math.abs(arrow.width) + 1,
+    );
+    // done once: the next look changes nothing
+    expect(resideElbows(after)).toBe(after);
+  });
+
+  it("leaves an arrow the user attached somewhere themselves, and one they drew", () => {
+    const moved = dragged(drawn(), "b", 0, 400);
+    const theirs = moved.map((element) =>
+      element.id === "ab"
+        ? { ...element, startBinding: { ...element.startBinding, fixedPoint: [0.2, 1] } }
+        : element,
+    );
+    expect(resideElbows(theirs)).toBe(theirs);
+    const byHand = moved.map((element) =>
+      element.id === "ab" ? { ...element, customData: undefined } : element,
+    );
+    expect(resideElbows(byHand)).toBe(byHand);
+  });
+
+  it("leaves a deleted arrow and one whose shapes are gone", () => {
+    const moved = dragged(drawn(), "b", 0, 400);
+    const gone = moved.map((element) =>
+      element.id === "ab" ? { ...element, isDeleted: true } : element,
+    );
+    expect(resideElbows(gone)).toBe(gone);
+    const alone = moved.map((element) =>
+      element.id === "a" || element.id === "b" ? { ...element, isDeleted: true } : element,
+    );
+    expect(resideElbows(alone)).toBe(alone);
   });
 });

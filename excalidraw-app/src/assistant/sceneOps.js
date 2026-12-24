@@ -328,6 +328,9 @@ const elbowPath = (startShape, endShape, looseStart, looseEnd) => {
 
 // What makes an arrow an elbow arrow to Excalidraw, with its ends fixed to the sides it uses.
 const elbowFields = (arrow, { startSide, endSide }) => ({
+  // marks the sides as picked for it, not by the user: they are picked again when its
+  // shapes move (see resideElbows)
+  customData: { ...arrow.customData, elbow: "auto" },
   elbowed: true,
   roundness: null,
   fixedSegments: null,
@@ -1826,6 +1829,56 @@ const restack = (elements, moves) => {
     order = [...rest.slice(0, to), ...moving, ...rest.slice(to)];
   }
   return order;
+};
+
+const sameSpot = (a, b) => Boolean(a && b) && a[0] === b[0] && a[1] === b[1];
+const pickedForIt = (binding) =>
+  !binding || Object.values(FIXED_POINTS).some((spot) => sameSpot(spot, binding.fixedPoint));
+
+// After the user moves a shape, Excalidraw keeps an elbow arrow on the sides it was attached
+// to, which can send it the long way round. An arrow an assistant drew is put back on the
+// sides that face each other, as it was drawn. One the user attached somewhere themselves is
+// theirs and is left alone. Gives the same list back when nothing needs to change.
+export const resideElbows = (elements) => {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const shape = (binding) => {
+    const found = binding && byId.get(binding.elementId);
+    return found && !found.isDeleted ? found : null;
+  };
+  const fixes = new Map();
+  for (const arrow of elements) {
+    if (arrow.type !== "arrow" || !arrow.elbowed || arrow.isDeleted) continue;
+    if (arrow.customData?.elbow !== "auto") continue;
+    if (!pickedForIt(arrow.startBinding) || !pickedForIt(arrow.endBinding)) continue;
+    const start = shape(arrow.startBinding);
+    const end = shape(arrow.endBinding);
+    if (!start && !end) continue;
+    const [lx, ly] = arrow.points.at(-1);
+    const sides = elbowPath(
+      start,
+      end,
+      { x: arrow.x, y: arrow.y },
+      { x: arrow.x + lx, y: arrow.y + ly },
+    );
+    const facing =
+      (!start || sameSpot(arrow.startBinding.fixedPoint, FIXED_POINTS[sides.startSide])) &&
+      (!end || sameSpot(arrow.endBinding.fixedPoint, FIXED_POINTS[sides.endSide]));
+    if (facing) continue;
+    const moved = newElementWith(arrow, {
+      ...pathFields(sides.path),
+      ...elbowFields(arrow, sides),
+    });
+    fixes.set(arrow.id, moved);
+    const label = elements.find((t) => t.containerId === arrow.id && !t.isDeleted);
+    if (label) {
+      const to = arrowMidpoint(moved);
+      fixes.set(
+        label.id,
+        newElementWith(label, { x: to.x - label.width / 2, y: to.y - label.height / 2 }),
+      );
+    }
+  }
+  return fixes.size ? elements.map((element) => fixes.get(element.id) ?? element) : elements;
 };
 
 // Puts every elbow arrow whose shapes moved or changed size back on a right-angle path
