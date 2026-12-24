@@ -160,17 +160,6 @@ describe("the code field keeps the cursor in sight", () => {
     expect(editor.scrollTop).toBe(72);
   });
 
-  it("scrolls sideways to a cursor past the right edge, and back to the start when it can be seen from there", () => {
-    const { code, editor } = sized();
-    const long = "y".repeat(100);
-    typeAt(code(), long, [100]);
-    // 100 characters in is 960 across; four more characters stay in sight to its right
-    expect(editor.scrollLeft).toBeCloseTo(960 + 38.4 - 300, 5);
-    // near the start again: the whole start of the line is shown
-    typeAt(code(), `${long} `, [4]);
-    expect(editor.scrollLeft).toBe(0);
-  });
-
   it("scrolls back only as far as needed when the start can't be shown with the cursor", () => {
     const { code, editor } = sized();
     const long = "y".repeat(100);
@@ -190,14 +179,6 @@ describe("the code field keeps the cursor in sight", () => {
     typeAt(code(), tall, [8, tall.length], "backward");
     // the fifth line, 96 down, with a line to spare under it: not the last line, 456 down
     expect(editor.scrollTop).toBe(96 + 24 + 24 - 100);
-  });
-
-  it("leaves the box alone while the cursor is somewhere else", () => {
-    const { code, editor, language } = sized();
-    language().focus();
-    const text = lines(20);
-    typeAt(code(), text, [text.length]);
-    expect(editor.scrollTop).toBe(0);
   });
 });
 

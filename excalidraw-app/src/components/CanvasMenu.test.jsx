@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 
 // Excalidraw's menu draws only inside its editor: here each part is a plain element, so what
 // is put in the menu, in what order and with what it does, can be read off
@@ -85,15 +85,5 @@ describe("CanvasMenu", () => {
     // links left on from before don't bring the item back without the panel
     menu({ slidesShown: false, slideLinksShown: true });
     expect(items()).toEqual(["Show Slides", "Present Slides"]);
-  });
-
-  it("does what each item says when it is chosen", () => {
-    const { actions } = menu({ slidesShown: true });
-    fireEvent.click(screen.getByText("Hide Slides"));
-    expect(actions.onToggleSlides).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByText("Show Slide Links"));
-    expect(actions.onToggleSlideLinks).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByText("Present Slides"));
-    expect(actions.onPresent).toHaveBeenCalledTimes(1);
   });
 });

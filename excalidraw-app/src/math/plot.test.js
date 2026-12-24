@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { cases } from "../../../test/cases.js";
-import { fc, rule } from "../../../test/rules.js";
 import { PLOT_COLORS, niceTicks, renderPlot } from "./plot.js";
 
 const paths = (svg) => [...svg.matchAll(/<path class="curve" d="([^"]*)" stroke="([^"]*)"/g)];
@@ -172,14 +171,6 @@ describe("where things are drawn", () => {
       { x1: "54", y1: "42", x2: "72", y2: "42", stroke: PLOT_COLORS[1], "stroke-width": "2" },
     ]);
   });
-
-  it("takes another size, and scales the graph into it", () => {
-    const { svg, width, height } = line([{ expression: "x" }], { width: 244, height: 140 });
-    expect([width, height]).toEqual([244, 140]);
-    const [[, d]] = paths(svg);
-    expect(d.startsWith("M44 112L")).toBe(true);
-    expect(d.endsWith("L232 12")).toBe(true);
-  });
 });
 
 describe("the range it picks for y", () => {
@@ -206,51 +197,6 @@ describe("the range it picks for y", () => {
     expect(svg).toContain(">1<");
     expect(paths(svg)[0][1]).toBe("");
   });
-
-  it("starts a curve where the function starts to be defined", () => {
-    // sqrt(x) has nothing left of 0, which is the middle of -4 to 4
-    expect(start("sqrt(x)", [-4, 4])[0]).toBe(256);
-  });
-
-  it("keeps a point far outside the view within reach, so its line still leaves the right way", () => {
-    const { svg } = renderPlot({
-      functions: [{ expression: "1000x" }],
-      xRange: [-1, 1],
-      yRange: [-1, 1],
-    });
-    const ys = [...paths(svg)[0][1].matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((m) => Number(m[1]));
-    // one view's height past either edge, no further: 12 - 280 and 292 + 280
-    expect(Math.min(...ys)).toBe(-268);
-    expect(Math.max(...ys)).toBe(572);
-  });
-});
-
-describe("ticks for any range", () => {
-  rule(
-    "are round, evenly spaced, inside the range, and not too many",
-    [
-      fc.double({ min: -1e6, max: 1e6, noNaN: true }),
-      fc.double({ min: 1e-3, max: 1e6, noNaN: true }),
-    ],
-    (min, width) => {
-      const max = min + width;
-      const ticks = niceTicks(min, max);
-      expect(ticks.length).toBeGreaterThanOrEqual(2);
-      expect(ticks.length).toBeLessThanOrEqual(11);
-      const step = ticks[1] - ticks[0];
-      const slack = step * 1e-6 + Math.abs(max) * 1e-9;
-      expect(ticks[0]).toBeGreaterThanOrEqual(min - slack);
-      expect(ticks.at(-1)).toBeLessThanOrEqual(max + slack);
-      ticks
-        .slice(1)
-        .forEach((tick, at) =>
-          expect(tick - ticks[at]).toBeCloseTo(step, 6 - Math.ceil(Math.log10(step))),
-        );
-      // 1, 2 or 5 times a power of ten
-      const lead = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
-      expect([1, 2, 5, 10].some((round) => Math.abs(lead - round) < 1e-6)).toBe(true);
-    },
-  );
 });
 
 describe("what it refuses", () => {

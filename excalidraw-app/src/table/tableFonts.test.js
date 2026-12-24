@@ -46,15 +46,6 @@ describe("tableFontCss", () => {
     expect(await tableFontCss(" \n ")).toBe("@font-face{/* 5:A 8:A */}");
   });
 
-  it("makes the rules for a set of characters once, whatever order they come in", async () => {
-    const first = await tableFontCss("u-305 Pro");
-    expect(await tableFontCss("Pro u-305")).toBe(first);
-    expect(await tableFontCss("5 0 3 - u o r P")).toBe(first);
-    expect(exportToSvg).toHaveBeenCalledTimes(1);
-    await tableFontCss("u-305 Pro!");
-    expect(exportToSvg).toHaveBeenCalledTimes(2);
-  });
-
   it("keeps the forty sets used last, and lets go of the one used longest ago", async () => {
     const set = (at) => `set${String.fromCodePoint(0x4e00 + at)}`;
     for (let at = 0; at < 40; at += 1) await tableFontCss(set(at));

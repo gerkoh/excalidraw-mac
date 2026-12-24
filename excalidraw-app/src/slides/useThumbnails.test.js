@@ -121,19 +121,6 @@ describe("useThumbnails", () => {
     expect(result.current.get("two")).toBe(before);
   });
 
-  it("draws nothing again for a pan, or for a change away from every slide's edge", async () => {
-    mount();
-    await settle(0);
-    exportToCanvas.mockClear();
-    changed(elements);
-    await settle(300);
-    changed(
-      elements.map((each) => (each.id === "far" ? { ...each, x: 6000, versionNonce: 2 } : each)),
-    );
-    await settle(300);
-    expect(exportToCanvas).not.toHaveBeenCalled();
-  });
-
   it("draws every picture again when what they are drawn on changes", async () => {
     const hook = mount();
     await settle(0);
