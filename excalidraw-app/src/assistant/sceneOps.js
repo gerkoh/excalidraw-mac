@@ -106,6 +106,16 @@ export const summarizeElements = (elements) => {
           summary.type = "draw";
           summary.points = element.points.length;
         }
+        // the part of a picture that is shown, in shares of the whole of it
+        if (element.type === "image" && element.crop) {
+          const { x, y, width, height, naturalWidth, naturalHeight } = element.crop;
+          summary.crop = {
+            x: round(x / naturalWidth),
+            y: round(y / naturalHeight),
+            width: round(width / naturalWidth),
+            height: round(height / naturalHeight),
+          };
+        }
         if (element.angle) summary.angle = round(element.angle);
         if (element.locked) summary.locked = true;
         if (element.groupIds?.length) summary.groupIds = element.groupIds;
@@ -1709,6 +1719,68 @@ const EDITABLE_FIELDS = [
   "locked",
 ];
 
+// A picture cut down to part of itself, as Excalidraw's crop tool does. The part is given in
+// shares of the whole picture and kept in the picture's own pixels (`natural`, measured by
+// the caller the first time; a cropped picture already knows them). What is kept stays where
+// it is on the canvas and at the scale it has; "none" shows the whole picture again.
+const cropped = (image, crop, natural) => {
+  if (image.type !== "image") {
+    throw new Error(`Element "${image.id}" is a ${image.type}; only an image can be cropped.`);
+  }
+  const was = image.crop;
+  if (crop === "none" && !was) return {};
+  const whole = was
+    ? { width: was.naturalWidth, height: was.naturalHeight }
+    : { width: natural?.width, height: natural?.height };
+  if (!(whole.width > 0 && whole.height > 0)) {
+    throw new Error(`The size of picture "${image.id}" couldn't be read, so it can't be cropped.`);
+  }
+  const now = was ?? { x: 0, y: 0, width: whole.width, height: whole.height };
+  // canvas pixels per picture pixel, and where the whole picture's corner would be
+  const scaleX = image.width / now.width;
+  const scaleY = image.height / now.height;
+  const left = image.x - now.x * scaleX;
+  const top = image.y - now.y * scaleY;
+  if (crop === "none") {
+    return {
+      crop: null,
+      x: left,
+      y: top,
+      width: whole.width * scaleX,
+      height: whole.height * scaleY,
+    };
+  }
+  const share = (value) => typeof value === "number" && Number.isFinite(value);
+  if (![crop.x, crop.y, crop.width, crop.height].every(share)) {
+    throw new Error(
+      'crop needs x, y, width and height as shares of the picture (0 to 1), or "none".',
+    );
+  }
+  if (crop.x < 0 || crop.y < 0 || crop.width <= 0 || crop.height <= 0) {
+    throw new Error("crop's x and y are from 0, and its width and height more than 0.");
+  }
+  if (crop.x + crop.width > 1.0001 || crop.y + crop.height > 1.0001) {
+    throw new Error("The crop runs off the picture: x + width and y + height are at most 1.");
+  }
+  const next = {
+    x: crop.x * whole.width,
+    y: crop.y * whole.height,
+    width: Math.min(crop.width, 1 - crop.x) * whole.width,
+    height: Math.min(crop.height, 1 - crop.y) * whole.height,
+    naturalWidth: whole.width,
+    naturalHeight: whole.height,
+  };
+  const all =
+    next.x === 0 && next.y === 0 && next.width === whole.width && next.height === whole.height;
+  return {
+    crop: all ? null : next,
+    x: left + next.x * scaleX,
+    y: top + next.y * scaleY,
+    width: next.width * scaleX,
+    height: next.height * scaleY,
+  };
+};
+
 // Where an element comes among the others it is drawn with: over them or under them.
 const LAYERS = ["front", "back", "forward", "backward"];
 const restack = (elements, moves) => {
@@ -1813,6 +1885,8 @@ export const updateElements = (existing, updates) => {
     group,
     corners,
     layer,
+    crop,
+    naturalSize,
     ...fields
   } of updates) {
     const element = byId.get(id);
@@ -1849,6 +1923,9 @@ export const updateElements = (existing, updates) => {
     for (const key of EDITABLE_FIELDS) if (fields[key] !== undefined) patch[key] = fields[key];
     if (linkTo !== undefined) patch.link = linkTo === "none" ? null : linkToElement(linkTo);
     if (link !== undefined) patch.link = link === "none" || link === "" ? null : link;
+    // a place given in the same update is where the cropped picture goes
+    if (crop !== undefined)
+      Object.assign(patch, { ...cropped(element, crop, naturalSize), ...patch });
     if (group !== undefined) patch.groupIds = group === "none" || group === "" ? [] : [group];
     if (corners !== undefined) {
       const round = { type: element.type === "rectangle" ? 3 : 2 };

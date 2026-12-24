@@ -237,6 +237,12 @@ describe("tools", () => {
       ],
     };
     expect(update.parse(changed)).toEqual(changed);
+    const cropTo = (crop) => update.safeParse({ updates: [{ id: "a", crop }] }).success;
+    expect(cropTo({ x: 0, y: 0, width: 0.5, height: 1 })).toBe(true);
+    expect(cropTo("none")).toBe(true);
+    expect(cropTo({ x: 0, y: 0, width: 0, height: 1 })).toBe(false);
+    expect(cropTo({ x: 0, y: 0, width: 1.5, height: 1 })).toBe(false);
+    expect(cropTo({ x: 0, y: 0, width: 0.5 })).toBe(false);
     expect(update.safeParse({ updates: [{ id: "a", layer: "top" }] }).success).toBe(false);
     expect(update.safeParse({ updates: [{ id: "a", link: "ftp://x" }] }).success).toBe(false);
   });

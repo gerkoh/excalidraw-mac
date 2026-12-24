@@ -216,6 +216,15 @@ const loadDrawingFonts = async (sampleText) => {
   }
 };
 
+// A picture's own size in pixels, as the browser reads it (an SVG's is its width and height).
+const imageSize = (dataURL) =>
+  new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => resolve(null);
+    image.src = dataURL;
+  });
+
 // One undoable step, so ⌘Z takes back exactly what an assistant did in this call.
 const applyScene = (api, elements) => {
   api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
@@ -691,6 +700,24 @@ const handlers = {
   update_elements: async (ctx, { tabId, updates } = {}) => {
     if (!Array.isArray(updates) || updates.length === 0) throw new Error("No updates given.");
     const updatedIds = updates.map((update) => update.id);
+    // A crop is kept in the picture's own pixels, which only the picture itself says: it is
+    // measured here, before the edit, for each picture cropped for the first time.
+    if (updates.some((update) => update.crop !== undefined && update.crop !== "none")) {
+      const { tab: target } = resolveTab(ctx, tabId);
+      const api = await ctx.waitForApi(target.id);
+      const scene = api.getSceneElements();
+      const files = api.getFiles();
+      updates = await Promise.all(
+        updates.map(async (update) => {
+          const image = scene.find((element) => element.id === update.id);
+          if (update.crop === undefined || update.crop === "none") return update;
+          if (image?.type !== "image" || image.crop) return update;
+          const dataURL = files[image.fileId]?.dataURL;
+          const naturalSize = dataURL ? await (ctx.imageSize ?? imageSize)(dataURL) : null;
+          return { ...update, naturalSize };
+        }),
+      );
+    }
     const { api, tab, arranged } = await editDeck(
       ctx,
       tabId,

@@ -1934,3 +1934,116 @@ describe("what a user can draw, an assistant can", () => {
     });
   });
 });
+
+describe("cropping a picture", () => {
+  // drawn at half its own size: 800 x 400 pixels shown as 400 x 200
+  const picture = {
+    id: "img",
+    type: "image",
+    x: 100,
+    y: 50,
+    width: 400,
+    height: 200,
+    fileId: "f1",
+    crop: null,
+    isDeleted: false,
+  };
+  const naturalSize = { width: 800, height: 400 };
+  const crop = (elements, part, extra = {}) =>
+    updateElements(elements, [{ id: "img", crop: part, naturalSize, ...extra }])[0];
+  const box = ({ x, y, width, height }) => ({ x, y, width, height });
+
+  cases([
+    {
+      name: "the left half",
+      part: { x: 0, y: 0, width: 0.5, height: 1 },
+      at: { x: 100, y: 50, width: 200, height: 200 },
+      kept: { x: 0, y: 0, width: 400, height: 400 },
+    },
+    {
+      name: "the bottom right quarter",
+      part: { x: 0.5, y: 0.5, width: 0.5, height: 0.5 },
+      at: { x: 300, y: 150, width: 200, height: 100 },
+      kept: { x: 400, y: 200, width: 400, height: 200 },
+    },
+    {
+      name: "a strip in the middle",
+      part: { x: 0.25, y: 0.4, width: 0.5, height: 0.2 },
+      at: { x: 200, y: 130, width: 200, height: 40 },
+      kept: { x: 200, y: 160, width: 400, height: 80 },
+    },
+  ])("keeps $name where it was, at the same scale", ({ part, at, kept }) => {
+    const after = crop([picture], part);
+    expect(box(after)).toEqual(at);
+    expect(after.crop).toEqual({ ...kept, naturalWidth: 800, naturalHeight: 400 });
+    expect(summarizeElements([after])[0].crop).toEqual(part);
+  });
+
+  it("crops again from the whole picture, not from what is left, and needs no measuring", () => {
+    const half = crop([picture], { x: 0.5, y: 0, width: 0.5, height: 1 });
+    const again = updateElements(
+      [half],
+      [{ id: "img", crop: { x: 0, y: 0, width: 0.25, height: 1 } }],
+    )[0];
+    expect(box(again)).toEqual({ x: 100, y: 50, width: 100, height: 200 });
+    expect(again.crop).toMatchObject({ x: 0, width: 200 });
+  });
+
+  it("shows the whole picture again, back where it was", () => {
+    const part = crop([picture], { x: 0.5, y: 0.5, width: 0.25, height: 0.25 });
+    const whole = updateElements([part], [{ id: "img", crop: "none" }])[0];
+    expect(box(whole)).toEqual(box(picture));
+    expect(whole.crop).toBeNull();
+    expect(summarizeElements([whole])[0]).not.toHaveProperty("crop");
+    // nothing to undo on a picture that isn't cropped, and a crop of everything is none
+    expect(updateElements([picture], [{ id: "img", crop: "none" }])[0].crop).toBeNull();
+    expect(crop([picture], { x: 0, y: 0, width: 1, height: 1 }).crop).toBeNull();
+  });
+
+  it("goes where it is told when a place comes with the crop", () => {
+    const after = crop([picture], { x: 0.5, y: 0, width: 0.5, height: 1 }, { x: 0, y: 0 });
+    expect(box(after)).toEqual({ x: 0, y: 0, width: 200, height: 200 });
+  });
+
+  it("keeps the scale of a picture the user resized", () => {
+    const stretched = { ...picture, width: 800, height: 800 };
+    const after = crop([stretched], { x: 0, y: 0.5, width: 1, height: 0.5 });
+    expect(box(after)).toEqual({ x: 100, y: 450, width: 800, height: 400 });
+  });
+
+  cases([
+    {
+      name: "a part that runs off the picture",
+      part: { x: 0.6, y: 0, width: 0.5, height: 1 },
+      error: /runs off the picture/,
+    },
+    {
+      name: "a part with no width",
+      part: { x: 0, y: 0, width: 0, height: 1 },
+      error: /more than 0/,
+    },
+    {
+      name: "a part with a side missing",
+      part: { x: 0, y: 0, width: 0.5 },
+      error: /needs x, y, width and height/,
+    },
+  ])("refuses $name", ({ part, error }) => {
+    expect(() => crop([picture], part)).toThrow(error);
+  });
+
+  it("refuses what isn't a picture, and a picture whose size couldn't be read", () => {
+    const { elements } = addElements(
+      [],
+      [{ id: "img", type: "rectangle", x: 0, y: 0, width: 50, height: 50 }],
+    );
+    expect(() => crop(elements, { x: 0, y: 0, width: 0.5, height: 1 })).toThrow(
+      /only an image can be cropped/,
+    );
+    expect(() =>
+      updateElements(
+        [picture],
+        [{ id: "img", crop: { x: 0, y: 0, width: 0.5, height: 1 }, naturalSize: null }],
+      ),
+    ).toThrow(/couldn't be read/);
+  });
+});

@@ -202,6 +202,24 @@ const elementUpdate = z.object({
       "Images only: where the picture came from, e.g. the URL of the page in a screenshot. " +
         '"" removes it.',
     ),
+  crop: z
+    .union([
+      z.object({
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+        width: z.number().gt(0).max(1),
+        height: z.number().gt(0).max(1),
+      }),
+      z.literal("none"),
+    ])
+    .optional()
+    .describe(
+      "Images only: the part of the picture to show, in shares of the whole picture: x and y " +
+        "of its top-left corner, and its width and height, each 0 to 1 ({ x: 0, y: 0, width: " +
+        "0.5, height: 1 } is the left half). Always of the whole picture, also when it is " +
+        'already cropped. What is kept stays where it is, at the same scale. "none" shows the ' +
+        "whole picture again. Look at the picture first (view_drawing_image with its id).",
+    ),
   linkTo: z
     .string()
     .optional()
@@ -665,8 +683,8 @@ const TOOLS = [
     name: "update_elements",
     description:
       "Move, resize, rotate, restyle or retext existing elements by id (ids come from read_drawing_json), " +
-      "put them in a frame or take them out, group or lock them, link them, or change what " +
-      "they are drawn over (`layer`).",
+      "put them in a frame or take them out, group or lock them, link them, crop a picture, " +
+      "or change what they are drawn over (`layer`).",
     inputSchema: z.object({ tabId, updates: z.array(elementUpdate).min(1).max(200) }),
   },
   {
