@@ -128,7 +128,7 @@ keyboard or the mouse, or photograph the screen.
   comes forward, no Dock icon). `SMOKE_SHOW=1` shows it, only when the user asks to watch.
 - To try something by hand, use `npm run try`: `start /Applications/excalidraw-mac.app` runs an unseen copy
   with a throwaway data folder,
-  `call <tool> '<json>'` uses one of Claude's tools, `eval '<js>'` runs code in the page, `click x y [2]` and
+  `call <tool> '<json>'` uses one of the tools Claude (or another assistant) has, `eval '<js>'` runs code in the page, `click x y [2]` and
   `key Escape` act in the page, `shot file.png [selector]` takes a picture of the page, `ask "…"` puts a
   request to a fresh agent connected to the copy, and `stop` ends it.
   Look at the picture yourself to judge how something looks.
