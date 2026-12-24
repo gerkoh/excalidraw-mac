@@ -478,6 +478,130 @@ describe("tools", () => {
   });
 });
 
+describe("the server, spoken to as an assistant speaks to it", () => {
+  // a line to the server in place of stdio: what is put on it reaches the server, and what
+  // the server says back is kept
+  const connect = async (options) => {
+    const said = [];
+    const transport = {
+      start: async () => {},
+      close: async () => {},
+      send: async (message) => {
+        said.push(message);
+      },
+    };
+    const server = createServer({ socketPath: "/tmp/app.sock", ...options });
+    await server.connect(transport);
+    let next = 0;
+    const ask = async (method, params) => {
+      next += 1;
+      const id = next;
+      transport.onmessage({ jsonrpc: "2.0", id, method, params });
+      await vi.waitFor(() => expect(said.some((message) => message.id === id)).toBe(true));
+      return said.find((message) => message.id === id);
+    };
+    const hello = async (name) => {
+      await ask("initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name, version: "1" },
+      });
+      transport.onmessage({ jsonrpc: "2.0", method: "notifications/initialized" });
+    };
+    const use = (name, args) => ask("tools/call", { name, arguments: args });
+    return { ask, hello, use };
+  };
+  const textOf = (reply) => reply.result.content.find((part) => part.type === "text").text;
+
+  it("says how to use it, and offers every tool with what it takes", async () => {
+    const { ask } = await connect({ call: vi.fn() });
+    const hello = await ask("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "any", version: "1" },
+    });
+    expect(hello.result.serverInfo).toMatchObject({ name: "excalidraw-mac" });
+    expect(hello.result.instructions).toMatch(/Call list_tabs first/);
+    const listed = (await ask("tools/list", {})).result.tools;
+    expect(listed.map((tool) => tool.name)).toEqual(TOOLS.map((tool) => tool.name));
+    const byName = Object.fromEntries(listed.map((tool) => [tool.name, tool]));
+    expect(byName.delete_elements.annotations).toMatchObject({ destructiveHint: true });
+    expect(byName.list_tabs.description).toBe(
+      TOOLS.find((tool) => tool.name === "list_tabs").description,
+    );
+    expect(byName.delete_elements.inputSchema.required).toEqual(["ids"]);
+  });
+
+  it("passes a call to the app with who is asking, and gives back what the app said", async () => {
+    const call = vi.fn(async () => ({ tabs: [{ tabId: "w1:tab-1" }] }));
+    const { hello, use } = await connect({ call, preferences: () => null });
+    await hello("codex-mcp-client");
+    const reply = await use("list_tabs", {});
+    expect(call).toHaveBeenCalledWith(
+      "/tmp/app.sock",
+      "list_tabs",
+      {},
+      { client: "codex-mcp-client" },
+    );
+    expect(reply.result.isError).toBeUndefined();
+    expect(JSON.parse(textOf(reply))).toEqual({ tabs: [{ tabId: "w1:tab-1" }] });
+  });
+
+  it("gives the user's notes with the tabs, and with another reply only when they are news", async () => {
+    let notes = { path: "/work/excalidraw.preferences.md", text: "few words a slide" };
+    const call = vi.fn(async () => ({ ok: true }));
+    const { hello, use } = await connect({ call, preferences: () => notes });
+    await hello("any");
+    expect(JSON.parse(textOf(await use("list_tabs", {}))).preferences).toEqual(notes);
+    expect(JSON.parse(textOf(await use("fit_view", {})))).toEqual({ ok: true });
+    notes = { ...notes, text: "more room between boxes" };
+    expect(JSON.parse(textOf(await use("fit_view", {}))).preferences).toEqual(notes);
+  });
+
+  it("sends a tool what its own preparing makes of the arguments, and a picture as a picture", async () => {
+    const call = vi.fn(async () => ({ image: "AAAA", mimeType: "image/png", tabId: "t" }));
+    const { hello, use } = await connect({ call, preferences: () => null });
+    await hello("any");
+    // rows given directly pass through the table tool's preparing untouched
+    const table = { columns: [{ name: "a" }], rows: [["x"]] };
+    await use("insert_table", table);
+    expect(call.mock.calls[0].slice(1, 3)).toEqual(["insert_table", table]);
+    const seen = await use("view_drawing_image", {});
+    expect(seen.result.content).toEqual([
+      { type: "image", data: "AAAA", mimeType: "image/png" },
+      { type: "text", text: '{"tabId":"t"}' },
+    ]);
+  });
+
+  it("answers with the reason, as an error, when the app refuses or a file can't be read", async () => {
+    const call = vi.fn(async () => {
+      throw new Error("Edits by AI assistants are turned off.");
+    });
+    const { hello, use } = await connect({ call, preferences: () => null });
+    await hello("any");
+    const refused = await use("fit_view", {});
+    expect(refused.result.isError).toBe(true);
+    expect(textOf(refused)).toBe("Edits by AI assistants are turned off.");
+    // the file is read before the app is asked: the app never hears of this one
+    call.mockClear();
+    const missing = await use("insert_image", { path: "/nowhere/none.png", description: "x" });
+    expect(missing.result.isError).toBe(true);
+    expect(textOf(missing)).toMatch(/No file at \/nowhere\/none\.png/);
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("refuses an argument a tool doesn't take, without asking the app", async () => {
+    const call = vi.fn();
+    const { hello, use } = await connect({ call, preferences: () => null });
+    await hello("any");
+    const reply = await use("list_tabs", { tab: "w1:tab-1" });
+    const refused = reply.error ?? (reply.result.isError && reply.result);
+    expect(refused).toBeTruthy();
+    expect(JSON.stringify(reply)).toMatch(/tab/);
+    expect(call).not.toHaveBeenCalled();
+  });
+});
+
 describe("readTableFile", () => {
   let dir;
   beforeEach(() => {
