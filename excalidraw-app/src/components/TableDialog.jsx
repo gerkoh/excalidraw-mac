@@ -29,7 +29,9 @@ import {
   toggleHighlight,
 } from "../table/tableEdit.js";
 import useDraftHistory from "../table/useDraftHistory.js";
+import { MAX_FILE_BYTES } from "../table/importRows.js";
 import EditorSheet from "./EditorSheet.jsx";
+import TableImport from "./TableImport.jsx";
 import "./FormulaDialog.css";
 
 // What the choices are called in the grid. Claude's tool keeps the short names.
@@ -142,7 +144,7 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
     const grid = gridRef.current;
     const sheet = grid?.closest('[role="dialog"]');
     const preview = sheet?.querySelector(".formula-dialog-preview");
-    if (!preview) return 300;
+    if (!grid || !preview) return 300;
     const tall = (node) => node?.getBoundingClientRect().height ?? 0;
     const rows = [...grid.querySelectorAll("tbody tr")].slice(0, ROWS_KEPT);
     const kept = tall(grid.querySelector("thead")) + rows.reduce((sum, row) => sum + tall(row), 0);
@@ -325,7 +327,53 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
     return at < drag.from ? " table-dialog-drop-before" : " table-dialog-drop-after";
   };
 
+  // Rows from a file (CSV, TSV, JSON): the file picked is read, and its choices take the
+  // grid's place until they are made or given up (see TableImport).
+  const [incoming, setIncoming] = useState(null);
+  const fileRef = useRef(null);
+  // back from the choices, the keyboard goes to the grid again
+  const leaveImport = () => {
+    setIncoming(null);
+    focusRef.current = "tbody input";
+  };
+  const onFilePicked = async (event) => {
+    const [file] = event.target.files ?? [];
+    // so the same file can be picked again after a change to it
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_FILE_BYTES) {
+      setProblem({ draft, message: `${file.name} is too large to bring in (over 10 MB).` });
+      return;
+    }
+    try {
+      const text = await new Promise((resolve, reject) => {
+        const reader = new window.FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error ?? new Error("unreadable"));
+        reader.readAsText(file);
+      });
+      setIncoming({ name: file.name, text });
+    } catch {
+      setProblem({ draft, message: `${file.name} couldn't be read.` });
+    }
+  };
+  // The rows brought in become the table: its columns and rows are replaced in one step, and
+  // what the user had set for the table as a whole (its caption, row numbers) stays.
+  const bringIn = (table) => {
+    const brought = toDraft(normalizeTable(table));
+    setDraft({
+      ...brought,
+      kind: draft.kind,
+      title: draft.title.trim() ? draft.title : brought.title,
+      note: draft.note,
+      index: draft.index,
+      ...(draft.fontSize !== undefined && { fontSize: draft.fontSize }),
+    });
+    leaveImport();
+  };
+
   const submit = async () => {
+    if (incoming) return;
     try {
       const { table, rendered } = await draw(draft);
       onSubmit(table, rendered);
@@ -371,269 +419,296 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
       }
       preview={<TablePreview draft={draft} />}
       submitLabel={editing ? "Apply" : "Insert"}
+      canSubmit={!incoming}
       onSubmit={submit}
       onCancel={onCancel}
       onKeyDown={onKeyDown}
       minRest={roomKept}
       previewOptional
-      undo={undo}
-      redo={redo}
+      // while a file's rows are being chosen, ⌘Z belongs to the fields typed in there
+      undo={incoming ? undefined : undo}
+      redo={incoming ? undefined : redo}
     >
-      <div
-        className={`table-dialog-grid${drag ? " table-dialog-moving" : ""}`}
-        ref={gridRef}
-        onPointerDown={onGridPointerDown}
-        onPointerMove={onGridPointerMove}
-        onPointerUp={onGridPointerUp}
-        onPointerCancel={endDrag}
-        onClickCapture={onGridClickCapture}
-      >
-        {drag && (
-          <div className="table-dialog-ghost" style={{ left: drag.x + 14, top: drag.y + 14 }}>
-            {drag.kind === "row"
-              ? `Row ${drag.from + 1}`
-              : draft.columns[drag.from].name || `Column ${drag.from + 1}`}
-          </div>
-        )}
-        <table>
-          <thead>
-            <tr>
-              <th />
-              {draft.columns.map((column, at) => (
-                <th
-                  key={at}
-                  data-column={at}
-                  className={dragClass("column", at).trim() || undefined}
-                >
-                  <button
-                    type="button"
-                    className="table-dialog-grip table-dialog-grip-column"
-                    data-handle={`column:${at}`}
-                    aria-label={`Move column ${at + 1}`}
-                    title="Drag to move this column (or press ← →)"
-                    onKeyDown={(event) => {
-                      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                      event.preventDefault();
-                      moveByKey("column", at, at + (event.key === "ArrowLeft" ? -1 : 1));
-                    }}
-                  >
-                    <GripIcon across />
-                  </button>
-                  <div className="table-dialog-heading">
-                    <input
-                      title="Click to rename. Drag to move this column."
-                      aria-label={`Column ${at + 1} name`}
-                      value={column.name}
-                      onChange={(event) =>
-                        setDraft(setColumn(draft, at, { name: event.target.value }), `name ${at}`)
-                      }
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Delete column ${at + 1}`}
-                      disabled={draft.columns.length <= 1}
-                      onClick={() => setDraft(removeColumn(draft, at))}
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <label className="table-dialog-setting" title={TYPE_HINT}>
-                    <span>Drawn as</span>
-                    <select
-                      aria-label={`Column ${at + 1} type`}
-                      value={column.type}
-                      onChange={(event) =>
-                        setDraft(setColumn(draft, at, { type: event.target.value }))
-                      }
-                    >
-                      {COLUMN_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {TYPE_LABELS[type]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="table-dialog-setting" title={CALCULATION_HINT}>
-                    <span>Under it</span>
-                    <select
-                      aria-label={`Column ${at + 1} calculation`}
-                      value={column.calculate ?? ""}
-                      onChange={(event) =>
-                        setDraft(
-                          setColumn(draft, at, { calculate: event.target.value || undefined }),
-                        )
-                      }
-                    >
-                      <option value="">Nothing</option>
-                      {CALCULATIONS.map((how) => (
-                        <option key={how} value={how}>
-                          {CALCULATION_LABELS[how]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </th>
-              ))}
-              <th>
-                <button
-                  type="button"
-                  aria-label="Add column"
-                  disabled={!canAddColumn(draft)}
-                  onClick={() => setDraft(addColumn(draft))}
-                >
-                  +
-                </button>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {draft.rows.map((row, at) => (
-              <tr
-                key={at}
-                data-row={at}
-                className={
-                  `${row.highlight ? "table-dialog-marked" : ""}${dragClass("row", at)}`.trim() ||
-                  undefined
-                }
-              >
-                <th>
-                  <div className="table-dialog-rowhead">
-                    <button
-                      type="button"
-                      className="table-dialog-grip"
-                      data-handle={`row:${at}`}
-                      aria-label={`Move row ${at + 1}`}
-                      title="Drag to move this row (or press ↑ ↓)"
-                      onKeyDown={(event) => {
-                        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-                        event.preventDefault();
-                        moveByKey("row", at, at + (event.key === "ArrowUp" ? -1 : 1));
-                      }}
-                    >
-                      <GripIcon />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Highlight row ${at + 1}`}
-                      aria-pressed={row.highlight}
-                      title="Click to highlight this row. Drag to move it (or press ⌥↑ ⌥↓)."
-                      data-handle={`row:${at}`}
-                      onClick={() => setDraft(toggleHighlight(draft, at))}
-                      onKeyDown={(event) => {
-                        if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown"))
-                          return;
-                        event.preventDefault();
-                        moveByKey("row", at, at + (event.key === "ArrowUp" ? -1 : 1), "Highlight");
-                      }}
-                    >
-                      {at + 1}
-                    </button>
-                  </div>
-                </th>
-                {row.cells.map((cell, column) => (
-                  <td
-                    key={column}
-                    data-column={column}
-                    className={dragClass("column", column).trim() || undefined}
-                  >
-                    {draft.columns[column].type === "check" ? (
-                      <input
-                        type="checkbox"
-                        aria-label={`Row ${at + 1}, ${draft.columns[column].name}`}
-                        checked={cell}
-                        onChange={(event) =>
-                          setDraft(setCell(draft, at, column, event.target.checked))
-                        }
-                      />
-                    ) : (
-                      <input
-                        aria-label={`Row ${at + 1}, ${draft.columns[column].name}`}
-                        data-cell={`${at}:${column}`}
-                        value={cell}
-                        onChange={(event) =>
-                          setDraft(
-                            setCell(draft, at, column, event.target.value),
-                            `cell ${at}:${column}`,
-                          )
-                        }
-                        onPaste={onPaste(at, column)}
-                      />
-                    )}
-                  </td>
-                ))}
-                <td>
-                  <button
-                    type="button"
-                    aria-label={`Delete row ${at + 1}`}
-                    disabled={draft.rows.length <= 1}
-                    onClick={() => setDraft(removeRow(draft, at))}
-                  >
-                    ×
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {draft.footer && (
-              <tr className="table-dialog-footer">
-                <th title="A last row in your own words. Untick Footer row to remove it.">
-                  Footer
-                </th>
-                {draft.footer.map((cell, column) => (
-                  <td
-                    key={column}
-                    data-column={column}
-                    className={dragClass("column", column).trim() || undefined}
-                  >
-                    <input
-                      aria-label={`Footer, ${draft.columns[column].name}`}
-                      value={cell}
-                      onChange={(event) =>
-                        setDraft(
-                          setFooterCell(draft, column, event.target.value),
-                          `footer ${column}`,
-                        )
-                      }
-                    />
-                  </td>
-                ))}
-                <td />
-              </tr>
+      <input
+        ref={fileRef}
+        type="file"
+        hidden
+        aria-label="File to bring rows in from"
+        accept=".csv,.tsv,.txt,.json,.jsonl,.ndjson,text/csv,text/tab-separated-values,application/json"
+        onChange={onFilePicked}
+      />
+      {incoming && <TableImport file={incoming} onImport={bringIn} onCancel={leaveImport} />}
+      {!incoming && (
+        <>
+          <div
+            className={`table-dialog-grid${drag ? " table-dialog-moving" : ""}`}
+            ref={gridRef}
+            onPointerDown={onGridPointerDown}
+            onPointerMove={onGridPointerMove}
+            onPointerUp={onGridPointerUp}
+            onPointerCancel={endDrag}
+            onClickCapture={onGridClickCapture}
+          >
+            {drag && (
+              <div className="table-dialog-ghost" style={{ left: drag.x + 14, top: drag.y + 14 }}>
+                {drag.kind === "row"
+                  ? `Row ${drag.from + 1}`
+                  : draft.columns[drag.from].name || `Column ${drag.from + 1}`}
+              </div>
             )}
-          </tbody>
-        </table>
-      </div>
-      <div className="table-dialog-options">
-        <button type="button" disabled={!canAddRow(draft)} onClick={() => setDraft(addRow(draft))}>
-          Add row
-        </button>
-        <label>
-          <input
-            type="checkbox"
-            checked={Boolean(draft.footer)}
-            onChange={(event) => setDraft(setFooter(draft, event.target.checked))}
-          />
-          Footer row
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={draft.index}
-            onChange={(event) => setDraft({ ...draft, index: event.target.checked })}
-          />
-          Row numbers
-        </label>
-        <span className="formula-dialog-hint">
-          "Under it" adds a row of results (a count, a sum) below the table. ⌘Z undoes a change here
-          and ⇧⌘Z or ⌘Y redoes it. Click a row's number to highlight it. Drag a row or a column by
-          its dots to move it; a column's name and a row's fields can be dragged too. Cells copied
-          from a spreadsheet can be pasted in.
-        </span>
-        {problem?.draft === draft && (
-          <p role="alert" className="table-dialog-problem">
-            {problem.message}
-          </p>
-        )}
-      </div>
+            <table>
+              <thead>
+                <tr>
+                  <th />
+                  {draft.columns.map((column, at) => (
+                    <th
+                      key={at}
+                      data-column={at}
+                      className={dragClass("column", at).trim() || undefined}
+                    >
+                      <button
+                        type="button"
+                        className="table-dialog-grip table-dialog-grip-column"
+                        data-handle={`column:${at}`}
+                        aria-label={`Move column ${at + 1}`}
+                        title="Drag to move this column (or press ← →)"
+                        onKeyDown={(event) => {
+                          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                          event.preventDefault();
+                          moveByKey("column", at, at + (event.key === "ArrowLeft" ? -1 : 1));
+                        }}
+                      >
+                        <GripIcon across />
+                      </button>
+                      <div className="table-dialog-heading">
+                        <input
+                          title="Click to rename. Drag to move this column."
+                          aria-label={`Column ${at + 1} name`}
+                          value={column.name}
+                          onChange={(event) =>
+                            setDraft(
+                              setColumn(draft, at, { name: event.target.value }),
+                              `name ${at}`,
+                            )
+                          }
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Delete column ${at + 1}`}
+                          disabled={draft.columns.length <= 1}
+                          onClick={() => setDraft(removeColumn(draft, at))}
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <label className="table-dialog-setting" title={TYPE_HINT}>
+                        <span>Drawn as</span>
+                        <select
+                          aria-label={`Column ${at + 1} type`}
+                          value={column.type}
+                          onChange={(event) =>
+                            setDraft(setColumn(draft, at, { type: event.target.value }))
+                          }
+                        >
+                          {COLUMN_TYPES.map((type) => (
+                            <option key={type} value={type}>
+                              {TYPE_LABELS[type]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="table-dialog-setting" title={CALCULATION_HINT}>
+                        <span>Under it</span>
+                        <select
+                          aria-label={`Column ${at + 1} calculation`}
+                          value={column.calculate ?? ""}
+                          onChange={(event) =>
+                            setDraft(
+                              setColumn(draft, at, { calculate: event.target.value || undefined }),
+                            )
+                          }
+                        >
+                          <option value="">Nothing</option>
+                          {CALCULATIONS.map((how) => (
+                            <option key={how} value={how}>
+                              {CALCULATION_LABELS[how]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </th>
+                  ))}
+                  <th>
+                    <button
+                      type="button"
+                      aria-label="Add column"
+                      disabled={!canAddColumn(draft)}
+                      onClick={() => setDraft(addColumn(draft))}
+                    >
+                      +
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {draft.rows.map((row, at) => (
+                  <tr
+                    key={at}
+                    data-row={at}
+                    className={
+                      `${row.highlight ? "table-dialog-marked" : ""}${dragClass("row", at)}`.trim() ||
+                      undefined
+                    }
+                  >
+                    <th>
+                      <div className="table-dialog-rowhead">
+                        <button
+                          type="button"
+                          className="table-dialog-grip"
+                          data-handle={`row:${at}`}
+                          aria-label={`Move row ${at + 1}`}
+                          title="Drag to move this row (or press ↑ ↓)"
+                          onKeyDown={(event) => {
+                            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                            event.preventDefault();
+                            moveByKey("row", at, at + (event.key === "ArrowUp" ? -1 : 1));
+                          }}
+                        >
+                          <GripIcon />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Highlight row ${at + 1}`}
+                          aria-pressed={row.highlight}
+                          title="Click to highlight this row. Drag to move it (or press ⌥↑ ⌥↓)."
+                          data-handle={`row:${at}`}
+                          onClick={() => setDraft(toggleHighlight(draft, at))}
+                          onKeyDown={(event) => {
+                            if (
+                              !event.altKey ||
+                              (event.key !== "ArrowUp" && event.key !== "ArrowDown")
+                            )
+                              return;
+                            event.preventDefault();
+                            moveByKey(
+                              "row",
+                              at,
+                              at + (event.key === "ArrowUp" ? -1 : 1),
+                              "Highlight",
+                            );
+                          }}
+                        >
+                          {at + 1}
+                        </button>
+                      </div>
+                    </th>
+                    {row.cells.map((cell, column) => (
+                      <td
+                        key={column}
+                        data-column={column}
+                        className={dragClass("column", column).trim() || undefined}
+                      >
+                        {draft.columns[column].type === "check" ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Row ${at + 1}, ${draft.columns[column].name}`}
+                            checked={cell}
+                            onChange={(event) =>
+                              setDraft(setCell(draft, at, column, event.target.checked))
+                            }
+                          />
+                        ) : (
+                          <input
+                            aria-label={`Row ${at + 1}, ${draft.columns[column].name}`}
+                            data-cell={`${at}:${column}`}
+                            value={cell}
+                            onChange={(event) =>
+                              setDraft(
+                                setCell(draft, at, column, event.target.value),
+                                `cell ${at}:${column}`,
+                              )
+                            }
+                            onPaste={onPaste(at, column)}
+                          />
+                        )}
+                      </td>
+                    ))}
+                    <td>
+                      <button
+                        type="button"
+                        aria-label={`Delete row ${at + 1}`}
+                        disabled={draft.rows.length <= 1}
+                        onClick={() => setDraft(removeRow(draft, at))}
+                      >
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {draft.footer && (
+                  <tr className="table-dialog-footer">
+                    <th title="A last row in your own words. Untick Footer row to remove it.">
+                      Footer
+                    </th>
+                    {draft.footer.map((cell, column) => (
+                      <td
+                        key={column}
+                        data-column={column}
+                        className={dragClass("column", column).trim() || undefined}
+                      >
+                        <input
+                          aria-label={`Footer, ${draft.columns[column].name}`}
+                          value={cell}
+                          onChange={(event) =>
+                            setDraft(
+                              setFooterCell(draft, column, event.target.value),
+                              `footer ${column}`,
+                            )
+                          }
+                        />
+                      </td>
+                    ))}
+                    <td />
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="table-dialog-options">
+            <button
+              type="button"
+              disabled={!canAddRow(draft)}
+              onClick={() => setDraft(addRow(draft))}
+            >
+              Add row
+            </button>
+            <button type="button" onClick={() => fileRef.current?.click()}>
+              Rows from a file…
+            </button>
+            <label>
+              <input
+                type="checkbox"
+                checked={Boolean(draft.footer)}
+                onChange={(event) => setDraft(setFooter(draft, event.target.checked))}
+              />
+              Footer row
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.index}
+                onChange={(event) => setDraft({ ...draft, index: event.target.checked })}
+              />
+              Row numbers
+            </label>
+            {problem?.draft === draft && (
+              <p role="alert" className="table-dialog-problem">
+                {problem.message}
+              </p>
+            )}
+          </div>
+        </>
+      )}
     </EditorSheet>
   );
 }

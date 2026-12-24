@@ -650,6 +650,155 @@
   padding-top: 48px;
 }
 
+/* Rows from a file: the choices that take the grid's place (see TableImport.jsx). */
+.table-import {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  margin-bottom: 16px;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid var(--fd-border);
+  border-radius: 8px;
+}
+
+.table-import:focus {
+  outline: none;
+}
+
+.table-import-file {
+  margin: 0;
+}
+
+.table-import-file span {
+  color: var(--fd-muted);
+}
+
+.table-import fieldset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.table-import legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+
+.table-import-choice {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.table-import-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  max-height: 110px;
+  overflow: auto;
+}
+
+.table-import-filter,
+.table-import-take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.table-import select,
+.table-import input:not([type="checkbox"]),
+.table-import button {
+  padding: 5px 9px;
+  border: 1px solid var(--fd-border);
+  border-radius: 6px;
+  background: var(--fd-field);
+  color: var(--fd-text);
+  font: inherit;
+}
+
+.table-import button {
+  background: transparent;
+  cursor: pointer;
+}
+
+.table-import button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.table-import select:focus,
+.table-import input:focus {
+  border-color: var(--fd-accent);
+  outline: none;
+}
+
+.table-import-take input {
+  width: 84px;
+}
+
+/* the first rows that would come in, as plain as a spreadsheet */
+.table-import-sample {
+  overflow: auto;
+}
+
+.table-import-sample table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.table-import-sample th,
+.table-import-sample td {
+  max-width: 220px;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 1px solid var(--fd-border);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-import-sample th {
+  color: var(--fd-muted);
+  font-weight: 600;
+}
+
+.table-import-sample p {
+  margin: 6px 0 0;
+}
+
+.table-import-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.table-import .formula-dialog-hint {
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+
+.table-import-buttons .formula-dialog-hint {
+  margin-right: auto;
+}
+
+.table-import-buttons button.primary {
+  border-color: var(--fd-accent);
+  background: var(--fd-accent);
+  color: var(--fd-accent-text);
+}
+
 .table-dialog-problem {
   flex: 1 0 100%;
   margin: 0;

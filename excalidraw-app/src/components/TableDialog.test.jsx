@@ -427,4 +427,167 @@ describe("TableDialog", () => {
     expect(table.rows[0][0]).toBe("u-2");
     expect(tableFontCss).toHaveBeenCalledTimes(2);
   });
+
+  describe("rows from a file", () => {
+    const pick = async (name, text) => {
+      const file = new window.File([text], name);
+      fireEvent.change(screen.getByLabelText("File to bring rows in from"), {
+        target: { files: [file] },
+      });
+      await waitFor(() =>
+        expect(
+          screen.queryByText(name) ?? screen.queryByRole("alert"),
+          "the file to be read",
+        ).not.toBeNull(),
+      );
+    };
+    const csv = [
+      "Account,Plan,Views",
+      "u-305,Pro,1204",
+      "u-104,Free,3",
+      "u-219,Pro,88",
+      "u-412,Team,640",
+    ].join("\n");
+    const bringIn = () => fireEvent.click(screen.getByRole("button", { name: /^Bring in/ }));
+
+    it("brings in the rows chosen: some columns, a condition, so many from the end", async () => {
+      const { field, type, apply } = setup({ initialTable: accounts });
+      await pick("accounts.csv", csv);
+      // the grid gives way to the choices, and nothing can be applied meanwhile
+      expect(screen.queryByLabelText("Row 1, Account")).toBeNull();
+      expect(screen.getByRole("button", { name: "Apply" }).disabled).toBe(true);
+      expect(screen.getByText(/4 rows · 3 columns/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Bring in 4 rows" })).toBeTruthy();
+      // without the Plan column
+      fireEvent.click(screen.getByLabelText("Plan"));
+      // only where Views is more than 50
+      fireEvent.click(screen.getByRole("button", { name: "Add a condition" }));
+      fireEvent.change(field("Condition 1 column"), { target: { value: "2" } });
+      fireEvent.change(field("Condition 1 test"), { target: { value: "more" } });
+      // a value still to come doesn't empty the list
+      expect(screen.getByRole("button", { name: "Bring in 4 rows" })).toBeTruthy();
+      type("Condition 1 value", "50");
+      expect(screen.getByText(/of 3 rows that match/)).toBeTruthy();
+      // the last two of those
+      fireEvent.change(field("Which end"), { target: { value: "last" } });
+      type("How many rows", "2");
+      fireEvent.click(screen.getByRole("button", { name: "Bring in 2 rows" }));
+      // back in the grid, with the caption the table already had
+      expect(field("Row 1, Account").value).toBe("u-219");
+      expect(field("Row 2, Account").value).toBe("u-412");
+      expect(field("Column 2 name").value).toBe("Views");
+      expect(screen.queryByLabelText("Column 3 name")).toBeNull();
+      expect(field("Caption").value).toBe("Accounts");
+      const [table] = await apply();
+      expect(table.rows).toEqual([
+        ["u-219", 88],
+        ["u-412", 640],
+      ]);
+      expect(table.columns.map((column) => column.type)).toEqual(["text", "number"]);
+      // three rows matched and two were taken
+      expect(table.totalRows).toBe(3);
+    });
+
+    it("is one step to take back, and names a new table after the file", async () => {
+      const { field } = setup();
+      await pick("q3 accounts.csv", csv);
+      bringIn();
+      expect(field("Caption").value).toBe("q3 accounts");
+      expect(field("Row 4, Account").value).toBe("u-412");
+      fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+      expect(field("Column 1 name").value).toBe("Column 1");
+      expect(field("Caption").value).toBe("");
+      expect(screen.queryByLabelText("Row 3, Column 1")).toBeNull();
+    });
+
+    it("goes back to the grid untouched from Back or Escape, the editor staying open", async () => {
+      const { field, type, onCancel } = setup({ initialTable: accounts });
+      type("Row 1, Account", "u-typed");
+      await pick("accounts.csv", csv);
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(field("Row 1, Account").value).toBe("u-typed");
+      await pick("accounts.csv", csv);
+      // the choices have the keyboard as soon as they open, wherever it was in the grid
+      expect(document.activeElement.className).toBe("table-import");
+      fireEvent.keyDown(document.activeElement, { key: "Escape" });
+      expect(field("Row 1, Account").value).toBe("u-typed");
+      expect(onCancel).not.toHaveBeenCalled();
+      // and the grid has it back
+      expect(document.activeElement).toBe(field("Row 1, Account"));
+    });
+
+    it("leaves ⌘Z to the fields of the choices while they are open", async () => {
+      const { field, type } = setup({ initialTable: accounts });
+      type("Row 1, Account", "u-typed");
+      await pick("accounts.csv", csv);
+      fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(field("Row 1, Account").value).toBe("u-typed");
+    });
+
+    it("lets a file without names be read with its first row as a row", async () => {
+      const { field } = setup();
+      await pick("plain.csv", "u-305,Pro\nu-104,Free");
+      expect(screen.getByText(/1 row · 2 columns/)).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("The first row names the columns"));
+      expect(screen.getByText(/2 rows · 2 columns/)).toBeTruthy();
+      bringIn();
+      expect(field("Column 1 name").value).toBe("Column 1");
+      expect(field("Row 1, Column 1").value).toBe("u-305");
+    });
+
+    it("offers twelve of a wider file's columns, and another once one is given up", async () => {
+      setup();
+      const names = Array.from({ length: 15 }, (_, at) => `c${at + 1}`);
+      await pick("wide.csv", `${names.join(",")}\n${names.map((_, at) => at).join(",")}`);
+      expect(screen.getByText(/a table holds 12; 12 chosen/)).toBeTruthy();
+      expect(screen.getByLabelText("c12").checked).toBe(true);
+      expect(screen.getByLabelText("c13").checked).toBe(false);
+      expect(screen.getByLabelText("c13").disabled).toBe(true);
+      fireEvent.click(screen.getByLabelText("c1"));
+      expect(screen.getByLabelText("c13").disabled).toBe(false);
+      fireEvent.click(screen.getByLabelText("c13"));
+      expect(screen.getByLabelText("c14").disabled).toBe(true);
+      bringIn();
+      expect(screen.getByLabelText("Column 1 name").value).toBe("c2");
+      expect(screen.getByLabelText("Column 12 name").value).toBe("c13");
+    });
+
+    it("says why nothing can be brought in, and lets the choice be changed", async () => {
+      const { field, type } = setup();
+      await pick("accounts.csv", csv);
+      fireEvent.click(screen.getByRole("button", { name: "Add a condition" }));
+      type("Condition 1 value", "nobody");
+      expect(screen.getByRole("alert").textContent).toMatch(/No rows match/);
+      expect(screen.getByRole("button", { name: "Bring in" }).disabled).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Remove condition 1" }));
+      expect(screen.queryByRole("alert")).toBeNull();
+      for (const name of ["Account", "Plan", "Views"]) fireEvent.click(screen.getByLabelText(name));
+      expect(screen.getByRole("alert").textContent).toMatch(/at least one column/);
+      fireEvent.change(field("Which end"), { target: { value: "last" } });
+      expect(screen.getByRole("button", { name: "Bring in" }).disabled).toBe(true);
+    });
+
+    it("says what is wrong with a file it can't read, the grid staying as it was", async () => {
+      const { field } = setup({ initialTable: accounts });
+      await pick("broken.json", '[{"a": 1}, {"a":');
+      expect(screen.getByRole("alert").textContent).toMatch(/isn't JSON/);
+      expect(screen.getByRole("button", { name: "Bring in" }).disabled).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(field("Row 1, Account").value).toBe("u-305");
+      await pick("empty.csv", "");
+      expect(screen.getByRole("alert").textContent).toMatch(/empty/);
+    });
+
+    it("turns away a file too large to read", async () => {
+      const { field } = setup({ initialTable: accounts });
+      const file = new window.File(["a,b\n1,2"], "huge.csv");
+      Object.defineProperty(file, "size", { value: 11 * 1024 * 1024 });
+      fireEvent.change(screen.getByLabelText("File to bring rows in from"), {
+        target: { files: [file] },
+      });
+      expect(screen.getByRole("alert").textContent).toMatch(/too large/);
+      expect(field("Row 1, Account").value).toBe("u-305");
+    });
+  });
 });
