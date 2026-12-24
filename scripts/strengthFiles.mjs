@@ -14,7 +14,11 @@ const SOURCE =
 const NOT_SOURCE = /\.test\.|\.config\.|^excalidraw-app\/src\/test\//;
 // Source that can't be measured: with Stryker's bookkeeping written into it, the file no
 // longer parses, so even the unbroken code fails its tests.
-const UNMEASURABLE = new Set(["excalidraw-app/src/math/mathjaxEngine.js"]);
+// (imageInsert.js: one of its breaks ends the test process itself, and the run with it.)
+const UNMEASURABLE = new Set([
+  "excalidraw-app/src/math/mathjaxEngine.js",
+  "excalidraw-app/src/assistant/imageInsert.js",
+]);
 const TEST = /\.test\.(js|jsx)$/;
 
 export const isSource = (file) =>
