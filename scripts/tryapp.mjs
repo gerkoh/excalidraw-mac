@@ -8,6 +8,7 @@
 //   npm run try -- click 400 300 [2]                    a click (or double-click) in the page
 //   npm run try -- drag 400 300 400 500 [800]           a press, a drag in steps, a wait (ms), a release
 //   npm run try -- key Escape                           a key press in the page
+//   npm run try -- size 900 480                         the copy's window made this large
 //   npm run try -- ask "compare a and b in a table"     a fresh agent, asked as the user would
 //   npm run try -- ask "now add c" --continue           the same agent, asked again
 //   npm run try -- stop                                 quits it and deletes its data
@@ -188,6 +189,17 @@ const commands = {
         await page.send("Input.dispatchMouseEvent", { type, ...at, clickCount });
       }
     }
+    page.close();
+  },
+
+  // The copy's own window made this large, for what a small or a short window does to a
+  // layout. Nobody sees the window, so nothing on the screen changes.
+  async size(width, height) {
+    const page = await connect(readState());
+    await page.send("Runtime.evaluate", {
+      expression: `window.resizeTo(${Number(width)}, ${Number(height)})`,
+    });
+    await delay(300);
     page.close();
   },
 
