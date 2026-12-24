@@ -690,6 +690,85 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
     }),
   );
 
+  // Groups that sit side by side across the flow (three worker nodes under one another) are
+  // put in the order they were given. dagre orders them to cross the fewest arrows, which can
+  // put "Worker node 3" over "Worker node 1"; a reader expects the order they are named in.
+  // Each such group has a band of its own across the flow, so the bands are dealt out again in
+  // the given order, keeping the gaps between them. Left alone: groups that share a band with
+  // one another, and a run of bands with something else standing between them.
+  const moved = new Set();
+  {
+    const [at, size, alongAt, alongSize] = sideways
+      ? ["y", "height", "x", "width"]
+      : ["x", "width", "y", "height"];
+    // a node's room across the flow counts the note beside it
+    const reach = (id, key, extent) => {
+      const box = boxes.get(id);
+      const slot = slotOf(nodes.find((node) => node.id === id));
+      const middle = box[key] + box[extent] / 2;
+      return [middle - slot[extent] / 2, middle + slot[extent] / 2];
+    };
+    const span = (members, key, extent) => {
+      const reaches = members.map((id) => reach(id, key, extent));
+      return [Math.min(...reaches.map(([lo]) => lo)), Math.max(...reaches.map(([, hi]) => hi))];
+    };
+    const overlap = ([lo1, hi1], [lo2, hi2]) => lo1 < hi2 && lo2 < hi1;
+    const bands = groups
+      .filter((group) => group.nodes?.length)
+      .map((group, given) => ({
+        given,
+        members: group.nodes,
+        across: span(group.nodes, at, size),
+        along: span(group.nodes, alongAt, alongSize),
+      }));
+    // groups beside one another: those that overlap along the flow, one after another
+    const runs = [];
+    for (const band of bands) {
+      const joined = runs.filter((run) => run.some((other) => overlap(other.along, band.along)));
+      const run = [band, ...joined.flat()];
+      for (const old of joined) runs.splice(runs.indexOf(old), 1);
+      runs.push(run);
+    }
+    for (const run of runs) {
+      const placed = [...run].sort((a, b) => a.across[0] - b.across[0]);
+      const given = [...run].sort((a, b) => a.given - b.given);
+      if (run.length < 2 || placed.every((band, index) => band === given[index])) continue;
+      const apart = placed.every(
+        (band, index) => index === 0 || placed[index - 1].across[1] <= band.across[0],
+      );
+      if (!apart) continue;
+      const own = new Set(run.flatMap((band) => band.members));
+      const whole = {
+        across: [placed[0].across[0], placed.at(-1).across[1]],
+        along: [
+          Math.min(...run.map((band) => band.along[0])),
+          Math.max(...run.map((band) => band.along[1])),
+        ],
+      };
+      const between = nodes.some(
+        (node) =>
+          !own.has(node.id) &&
+          overlap(reach(node.id, at, size), whole.across) &&
+          overlap(reach(node.id, alongAt, alongSize), whole.along),
+      );
+      if (between) continue;
+      let next = placed[0].across[0];
+      given.forEach((band, index) => {
+        const shift = next - band.across[0];
+        next += band.across[1] - band.across[0];
+        if (index < placed.length - 1)
+          next += placed[index + 1].across[0] - placed[index].across[1];
+        if (shift === 0) return;
+        for (const id of band.members) {
+          const box = boxes.get(id);
+          box[at] += shift;
+          box[sideways ? "cy" : "cx"] += shift;
+          moved.add(id);
+        }
+      });
+    }
+  }
+
   const shapes = nodes.map((node) => {
     const { x, y, width, height } = boxes.get(node.id);
     const fill = node.backgroundColor ?? (node.actor ? actorColor(node.actor) : null);
@@ -782,7 +861,9 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
       // dagre's first and last points sit on the node boxes; the bends between them
       // route around the nodes in the way.
       const { points } = graph.edge(edge.from, edge.to, String(index));
-      route = points.slice(1, -1).map(({ x, y }) => ({ x, y }));
+      // dagre drew them for where it put the nodes: no use once either end was moved
+      const stale = moved.has(edge.from) || moved.has(edge.to);
+      route = stale ? [] : points.slice(1, -1).map(({ x, y }) => ({ x, y }));
     }
     return {
       id: eid(`${edge.from}-to-${edge.to}-${index}`),

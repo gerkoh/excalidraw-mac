@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "../test/excalidrawTextStubs";
+import { cases } from "../../../test/cases.js";
 
 const {
   addElements,
@@ -1502,5 +1503,152 @@ describe("arrangeSlides", () => {
     expect(() => arrangeSlides(deck(), { order: ["slide-1:a"] })).toThrow(/not a slide/);
     expect(() => arrangeSlides(deck(), { order: ["slide-1", "slide-1"] })).toThrow(/twice/);
     expect(() => arrangeSlides([], {})).toThrow(/no slides/);
+  });
+});
+
+describe("layoutDiagram: groups beside one another", () => {
+  const nodes = [
+    { id: "api", label: "API server" },
+    { id: "sched", label: "Scheduler" },
+    { id: "etcd", label: "etcd" },
+    { id: "k1", label: "kubelet" },
+    { id: "p1", label: "Pod A" },
+    { id: "p1b", label: "Pod B" },
+    { id: "k2", label: "kubelet" },
+    { id: "p2", label: "Pod C" },
+    { id: "k3", label: "kubelet", note: "the last worker" },
+    { id: "p3", label: "Pod D" },
+  ];
+  const groups = [
+    { id: "cp", label: "Control plane", nodes: ["api", "sched", "etcd"] },
+    { id: "w1", label: "Worker node 1", nodes: ["k1", "p1", "p1b"] },
+    { id: "w2", label: "Worker node 2", nodes: ["k2", "p2"] },
+    { id: "w3", label: "Worker node 3", nodes: ["k3", "p3"] },
+  ];
+  const edges = [
+    { from: "api", to: "etcd" },
+    { from: "sched", to: "api" },
+    { from: "api", to: "k1" },
+    { from: "api", to: "k2" },
+    { from: "api", to: "k3" },
+    { from: "k1", to: "p1" },
+    { from: "k1", to: "p1b" },
+    { from: "k2", to: "p2" },
+    { from: "k3", to: "p3" },
+  ];
+  // arrows that make dagre put the last worker first, to cross fewer of them
+  const tangled = [
+    ...edges.map((edge, index) => (index % 2 ? { ...edge, label: "watches for changes" } : edge)),
+    { from: "p2", to: "api", label: "status" },
+    { from: "p3", to: "etcd" },
+  ];
+  const boxesOf = (specs) =>
+    new Map(
+      specs
+        .filter((spec) => ["rectangle", "ellipse", "diamond"].includes(spec.type) && spec.label)
+        .map((spec) => [spec.id.replace(/^.*:/, ""), spec]),
+    );
+  // where a group starts across the flow: down the page when the flow runs sideways
+  const startOf = (specs, group, direction) => {
+    const key = direction === "LR" || direction === "RL" ? "y" : "x";
+    const boxes = boxesOf(specs);
+    return Math.min(...group.nodes.map((id) => boxes.get(id)[key]));
+  };
+  const overlapping = (specs) => {
+    const boxes = [...boxesOf(specs).values()];
+    return boxes.flatMap((a, index) =>
+      boxes
+        .slice(index + 1)
+        .filter(
+          (b) =>
+            a.x < b.x + b.width &&
+            b.x < a.x + a.width &&
+            a.y < b.y + b.height &&
+            b.y < a.y + a.height,
+        )
+        .map((b) => `${a.id} over ${b.id}`),
+    );
+  };
+
+  cases(
+    Object.entries({
+      "as dagre has them already": { edges, nodes },
+      "the arrows listed backwards": { edges: [...edges].reverse(), nodes },
+      "the nodes listed backwards": { edges, nodes: [...nodes].reverse() },
+      "arrows back to the control plane": { edges: tangled, nodes },
+      "on a slide": { edges: tangled, nodes, slide: { id: "s1", title: "Cluster" } },
+    }),
+  )("the workers come one after another in the order given", (_, spec) => {
+    for (const direction of ["LR", "RL", "TB", "BT"]) {
+      const specs = layoutDiagram({ ...spec, groups, direction });
+      const starts = groups.slice(1).map((group) => startOf(specs, group, direction));
+      expect(starts, direction).toEqual([...starts].sort((a, b) => a - b));
+      expect(overlapping(specs), direction).toEqual([]);
+    }
+  });
+
+  it("leaves groups alone when a node that is in none of them stands between them", () => {
+    const loose = [
+      { id: "a1" },
+      { id: "a2" },
+      { id: "mid" },
+      { id: "b1" },
+      { id: "b2" },
+      { id: "start" },
+    ];
+    const spec = {
+      nodes: loose,
+      edges: [
+        { from: "start", to: "b1" },
+        { from: "start", to: "mid" },
+        { from: "start", to: "a1" },
+        { from: "b1", to: "b2" },
+        { from: "a1", to: "a2" },
+      ],
+      groups: [
+        // B is named first, but the loose node stands between the two
+        { id: "B", nodes: ["b1", "b2"] },
+        { id: "A", nodes: ["a1", "a2"] },
+      ],
+    };
+    const specs = layoutDiagram(spec);
+    const boxes = boxesOf(specs);
+    // as dagre placed them: A, the loose node, then B
+    expect(boxes.get("a1").y).toBeLessThan(boxes.get("mid").y);
+    expect(boxes.get("mid").y).toBeLessThan(boxes.get("b1").y);
+    expect(overlapping(specs)).toEqual([]);
+  });
+
+  it("never puts one node over another, whatever the diagram", () => {
+    // the same diagrams every run: a small generator with a fixed start
+    let seed = 20261224;
+    const random = (below) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % below;
+    };
+    for (let round = 0; round < 300; round += 1) {
+      const count = 3 + random(10);
+      const made = Array.from({ length: count }, (_, at) => ({
+        id: `n${at}`,
+        label: "word ".repeat(1 + random(4)).trim(),
+        ...(random(5) === 0 && { note: "a note beside it" }),
+        ...(random(6) === 0 && { shape: "diamond" }),
+      }));
+      const links = Array.from({ length: random(count * 2) }, () => ({
+        from: `n${random(count)}`,
+        to: `n${random(count)}`,
+        ...(random(3) === 0 && { label: "does a thing" }),
+      })).filter((edge) => edge.from !== edge.to);
+      // each node in at most one group, some in none
+      const sets = Array.from({ length: 1 + random(4) }, (_, at) => ({ id: `g${at}`, nodes: [] }));
+      for (const node of made) {
+        const pick = random(sets.length + 1);
+        if (pick < sets.length) sets[pick].nodes.push(node.id);
+      }
+      const direction = ["LR", "RL", "TB", "BT"][random(4)];
+      const spec = { nodes: made, edges: links, groups: sets, direction };
+      const specs = layoutDiagram(spec);
+      expect(overlapping(specs), JSON.stringify(spec)).toEqual([]);
+    }
   });
 });
