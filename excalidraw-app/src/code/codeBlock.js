@@ -122,6 +122,16 @@ const toLines = (html) => {
 };
 
 const FONT_FAMILY = "Menlo, 'SF Mono', Monaco, Consolas, 'Liberation Mono', monospace";
+
+// The code exactly as typed, as lines of coloured runs ([[{ text, fill?, bold?, italic? }]]):
+// what the code editor paints behind its field, in the colours the block is drawn in.
+export const highlightCode = (code, language = "plaintext") =>
+  toLines(
+    hljs.highlight(code, { language: codeLanguage(language) ?? "plaintext", ignoreIllegals: true })
+      .value,
+  );
+// the panel a block is drawn on, for the editor to match
+export const CODE_THEME = { ...THEME, fontFamily: FONT_FAMILY };
 // Menlo's advance width per em; every character in a monospace font is this wide
 const CHAR_WIDTH_EM = 0.602;
 const LINE_HEIGHT_EM = 1.5;

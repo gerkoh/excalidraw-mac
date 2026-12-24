@@ -24,6 +24,8 @@ const ExpandIcon = ({ expanded }) => (
 
 // The sheet every editor opens in (table, code block, graph, formula): a title with the editor's
 // own controls beside it, what is edited, a divider to drag, the preview, and Cancel and Insert.
+// An editor that shows its result as it is typed (code) passes no `preview` and has neither the
+// divider nor the preview.
 //
 // The button in the corner makes the sheet fill the window (the tab's own area, not the screen)
 // and the X closes it without applying. The divider gives the preview or what is edited more
@@ -192,27 +194,31 @@ export default function EditorSheet({
           </button>
         </div>
         {children}
-        <div
-          className="sheet-divider"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="Drag to resize the editor and the preview"
-          title="Drag to give the editor or the preview more room. Double-click to reset."
-          tabIndex={0}
-          onPointerDown={onDividerDown}
-          onPointerMove={onDividerMove}
-          onPointerUp={onDividerUp}
-          onPointerCancel={onDividerUp}
-          onDoubleClick={resetPreviewHeight}
-          onKeyDown={onDividerKey}
-        />
-        <div
-          ref={previewRef}
-          className={`formula-dialog-preview${previewHeight ? " sheet-sized" : ""}`}
-          style={previewHeight ? { height: previewHeight } : undefined}
-        >
-          {preview}
-        </div>
+        {preview !== undefined && (
+          <>
+            <div
+              className="sheet-divider"
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Drag to resize the editor and the preview"
+              title="Drag to give the editor or the preview more room. Double-click to reset."
+              tabIndex={0}
+              onPointerDown={onDividerDown}
+              onPointerMove={onDividerMove}
+              onPointerUp={onDividerUp}
+              onPointerCancel={onDividerUp}
+              onDoubleClick={resetPreviewHeight}
+              onKeyDown={onDividerKey}
+            />
+            <div
+              ref={previewRef}
+              className={`formula-dialog-preview${previewHeight ? " sheet-sized" : ""}`}
+              style={previewHeight ? { height: previewHeight } : undefined}
+            >
+              {preview}
+            </div>
+          </>
+        )}
         <div className="formula-dialog-buttons">
           <button type="button" onClick={onCancel}>
             Cancel

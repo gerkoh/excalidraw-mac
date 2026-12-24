@@ -22,18 +22,24 @@ const setup = (props = {}) => {
 };
 
 describe("CodeDialog", () => {
-  it("starts in C++, previews the code typed and inserts it with its language", () => {
+  it("starts in C++, colours and numbers the code typed and inserts it with its language", () => {
     const { onSubmit, type, insert, language } = setup();
     expect(screen.getByRole("heading").textContent).toContain("Insert Code Block");
     expect(language().value).toBe("cpp");
     expect(insert().disabled).toBe(true);
-    type("int main() {}");
-    expect(screen.getByRole("img", { name: /preview/i }).getAttribute("src")).toMatch(
-      /^data:image\/svg/,
+    type("int main() {}\nreturn 0;");
+    // the field is its own preview: the code painted in its colours, its lines numbered
+    const painted = document.querySelector(".code-editor pre");
+    expect(painted.textContent).toBe("int main() {}return 0;");
+    expect([...painted.querySelectorAll("span")].some((span) => span.style.color !== "")).toBe(
+      true,
     );
+    expect(document.querySelector(".code-editor-gutter").textContent).toBe("12");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByRole("separator")).toBeNull();
     fireEvent.click(insert());
     expect(onSubmit).toHaveBeenCalledWith(
-      { source: "int main() {}", language: "cpp" },
+      { source: "int main() {}\nreturn 0;", language: "cpp" },
       expect.objectContaining({ svg: expect.stringContaining("<svg") }),
     );
   });
@@ -106,14 +112,11 @@ describe("CodeDialog", () => {
     expect(language().value).toBe("markdown");
   });
 
-  it("fills the window, closes from the X and sizes its preview, remembered apart from the table's", () => {
+  it("fills the window and closes from the X, remembered apart from the table's", () => {
     const first = setup({ initialCode: { source: "SELECT 1;", language: "sql" } });
     const backdrop = () => document.querySelector(".formula-dialog-backdrop");
     fireEvent.click(screen.getByRole("button", { name: "Fill the window" }));
     expect(backdrop().className).toContain("sheet-full");
-    fireEvent.keyDown(screen.getByRole("separator"), { key: "ArrowUp" });
-    const height = document.querySelector(".formula-dialog-preview").style.height;
-    expect(height).not.toBe("");
     expect(window.localStorage.getItem("codeDialogExpanded")).toBe("true");
     expect(window.localStorage.getItem("tableDialogExpanded")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -122,6 +125,5 @@ describe("CodeDialog", () => {
     cleanup();
     setup();
     expect(backdrop().className).toContain("sheet-full");
-    expect(document.querySelector(".formula-dialog-preview").style.height).toBe(height);
   });
 });
