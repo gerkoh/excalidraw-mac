@@ -144,6 +144,11 @@ If the MCP tools changed, also follow `.claude/skills/test-mcp/SKILL.md` after s
 If the security policy blocks a feature, fix the feature or allow the one thing it needs. Don't add
 `unsafe-eval` or inline scripts, or turn a fuse back on (see Security in `README.md`).
 
+New tests: before adding one that differs from a neighbour only in its input, check the code
+branches on that difference; if not, add a row to the existing test. A test must fail when the
+behaviour breaks and pass when only the internals change. `npm run test:strength` (or the
+Strength workflow) shows what a file's tests catch and miss.
+
 ## Merging
 
 When the work is done and tested, give the user a TL;DR: what changed, what was tested and the results, and
