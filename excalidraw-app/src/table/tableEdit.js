@@ -137,6 +137,35 @@ export const removeColumn = (draft, index) => {
   };
 };
 
+const moved = (list, from, to) => {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+};
+const within = (list, ...places) =>
+  places.every((at) => Number.isInteger(at) && at >= 0 && at < list.length);
+
+// The row at `from` taken out and put back at `to`, the rows between closing up.
+export const moveRow = (draft, from, to) =>
+  from === to || !within(draft.rows, from, to)
+    ? draft
+    : { ...draft, rows: moved(draft.rows, from, to) };
+
+// The same for a column, with its cells in every row and in the footer.
+export const moveColumn = (draft, from, to) => {
+  if (from === to || !within(draft.columns, from, to)) return draft;
+  return {
+    ...draft,
+    columns: moved(draft.columns, from, to),
+    rows: draft.rows.map((row) => ({
+      ...row,
+      cells: moved(row.cells, from, to),
+      ...(row.was && { was: moved(row.was, from, to) }),
+    })),
+    ...(draft.footer && { footer: moved(draft.footer, from, to) }),
+  };
+};
+
 export const setColumn = (draft, index, change) => {
   const before = draft.columns[index];
   const after = { ...before, ...change };

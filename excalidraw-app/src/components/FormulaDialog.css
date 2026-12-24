@@ -322,6 +322,49 @@
 
 .table-dialog-grid tbody th button {
   min-width: 34px;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* the dots a column is dragged by, in front of its name */
+.table-dialog-grid .table-dialog-grip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 3px;
+  border-color: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.table-dialog-grid .table-dialog-grip:hover,
+.table-dialog-grid .table-dialog-grip:focus-visible {
+  color: var(--fd-text);
+  border-color: var(--fd-accent);
+  outline: none;
+}
+
+/* a row or a column being dragged is faded, and a line shows where it will land */
+.table-dialog-grid tr.table-dialog-dragging > *,
+.table-dialog-grid th.table-dialog-dragging,
+.table-dialog-grid td.table-dialog-dragging {
+  opacity: 0.45;
+}
+
+.table-dialog-grid tr.table-dialog-drop-before > * {
+  box-shadow: inset 0 2px 0 var(--fd-accent);
+}
+
+.table-dialog-grid tr.table-dialog-drop-after > * {
+  box-shadow: inset 0 -2px 0 var(--fd-accent);
+}
+
+.table-dialog-grid .table-dialog-drop-before[data-column] {
+  box-shadow: inset 2px 0 0 var(--fd-accent);
+}
+
+.table-dialog-grid .table-dialog-drop-after[data-column] {
+  box-shadow: inset -2px 0 0 var(--fd-accent);
 }
 
 /* a highlighted row: its number filled in, its fields tinted as the row is in the picture */

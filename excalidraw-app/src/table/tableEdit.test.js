@@ -6,6 +6,8 @@ import {
   blankDraft,
   clipboardCells,
   fromDraft,
+  moveColumn,
+  moveRow,
   pasteCells,
   removeColumn,
   removeRow,
@@ -156,5 +158,41 @@ describe("pasting from a spreadsheet", () => {
     expect(wide.columns).toHaveLength(12);
     const tall = pasteCells(blankDraft(), 0, 0, Array(150).fill(["x"]));
     expect(tall.rows).toHaveLength(100);
+  });
+});
+
+describe("moving rows and columns", () => {
+  const table = normalizeTable({
+    columns: [{ name: "Account", type: "code" }, { name: "Member" }, { name: "Views" }],
+    rows: [
+      ["u-305", true, 1204],
+      ["u-104", false, 3],
+      ["u-219", true, 88],
+    ],
+    highlight: [1],
+    footer: ["Rule", "", "all"],
+  });
+
+  it("moves a row with its mark, the rows between closing up", () => {
+    const after = normalizeTable(fromDraft(moveRow(toDraft(table), 0, 2)));
+    expect(after.rows.map((row) => row[0])).toEqual(["u-104", "u-219", "u-305"]);
+    expect(after.highlight).toEqual([3]);
+    // a number that wasn't touched is still a number
+    expect(after.rows[2][2]).toBe(1204);
+  });
+
+  it("moves a column with its type, its cells and its footer cell", () => {
+    const after = normalizeTable(fromDraft(moveColumn(toDraft(table), 2, 0)));
+    expect(after.columns.map((column) => column.name)).toEqual(["Views", "Account", "Member"]);
+    expect(after.columns[1].type).toBe("code");
+    expect(after.rows[0]).toEqual([1204, "u-305", true]);
+    expect(after.footer).toEqual(["all", "Rule", ""]);
+  });
+
+  it("leaves the table as it is for a place it doesn't have", () => {
+    const draft = toDraft(table);
+    expect(moveRow(draft, 0, 3)).toBe(draft);
+    expect(moveRow(draft, 1, 1)).toBe(draft);
+    expect(moveColumn(draft, -1, 0)).toBe(draft);
   });
 });

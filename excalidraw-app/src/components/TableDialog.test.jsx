@@ -269,4 +269,56 @@ describe("TableDialog", () => {
     fireEvent.click(screen.getByLabelText("Footer row"));
     expect(screen.queryByText("Footer")).toBeNull();
   });
+
+  it("moves a row dragged by its number and a column dragged by its grip", async () => {
+    const { field, apply } = setup({ initialTable: accounts });
+    // jsdom lays nothing out: the pointer is over whatever the test says it is
+    const over = (node) => {
+      document.elementFromPoint = () => node;
+    };
+    const dragTo = (handle, target) => {
+      fireEvent.pointerDown(handle, { clientX: 10, clientY: 10, pointerId: 1 });
+      over(target);
+      fireEvent.pointerMove(handle, { clientX: 10, clientY: 60, pointerId: 1 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+      // the browser's click on the handle it was let go over
+      fireEvent.click(handle);
+    };
+    // row 1 dropped on row 2: they swap, and the drag isn't taken for a click on the number
+    dragTo(field("Highlight row 1"), field("Row 2, Account"));
+    expect(field("Row 1, Account").value).toBe("u-104");
+    expect(field("Highlight row 1").getAttribute("aria-pressed")).toBe("true");
+    expect(field("Highlight row 2").getAttribute("aria-pressed")).toBe("false");
+    // a click without a drag still marks the row
+    fireEvent.pointerDown(field("Highlight row 2"), { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(field("Highlight row 2"), { pointerId: 1 });
+    fireEvent.click(field("Highlight row 2"));
+    expect(field("Highlight row 2").getAttribute("aria-pressed")).toBe("true");
+    // the Views column dropped on the first column
+    dragTo(field("Move column 3"), field("Column 1 name"));
+    expect(field("Column 1 name").value).toBe("Views");
+    expect(field("Column 2 name").value).toBe("Account");
+    const [table] = await apply();
+    expect(table.columns.map((column) => column.name)).toEqual(["Views", "Account", "Member"]);
+    expect(table.rows).toEqual([
+      [3, "u-104", false],
+      [1204, "u-305", true],
+    ]);
+    delete document.elementFromPoint;
+  });
+
+  it("moves them from the keyboard too, the focus going along, and ⌘Z puts one back", () => {
+    const { field } = setup({ initialTable: accounts });
+    fireEvent.keyDown(field("Move column 1"), { key: "ArrowRight" });
+    expect(field("Column 2 name").value).toBe("Account");
+    expect(document.activeElement).toBe(field("Move column 2"));
+    fireEvent.keyDown(field("Highlight row 2"), { key: "ArrowUp", altKey: true });
+    expect(field("Row 1, Account").value).toBe("u-104");
+    expect(document.activeElement).toBe(field("Highlight row 1"));
+    // nowhere further to go
+    fireEvent.keyDown(field("Highlight row 1"), { key: "ArrowUp", altKey: true });
+    expect(field("Row 1, Account").value).toBe("u-104");
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    expect(field("Row 1, Account").value).toBe("u-305");
+  });
 });
