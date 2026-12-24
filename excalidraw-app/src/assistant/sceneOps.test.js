@@ -2525,3 +2525,134 @@ describe("labels that stick out of their shape", () => {
     expect(listed([{ ...shape, type: "diamond" }, words(fits)])).toEqual(["s"]);
   });
 });
+
+describe("any diagram laid out", () => {
+  const word = fc.constantFrom("load", "check", "store", "send", "retry", "user", "queue");
+  const label = fc.array(word, { minLength: 1, maxLength: 5 }).map((words) => words.join(" "));
+  const diagram = fc.integer({ min: 2, max: 8 }).chain((count) =>
+    fc.record({
+      nodes: fc.tuple(
+        ...Array.from({ length: count }, (_, at) =>
+          fc.record({
+            id: fc.constant(`n${at}`),
+            label,
+            shape: fc.constantFrom(undefined, undefined, "diamond", "ellipse"),
+            actor: fc.constantFrom(undefined, "user", "server"),
+            note: fc.constantFrom(undefined, undefined, "kept for a day"),
+            group: fc.constantFrom(undefined, undefined, "g0", "g1"),
+          }),
+        ),
+      ),
+      // forward only: from an earlier node to a later one
+      edges: fc.array(
+        fc
+          .tuple(fc.nat(count - 1), fc.nat(count - 1), fc.constantFrom(undefined, "then"))
+          .filter(([a, b]) => a < b)
+          .map(([a, b, words]) => ({ from: `n${a}`, to: `n${b}`, ...(words && { label: words }) })),
+        { maxLength: count * 2 },
+      ),
+      back: fc.option(
+        fc.tuple(fc.nat(count - 1), fc.nat(count - 1)).filter(([a, b]) => a > b),
+        {
+          nil: undefined,
+        },
+      ),
+      direction: fc.constantFrom("LR", "RL", "TB", "BT"),
+    }),
+  );
+  const tidy = (node) =>
+    Object.fromEntries(Object.entries(node).filter(([, value]) => value !== undefined));
+  const boxOfSpec = (spec) => ({ x: spec.x, y: spec.y, width: spec.width, height: spec.height });
+
+  rule(
+    "has a shape for every node and an arrow for every edge, set out the way it was asked",
+    [diagram],
+    ({ nodes, edges, back, direction }) => {
+      const loop = back ? [{ from: `n${back[0]}`, to: `n${back[1]}`, label: "again" }] : [];
+      const members = (id) => nodes.filter((node) => node.group === id).map((node) => node.id);
+      const groups = ["g0", "g1"]
+        .filter((id) => members(id).length)
+        .map((id) => ({ id, label: `Part ${id}`, nodes: members(id) }));
+      const plain = (node) => tidy({ ...node, group: undefined });
+      const spec = { nodes: nodes.map(plain), edges: [...edges, ...loop], groups, direction };
+      const specs = layoutDiagram(spec);
+      // the same diagram is laid out the same way every time
+      expect(layoutDiagram(spec)).toEqual(specs);
+      // (two people or more also get a key of their colours, which is not a node)
+      const wanted = new Set(nodes.map((node) => node.id));
+      const shapes = new Map(
+        specs.filter((each) => wanted.has(each.id)).map((each) => [each.id, each]),
+      );
+      const arrows = specs.filter((each) => each.type === "arrow");
+
+      expect([...shapes.keys()]).toEqual(nodes.map((node) => node.id));
+      // a part of the diagram is a frame around exactly its own nodes
+      expect(
+        specs
+          .filter((each) => each.type === "frame")
+          .map(({ id, label: title, children }) => ({ id, label: title, nodes: children })),
+      ).toEqual(groups);
+      for (const node of nodes) {
+        const shape = shapes.get(node.id);
+        expect(shape.type).toBe(node.shape ?? "rectangle");
+        // its words, wrapped and nothing else
+        expect(shape.label.replaceAll("\n", " ")).toBe(node.label);
+        for (const value of [shape.x, shape.y, shape.width, shape.height]) {
+          expect(Number.isFinite(value)).toBe(true);
+        }
+        const least = { rectangle: [140, 70], diamond: [170, 110], ellipse: [150, 80] }[shape.type];
+        const most = { rectangle: 300, diamond: 360, ellipse: 340 }[shape.type];
+        expect(shape.width).toBeGreaterThanOrEqual(least[0]);
+        expect(shape.width).toBeLessThanOrEqual(most);
+        expect(shape.height).toBeGreaterThanOrEqual(least[1]);
+        // people are told apart by colour: the same one for the same person
+        if (node.actor) expect(shape.fillStyle).toBe("solid");
+        else expect(shape.backgroundColor).toBeUndefined();
+        const note = specs.find((each) => each.id === `${node.id}-note`);
+        expect(Boolean(note)).toBe(Boolean(node.note));
+        if (note) expect(note.text.replaceAll("\n", " ")).toBe(node.note);
+      }
+      const colourOf = (actor) => [
+        ...new Set(
+          nodes
+            .filter((node) => node.actor === actor)
+            .map((node) => shapes.get(node.id).backgroundColor),
+        ),
+      ];
+      for (const actor of ["user", "server"]) expect(colourOf(actor).length).toBeLessThanOrEqual(1);
+      if (colourOf("user").length && colourOf("server").length) {
+        expect(colourOf("user")[0]).not.toBe(colourOf("server")[0]);
+      }
+
+      expect(
+        arrows.map(({ from, to, label: words }) => ({ from, to, ...(words && { label: words }) })),
+      ).toEqual(spec.edges);
+      // with no way back, every arrow points the way the diagram runs
+      if (!back) {
+        const along = direction === "LR" || direction === "RL" ? "x" : "y";
+        const size = along === "x" ? "width" : "height";
+        const forward = direction === "LR" || direction === "TB";
+        for (const edge of edges) {
+          const [from, to] = [shapes.get(edge.from), shapes.get(edge.to)];
+          if (forward) expect(to[along]).toBeGreaterThanOrEqual(from[along] + from[size]);
+          else expect(to[along] + to[size]).toBeLessThanOrEqual(from[along]);
+        }
+      }
+      // an arrow sent the long way round goes round the other nodes, not through them
+      for (const arrow of arrows.filter((each) => each.route)) {
+        const others = [...shapes.values()].filter(
+          (shape) => shape.id !== arrow.from && shape.id !== arrow.to,
+        );
+        arrow.route.slice(1).forEach((point, at) => {
+          for (const shape of others) {
+            expect(
+              segmentHitsBox(arrow.route[at], point, boxOfSpec(shape), 0),
+              `${arrow.id} through ${shape.id}`,
+            ).toBe(false);
+          }
+        });
+      }
+    },
+    { runs: 250 },
+  );
+});
