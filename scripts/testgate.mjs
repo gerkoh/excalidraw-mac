@@ -200,7 +200,14 @@ const main = () => {
     console.log(
       `\n${nothing.length} new test(s) catch nothing that other tests don't. Aim at one of these instead:`,
     );
-    for (const gap of gaps.slice(0, 15)) {
+    // the breaks nothing catches in the source beside those tests
+    const beside = new Set(
+      nothing
+        .map((test) => sourceOf(path.join(repo, test.file)))
+        .filter(Boolean)
+        .map((file) => path.relative(repo, file)),
+    );
+    for (const gap of gaps.filter((each) => beside.has(each.file)).slice(0, 15)) {
       console.log(`  ${gap.file}:${gap.line}  ${gap.what} -> ${gap.to}  | ${gap.code}`);
     }
     return 1;
