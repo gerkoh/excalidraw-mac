@@ -10,12 +10,12 @@ const defaultSocketPath = (env = process.env, home = os.homedir()) =>
   path.join(home, "Library", "Application Support", "excalidraw-mac", "mcp.sock");
 
 const NOT_RUNNING =
-  "excalidraw-mac is not running, or Claude edits are turned off " +
-  "(File → Allow Claude to Edit Drawings). Open the app, then try again.";
+  "excalidraw-mac is not running, or edits by AI assistants are turned off " +
+  "(File → Allow AI Assistants to Edit Drawings). Open the app, then try again.";
 
 const NOT_STARTED =
-  "excalidraw-mac was started but is not accepting Claude yet. If it is open, check " +
-  "File → Allow Claude to Edit Drawings, then try again.";
+  "excalidraw-mac was started but is not accepting AI assistants yet. If it is open, check " +
+  "File → Allow AI Assistants to Edit Drawings, then try again.";
 
 const APP_BUNDLE_ID = "com.geraldkoh.excalidrawmac";
 
@@ -61,7 +61,9 @@ const launchApp = (env = process.env, spawnProcess = spawn) => {
 const isNotListening = (err) => err?.code === "NOT_RUNNING";
 
 // One request per connection, so a restarted app is picked up without restarting the bridge.
-const sendOnce = (socketPath, method, params, { timeoutMs = 20000 } = {}) =>
+// `client` is the name the assistant gave when it connected ("claude-code", "codex-mcp-client"):
+// the app says who made an edit by it.
+const sendOnce = (socketPath, method, params, { timeoutMs = 20000, client } = {}) =>
   new Promise((resolve, reject) => {
     const socket = net.createConnection(socketPath);
     let buffer = "";
@@ -80,7 +82,7 @@ const sendOnce = (socketPath, method, params, { timeoutMs = 20000 } = {}) =>
 
     socket.setEncoding("utf8");
     socket.on("connect", () => {
-      socket.write(`${JSON.stringify({ id: 1, method, params })}\n`);
+      socket.write(`${JSON.stringify({ id: 1, method, params, ...(client && { client }) })}\n`);
     });
     socket.on("data", (chunk) => {
       buffer += chunk;
@@ -116,10 +118,10 @@ const callApp = async (
   socketPath,
   method,
   params,
-  { timeoutMs, launch = launchApp, startWaitMs = 20000, pollMs = 250 } = {},
+  { timeoutMs, client, launch = launchApp, startWaitMs = 20000, pollMs = 250 } = {},
 ) => {
   try {
-    return await sendOnce(socketPath, method, params, { timeoutMs });
+    return await sendOnce(socketPath, method, params, { timeoutMs, client });
   } catch (err) {
     if (!isNotListening(err) || !launch) throw err;
   }
@@ -128,7 +130,7 @@ const callApp = async (
   while (Date.now() < deadline) {
     await delay(pollMs);
     try {
-      return await sendOnce(socketPath, method, params, { timeoutMs });
+      return await sendOnce(socketPath, method, params, { timeoutMs, client });
     } catch (err) {
       if (!isNotListening(err)) throw err;
     }

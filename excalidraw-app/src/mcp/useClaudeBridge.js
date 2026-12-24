@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addBlankTab, closeTab, isBlankTab } from "../tabs/tabModel";
+import { assistantName } from "./assistantName.js";
 
 // The request handler (scene editing, diagram layout, formulas, graphs, code blocks) loads on
 // Claude's first request, so a launch without Claude never pays for it.
@@ -46,6 +47,8 @@ const useClaudeBridge = ({
   const configRef = useRef(config);
   // tabId -> "editing" while the marker shows, "leaving" while it fades out.
   const [claudeTabs, setClaudeTabs] = useState(() => new Map());
+  // tabId -> who made the edit the marker is for ("Claude", "Codex"), when it said who it is
+  const [editors, setEditors] = useState(() => new Map());
   const [flash, setFlash] = useState(null);
 
   useEffect(() => {
@@ -101,8 +104,15 @@ const useClaudeBridge = ({
   );
 
   const markClaudeEdit = useCallback(
-    (tabId, ids = []) => {
+    (tabId, ids = [], by = null) => {
       outline(tabId, ids);
+      setEditors((current) => {
+        if ((current.get(tabId) ?? null) === by) return current;
+        const next = new Map(current);
+        if (by) next.set(tabId, by);
+        else next.delete(tabId);
+        return next;
+      });
 
       const setStatus = (status) =>
         setClaudeTabs((current) => {
@@ -212,10 +222,16 @@ const useClaudeBridge = ({
     };
 
     const unsubscribe = window.electronAPI.onMcpRequest(
-      async (_event, { requestId, method, params }) => {
+      async (_event, { requestId, method, params, client }) => {
         try {
           const { handleMcpRequest } = await loadHandler();
-          const result = await handleMcpRequest(ctx, method, params);
+          // an edit made for this request is marked with who asked for it
+          const by = assistantName(client);
+          const asked = {
+            ...ctx,
+            markClaudeEdit: (tabId, ids) => markClaudeEdit(tabId, ids, by),
+          };
+          const result = await handleMcpRequest(asked, method, params);
           window.electronAPI.sendMcpResponse({ requestId, result });
         } catch (err) {
           window.electronAPI.sendMcpResponse({ requestId, error: err?.message ?? String(err) });
@@ -231,7 +247,7 @@ const useClaudeBridge = ({
     if (sessionLoaded) window.electronAPI.mcpReady?.();
   }, [sessionLoaded]);
 
-  return { apiReporter, claudeTabs, flash, endFlash, markClaudeEdit };
+  return { apiReporter, claudeTabs, editors, flash, endFlash, markClaudeEdit };
 };
 
 export default useClaudeBridge;

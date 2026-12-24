@@ -99,7 +99,7 @@ const createRendererRouter = ({
     return win;
   };
 
-  const ask = (win, method, params) =>
+  const ask = (win, method, params, client) =>
     new Promise((resolve, reject) => {
       const requestId = nextRequestId++;
       const webContentsId = win.webContents.id;
@@ -111,7 +111,12 @@ const createRendererRouter = ({
       pending.set(requestId, { resolve, reject, timer, webContentsId });
       whenReady(webContentsId).then(() => {
         if (!pending.has(requestId) || win.isDestroyed()) return;
-        win.webContents.send("mcp-request", { requestId, method, params });
+        win.webContents.send("mcp-request", {
+          requestId,
+          method,
+          params,
+          ...(client && { client }),
+        });
       });
     });
 
@@ -131,7 +136,8 @@ const createRendererRouter = ({
       ? { ...result, tabId: toGlobalTabId(win.webContents.id, result.tabId) }
       : result;
 
-  const route = async (method, params = {}) => {
+  // `client` is the name the assistant gave itself; the window shows it on the tab it edits.
+  const route = async (method, params = {}, client = undefined) => {
     if (!MCP_METHODS.includes(method)) throw new Error(`Unknown method "${method}".`);
 
     if (liveWindows().length === 0) {
@@ -152,7 +158,7 @@ const createRendererRouter = ({
       const focused = getFocusedWindow();
       const perWindow = await Promise.all(
         windows.map(async (win, index) => {
-          const { tabs } = await ask(win, "list_tabs", {});
+          const { tabs } = await ask(win, "list_tabs", {}, client);
           return tabs.map((tab) => ({
             ...tab,
             tabId: toGlobalTabId(win.webContents.id, tab.tabId),
@@ -189,7 +195,7 @@ const createRendererRouter = ({
       const { fileName, ...rest } = forwarded;
       forwarded = { ...rest, filePath: await pickSavePath(fileName) };
     }
-    const result = await ask(win, method, forwarded);
+    const result = await ask(win, method, forwarded, client);
 
     // The window renders the image; only main writes files (see electron/mcpExport.js).
     if (method === "export_image") {
@@ -238,9 +244,11 @@ const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) =
       reply(socket, { id: null, error: { message: "Malformed request." } });
       return;
     }
-    const { id, method, params } = request ?? {};
+    const { id, method, params, client } = request ?? {};
     try {
-      const result = await handle(method, params ?? {});
+      // a name is a short line of words, whatever was sent
+      const by = typeof client === "string" ? client.slice(0, 80) : undefined;
+      const result = await handle(method, params ?? {}, by);
       reply(socket, { id, result });
     } catch (err) {
       reply(socket, { id, error: { message: err?.message ?? String(err) } });
@@ -307,13 +315,15 @@ const createMcpSocketServer = ({ net, fs, socketPath, handle, log = console }) =
     if (server) return;
     // Never take over a socket another running copy still answers on.
     if (await isAnsweredElsewhere()) {
-      throw new Error("Another copy of excalidraw-mac is already accepting Claude connections.");
+      throw new Error(
+        "Another copy of excalidraw-mac is already accepting connections from AI assistants.",
+      );
     }
     removeLeftoverSocket();
     await new Promise((resolve, reject) => {
       const next = net.createServer(onConnection);
       next.once("error", (err) => {
-        log.error("[mcp] Could not open the Claude connection socket:", err);
+        log.error("[mcp] Could not open the socket AI assistants connect to:", err);
         reject(err);
       });
       next.listen(socketPath, () => {

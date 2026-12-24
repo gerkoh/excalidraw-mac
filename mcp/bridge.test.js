@@ -50,6 +50,21 @@ describe("socketClient", () => {
     await expect(callApp(socketPath, "read_drawing_json", {})).rejects.toThrow("No tab with id");
   });
 
+  it("tells the app who is asking, when the assistant gave its name", async () => {
+    const handle = vi.fn(async () => "ok");
+    server = createMcpSocketServer({ net, fs, socketPath, handle });
+    await server.start();
+    await callApp(socketPath, "list_tabs", {}, { client: "codex-mcp-client" });
+    expect(handle).toHaveBeenLastCalledWith("list_tabs", {}, "codex-mcp-client");
+    await callApp(socketPath, "list_tabs", {});
+    expect(handle).toHaveBeenLastCalledWith("list_tabs", {}, undefined);
+    // a name is a short line, whatever is sent in its place
+    await callApp(socketPath, "list_tabs", {}, { client: "x".repeat(500) });
+    expect(handle.mock.lastCall[2]).toHaveLength(80);
+    await callApp(socketPath, "list_tabs", {}, { client: { name: "not words" } });
+    expect(handle.mock.lastCall[2]).toBeUndefined();
+  });
+
   it("says the app is not running when nothing listens and starting it is off", async () => {
     await expect(callApp(socketPath, "list_tabs", {}, { launch: null })).rejects.toThrow(
       NOT_RUNNING,

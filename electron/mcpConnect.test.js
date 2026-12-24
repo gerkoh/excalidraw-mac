@@ -27,7 +27,15 @@ describe("buildConnectionInfo", () => {
         "/Applications/excalidraw-mac.app/Contents/MacOS/excalidraw-mac " +
         "/Applications/excalidraw-mac.app/Contents/Resources/mcp/excalidraw-mac-mcp.cjs",
     );
-    expect(JSON.parse(info.desktopConfig).mcpServers["excalidraw-mac"]).toEqual({
+    // Codex takes the same, with its own flag for the environment
+    expect(info.codexCommand).toBe(
+      "codex mcp add excalidraw-mac " +
+        "--env 'EXCALIDRAW_MAC_SOCKET=/Users/me/Library/Application Support/excalidraw-mac/mcp.sock' " +
+        "--env ELECTRON_RUN_AS_NODE=1 -- " +
+        "/Applications/excalidraw-mac.app/Contents/MacOS/excalidraw-mac " +
+        "/Applications/excalidraw-mac.app/Contents/Resources/mcp/excalidraw-mac-mcp.cjs",
+    );
+    expect(JSON.parse(info.jsonConfig).mcpServers["excalidraw-mac"]).toEqual({
       command: info.command,
       args: info.args,
       env: info.env,

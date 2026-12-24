@@ -222,6 +222,14 @@ describe("createRendererRouter", () => {
       method: "read_drawing_json",
       params: { tabId: "tab-1" },
     });
+    // who is asking goes to the window with the request
+    await router.route("read_drawing_json", { tabId: "w7:tab-1" }, "codex-mcp-client");
+    expect(windows[0].webContents.send).toHaveBeenLastCalledWith("mcp-request", {
+      requestId: expect.any(Number),
+      method: "read_drawing_json",
+      params: { tabId: "tab-1" },
+      client: "codex-mcp-client",
+    });
     expect(await router.route("new_tab")).toEqual({ tabId: "w9:tab-5" });
   });
 

@@ -70,7 +70,7 @@ const noDrawingError = (filePath) => ({
   title: `"${path.basename(filePath)}" has no drawing inside`,
   content:
     "Only images that carry their drawing can be opened: ones exported from Excalidraw with " +
-    '"Embed scene" on, or by Claude\'s export_image.',
+    '"Embed scene" on, or by an assistant\'s export_image.',
 });
 
 const missingFileError = (filePath) => ({

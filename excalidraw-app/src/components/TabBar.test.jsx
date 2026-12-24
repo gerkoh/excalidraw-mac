@@ -8,13 +8,14 @@ const tabs = [
   { id: "tab-3", filePath: null, initialFilePath: null, dirty: false },
 ];
 
-const renderBar = (claudeTabs) =>
+const renderBar = (claudeTabs, editors) =>
   render(
     <TabBar
       theme="dark"
       tabs={tabs}
       activeId="tab-1"
       claudeTabs={claudeTabs}
+      editors={editors}
       trafficLights
       onSelect={vi.fn()}
       onClose={vi.fn()}
@@ -131,17 +132,26 @@ describe("TabBar", () => {
     expect(bar.dataset.shortcuts).toBe("false");
   });
 
-  it("marks the tabs Claude just edited, for sight and for screen readers", () => {
-    renderBar(new Map([["tab-2", "editing"]]));
+  it("marks the tabs an assistant just edited, for sight and for screen readers", () => {
+    renderBar(new Map([["tab-2", "editing"]]), new Map([["tab-2", "Codex"]]));
+    // by the name it gave itself
     expect(
-      screen.getByRole("tab", { name: /^notes\s*\(edited\)\s*\(Claude edited\)$/ }),
+      screen.getByRole("tab", { name: /^notes\s*\(edited\)\s*\(Codex edited\)$/ }),
     ).toBeTruthy();
+    expect(document.querySelector(".drawing-tab-claude").title).toBe("Codex edited this drawing");
     expect(screen.getByRole("tab", { name: "plan" })).toBeTruthy();
     expect(document.querySelectorAll(".drawing-tab-claude")).toHaveLength(1);
     expect(document.querySelector(".drawing-tab-claude").dataset.leaving).toBeUndefined();
   });
 
-  it("keeps a leaving Claude marker on screen to fade, without the spoken note", () => {
+  it("says an AI assistant edited a tab when it didn't say who it is", () => {
+    renderBar(new Map([["tab-2", "editing"]]));
+    expect(
+      screen.getByRole("tab", { name: /^notes\s*\(edited\)\s*\(An AI assistant edited\)$/ }),
+    ).toBeTruthy();
+  });
+
+  it("keeps a leaving marker on screen to fade, without the spoken note", () => {
     renderBar(new Map([["tab-2", "leaving"]]));
     expect(screen.getByRole("tab", { name: /^notes\s*\(edited\)$/ })).toBeTruthy();
     expect(document.querySelector(".drawing-tab-claude").dataset.leaving).toBe("true");

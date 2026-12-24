@@ -3,6 +3,7 @@ import { MAX_TABS } from "../../../electron/tabSession.js";
 import { TITLE_BAR_HEIGHT, TRAFFIC_LIGHT_INSET } from "../../../electron/windowChrome.js";
 import { tabLabel } from "../tabs/tabModel";
 import "./TabBar.css";
+import { UNNAMED_ASSISTANT } from "../mcp/assistantName.js";
 
 // How long ⌘ is held on its own before the ⌘N badges appear.
 export const BADGE_DELAY_MS = 400;
@@ -52,7 +53,18 @@ const statusFor = (tab) => {
 // ⌘1…⌘8 match the tab's position; the window can hold at most MAX_TABS (8) tabs.
 const shortcutFor = (index) => (index < MAX_TABS ? `⌘${index + 1}` : null);
 
-const TabBar = ({ theme, tabs, activeId, claudeTabs, trafficLights, onSelect, onClose, onNew }) => {
+const TabBar = ({
+  theme,
+  tabs,
+  activeId,
+  claudeTabs,
+  // tabId -> the name of the assistant that made the edit, when it gave one
+  editors,
+  trafficLights,
+  onSelect,
+  onClose,
+  onNew,
+}) => {
   const [card, setCard] = useState(null);
   const hoverTimer = useRef(null);
 
@@ -150,6 +162,7 @@ const TabBar = ({ theme, tabs, activeId, claudeTabs, trafficLights, onSelect, on
           const shortcut = shortcutFor(index);
           // "editing" or "leaving" (fading out); the screen-reader note goes as the fade starts
           const claudeStatus = claudeTabs?.get(tab.id);
+          const editor = editors?.get(tab.id) ?? UNNAMED_ASSISTANT;
           return (
             <div
               key={tab.id}
@@ -179,6 +192,7 @@ const TabBar = ({ theme, tabs, activeId, claudeTabs, trafficLights, onSelect, on
                     className="drawing-tab-claude"
                     data-leaving={claudeStatus === "leaving" ? "true" : undefined}
                     aria-hidden="true"
+                    title={`${editor} edited this drawing`}
                   >
                     <SparkleIcon />
                   </span>
@@ -186,7 +200,7 @@ const TabBar = ({ theme, tabs, activeId, claudeTabs, trafficLights, onSelect, on
                 <span className="drawing-tab-label">{name}</span>
                 {tab.dirty && <span className="drawing-tab-sr"> (edited)</span>}
                 {claudeStatus === "editing" && (
-                  <span className="drawing-tab-sr"> (Claude edited)</span>
+                  <span className="drawing-tab-sr"> ({editor} edited)</span>
                 )}
               </button>
               {/* One slot: the unsaved dot, the close button on hover, the ⌘N badge while ⌘ is held. */}

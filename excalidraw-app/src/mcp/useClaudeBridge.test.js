@@ -56,6 +56,21 @@ describe("useClaudeBridge", () => {
     expect(window.electronAPI.sendMcpResponse).toHaveBeenCalledWith({ requestId: 1, result: 1500 });
   });
 
+  it("marks the tab with who edited it, by the name the assistant gave", async () => {
+    const { result } = setup();
+    const editAs = (client) =>
+      act(async () => onRequest(null, { requestId: 1, method: "x", params: {}, client }));
+    await editAs("codex-mcp-client");
+    expect(result.current.claudeTabs.get("tab-1")).toBe("editing");
+    expect(result.current.editors.get("tab-1")).toBe("Codex");
+    // the next edit is by someone else
+    await editAs("claude-code");
+    expect(result.current.editors.get("tab-1")).toBe("Claude");
+    // and one who didn't say
+    await edit();
+    expect(result.current.editors.get("tab-1")).toBe("An AI assistant");
+  });
+
   it("shows the Claude marker, fades it, then removes it", async () => {
     const { result } = setup();
     await edit();

@@ -631,6 +631,12 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
       3,
     );
     fs.rmSync(folder, { recursive: true });
+    // the tab it drew in says who did it, by the name this client gave when it connected
+    const editor = await evaluate(`
+      const marker = document.querySelector(".drawing-tab-claude");
+      return marker ? marker.title : "no marker";
+    `);
+    assert(editor === "smoke edited this drawing", `the tab's marker says: ${editor}`);
     const reply = replies.get(3).result;
     assert(reply && !reply.isError, JSON.stringify(replies.get(3)));
     const placed = JSON.parse(reply.content[0].text);

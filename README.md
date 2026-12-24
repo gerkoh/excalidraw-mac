@@ -37,14 +37,15 @@ Then launch with:
 npm start
 ```
 
-## Drawing with Claude
+## Drawing with an AI assistant
 
-Claude Code and Claude Desktop can read and draw in your open drawings over a local
-[MCP](https://modelcontextprotocol.io/) server, on your own Claude subscription. Ask Claude to
-"draw the architecture of this repo", "explain this" with part of a drawing selected, or "add a
-cache between these two services". The edits appear on the canvas as Claude makes them, are
-autosaved like your own, and each tool call is one ⌘Z undo step. A small icon before a tab's
-name shows which tabs Claude has edited.
+Any AI assistant that can use [MCP](https://modelcontextprotocol.io/) servers (Claude Code, Claude
+Desktop, Codex, Cursor and others) can read and draw in your open drawings over a local MCP
+server, on your own subscription to it. Ask it to "draw the architecture of this repo", "explain
+this" with part of a drawing selected, or "add a cache between these two services". The edits
+appear on the canvas as the assistant makes them, are autosaved like your own, and each tool call
+is one ⌘Z undo step. A small icon before a tab's name shows which tabs an assistant has edited,
+and says which one (by the name it gave when it connected) when you point at it.
 
 The demo at the top is a real Claude Desktop session ([full 68 s video](docs/demo.mp4)):
 
@@ -61,8 +62,12 @@ How it fits together, drawn by Claude in the app:
 ### Setup
 
 1. Install the app (see [Getting Started](#getting-started)).
-2. Choose **Help → Connect to Claude…**.
-3. For **Claude Code**, click **Copy Claude Code Command** and run it in a terminal. It looks like:
+2. Choose **Help → Connect an AI Assistant…**. It offers what your assistant needs, for this
+   copy of the app, ready to paste:
+   - **Copy JSON Config**: the `mcpServers` entry most assistants read from a settings file. For
+     Claude Desktop that is `~/Library/Application Support/Claude/claude_desktop_config.json`,
+     for Cursor `~/.cursor/mcp.json`. Add the entry and restart the assistant.
+   - **Copy Claude Code Command** or **Copy Codex Command**: run it in a terminal. It looks like:
 
    ```bash
    claude mcp add excalidraw-mac -e ELECTRON_RUN_AS_NODE=1 \
@@ -71,11 +76,16 @@ How it fits together, drawn by Claude in the app:
         /Applications/excalidraw-mac.app/Contents/Resources/mcp/excalidraw-mac-mcp.cjs
    ```
 
-   For **Claude Desktop**, click **Copy Claude Desktop Config**, add the entry to
-   `~/Library/Application Support/Claude/claude_desktop_config.json`, and restart Claude Desktop.
+   (`codex mcp add excalidraw-mac --env … -- …` is the same with Codex's flag.) An assistant with
+   another way of adding a server needs the same three things, all in the JSON: the command, its
+   arguments and its environment.
+
+Some assistants ask before each tool that changes a drawing. Codex does: in a chat it shows the
+call for you to approve, and its one-off `codex exec` mode, which can't ask, runs only the tools
+that read (tried with Codex CLI 0.180).
 
 The server runs on the app's own binary in Node mode, so no separate Node install is needed. If
-the app isn't running when Claude calls a tool, it is started.
+the app isn't running when an assistant calls a tool, it is started.
 
 ### Tools
 
@@ -83,7 +93,7 @@ the app isn't running when Claude calls a tool, it is started.
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `list_tabs`          | The open drawings: tab id, name, file path, unsaved changes, and your preferences for each                             |
 | `read_drawing_json`  | A drawing's elements, selection and view; a big drawing as an outline of slides, read one by one                       |
-| `view_drawing_image` | Renders the drawing, or one slide of it at a readable size, so Claude can check its own work                           |
+| `view_drawing_image` | Renders the drawing, or one slide of it at a readable size, so the assistant can check its own work                    |
 | `fit_view`           | The only tool that moves your view: fits given elements in the window; `highlight` outlines them                       |
 | `draw_diagram`       | Lays out boxes and arrows from nodes and edges (dagre), as a titled slide it can redraw in place                       |
 | `draw_table`         | Draws rows and columns as a slide: a comparison, steps with results, a timeline                                        |
@@ -100,7 +110,7 @@ the app isn't running when Claude calls a tool, it is started.
 | `export_image`       | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README                            |
 | `new_tab`            | Shows a blank Untitled tab: one that is already open, or a new one                                                     |
 | `close_tab`          | Closes an empty Untitled tab; refuses one with a file or any content                                                   |
-| `save_as`            | Saves an Untitled drawing into `defaultOpenDir` under a name Claude picks; it then autosaves                           |
+| `save_as`            | Saves an Untitled drawing into `defaultOpenDir` under a name the assistant picks; it then autosaves                    |
 | `open_file`          | Opens a `.excalidraw` file in a new tab, or switches to it if it is already open                                       |
 
 Each tool reads, writes or shows, and does only that. Nothing but `fit_view` moves your view, and the tools
@@ -109,19 +119,20 @@ hold no opinion on how much a slide should say.
 ### Your preferences
 
 How you like a drawing made (how many boxes on a slide, how few words, which way a flow runs) goes in
-`excalidraw.preferences.md`, in your own words, in the project folder where you run Claude Code. `list_tabs`
-hands it to Claude, which follows it. Each project can have its own.
+`excalidraw.preferences.md`, in your own words, in the project folder the assistant works in. `list_tabs`
+hands it to the assistant, which follows it. Each project can have its own.
 
 ### Turning it off
 
-Uncheck **File → Allow Claude to Edit Drawings**. The app closes the socket the MCP server
-connects to, so Claude's tool calls fail until you turn it back on. To remove the server
-entirely, run `claude mcp remove excalidraw-mac` or delete the entry from Claude Desktop's config.
+Uncheck **File → Allow AI Assistants to Edit Drawings**. The app closes the socket the MCP server
+connects to, so every assistant's tool calls fail until you turn it back on. To remove the server
+entirely, take it out of the assistant: `claude mcp remove excalidraw-mac`, `codex mcp remove
+excalidraw-mac`, or delete the entry from its settings file.
 
 ### How it works
 
 ```text
-Claude Code / Claude Desktop
+An MCP client (Claude Code, Claude Desktop, Codex, Cursor, …)
   │ MCP over stdio
   ▼
 mcp/server.cjs  (MCP server; holds no drawing state)
@@ -148,7 +159,7 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
 **View → Show Slides** (⌃⌘S, also in the ☰ menu), which opens a panel of thumbnails beside the canvas:
 
 - **Make slides**: press **+** in the panel (with part of the drawing selected, it makes a slide
-  around it), or draw a frame around something with the frame tool (`F`). Claude can too: ask it to
+  around it), or draw a frame around something with the frame tool (`F`). An assistant can too: ask it to
   turn a drawing into slides.
 - **Arrange them**: drag to reorder, double-click to rename, right-click to add after, duplicate,
   skip or delete. With
@@ -157,7 +168,7 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
   right-click them to skip or include them all, make a section of them, or delete them, and ⌫ deletes them.
   A slide moved in the list moves on the canvas too, when the deck is set out in its rows. **Tidy**, under
   the list, sets the slides out in their rows, fits labels that spill and puts loose items on their slide.
-- **Link**: give an element a link to another one (⌘K, **Link to object**, or ask Claude). While presenting,
+- **Link**: give an element a link to another one (⌘K, **Link to object**, or ask an assistant). While presenting,
   a click on it goes to the slide the other one is on, also when that slide is skipped. `R`, or the back button
   that appears in the controls, returns to where you clicked; any other key carries on with the show.
   In the drawing, a click on the element's link goes there too.
@@ -189,7 +200,7 @@ Every frame in a drawing is a slide. The feature stays out of the way until you 
 
 The order and skipped slides are saved in the drawing (`customData.slide` on each frame), so they
 travel with the file. Until you reorder, slides go in reading order: row by row, left to right.
-Presenting never changes the drawing or its saved scroll position, and Claude can keep editing
+Presenting never changes the drawing or its saved scroll position, and an assistant can keep editing
 meanwhile without moving the slide on screen.
 
 ## Architecture
@@ -293,11 +304,11 @@ sequenceDiagram
 | `excalidraw-app/src/utils/sceneUtils.js`     | renderer | Parse and serialize scenes (including the viewport, see #3 below)                                        |
 | `shared/newDrawingDefaults.mjs`              | both     | `newDrawingDefaults` rules: the launch check in main, the appState a blank tab starts with               |
 | `electron/config.js`                         | main     | Reads `config.json`: the schema, `~` expansion, and the launch check                                     |
-| `mcp/server.cjs`, `mcp/tools.cjs`            | MCP      | MCP server Claude starts over stdio; tool definitions and schemas                                        |
+| `mcp/server.cjs`, `mcp/tools.cjs`            | MCP      | MCP server an assistant starts over stdio; tool definitions and schemas                                  |
 | `mcp/socketClient.cjs`                       | MCP      | Connects to the app's Unix socket, and starts the app if it isn't running                                |
 | `mcp/imageFile.cjs`                          | MCP      | Reads the file `insert_image` names, checks it is an image by its first bytes, and sends its bytes       |
 | `electron/mcpBridge.js`                      | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                    |
-| `electron/mcpConnect.js`                     | main     | The command and config shown by Help → Connect to Claude…                                                |
+| `electron/mcpConnect.js`                     | main     | The commands and config shown by Help → Connect an AI Assistant…                                         |
 | `electron/mcpExport.js`                      | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |
 | `electron/mcpSave.js`                        | main     | Where `save_as` puts an Untitled drawing (`defaultOpenDir`, a free name)                                 |
 | `excalidraw-app/src/slides/`                 | renderer | Slides panel and presenting: slide order, thumbnails, the camera and the full-screen stage               |
@@ -348,7 +359,7 @@ The app window only ever shows its own `index.html`. Links in drawings, Excalidr
 A drawing can come from anyone, so the page that shows it gets as little power as possible. If a bug in Excalidraw or one of its dependencies ever let a drawing run code, it would still be held by these:
 
 - **Own scheme, with a Content Security Policy** (`electron/appProtocol.js`): the page is served from `excalidraw-app://bundle`, not `file://`. It runs only the app's own scripts (no inline scripts, no `eval`) and contacts only `libraries.excalidraw.com`. Embeds are limited to the sites Excalidraw supports. Tweets, Reddit posts and GitHub gists don't render, because they work by running those sites' scripts inside the page.
-- **Files** (`electron/fileAccess.js`): the page can read and write only drawings that were opened or saved through the app, Finder or Claude's tools, not any path it names.
+- **Files** (`electron/fileAccess.js`): the page can read and write only drawings that were opened or saved through the app, Finder or an assistant's tools, not any path it names.
 - **Permissions** (`electron/permissions.js`): the clipboard and full screen are allowed. Camera, microphone, location, notifications and devices are denied.
 - **Sandbox**: Electron's defaults (sandboxed, context-isolated, no Node in the page) are left on.
 - **Fuses** (`scripts/package.mjs`): the packaged app ignores `NODE_OPTIONS` and `--inspect`, and runs only its own, unmodified `app.asar`. `RunAsNode` stays on because the MCP bridge runs on the app's binary.
@@ -357,17 +368,17 @@ Excalidraw's font code uses `new Function` in three places, which the policy blo
 
 ### Configuration (`config.json`)
 
-| Option                       | Type    | Default | Description                                                                                                                                                    |
-| ---------------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `windowWidth`                | number  | 1512    | Window width in pixels on first launch (later launches reuse the last size, see below)                                                                         |
-| `windowHeight`               | number  | 982     | Window height in pixels on first launch (later launches reuse the last size, see below)                                                                        |
-| `autoSaveDebounceMs`         | number  | 2000    | Debounce delay in milliseconds before auto-saving                                                                                                              |
-| `autoSaveIntervalMs`         | number  | 30000   | Least time between auto-saves, and the longest an edit waits to be saved (0 = save after every pause)                                                          |
-| `defaultOpenDir`             | string  | (none)  | Default directory for file open/save dialogs (`~/` allowed); where Claude's `save_as` saves drawings; also where `export_image` writes if `exportDir` is unset |
-| `exportDir`                  | string  | (none)  | Folder for images from Claude's `export_image` (`~/` allowed), see [Exported images](#exported-images)                                                         |
-| `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back                                                                  |
-| `imageMaxSide`               | number  | 3840    | Longer side, in pixels, of an image Claude inserts with `insert_image`; a larger one is shrunk to this. Images you paste are shrunk to 1440 by Excalidraw      |
-| `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)                                                                       |
+| Option                       | Type    | Default | Description                                                                                                                                                          |
+| ---------------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `windowWidth`                | number  | 1512    | Window width in pixels on first launch (later launches reuse the last size, see below)                                                                               |
+| `windowHeight`               | number  | 982     | Window height in pixels on first launch (later launches reuse the last size, see below)                                                                              |
+| `autoSaveDebounceMs`         | number  | 2000    | Debounce delay in milliseconds before auto-saving                                                                                                                    |
+| `autoSaveIntervalMs`         | number  | 30000   | Least time between auto-saves, and the longest an edit waits to be saved (0 = save after every pause)                                                                |
+| `defaultOpenDir`             | string  | (none)  | Default directory for file open/save dialogs (`~/` allowed); where an assistant's `save_as` saves drawings; also where `export_image` writes if `exportDir` is unset |
+| `exportDir`                  | string  | (none)  | Folder for images from an assistant's `export_image` (`~/` allowed), see [Exported images](#exported-images)                                                         |
+| `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back                                                                        |
+| `imageMaxSide`               | number  | 3840    | Longer side, in pixels, of an image an assistant inserts with `insert_image`; a larger one is shrunk to this. Images you paste are shrunk to 1440 by Excalidraw      |
+| `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)                                                                             |
 
 `config.json` lives in the project folder. Set your options there before you build: `npm run compile` copies it into the app (`Contents/Resources/config.json`), so after changing it, rebuild and reinstall the DMG. With `npm start` the app reads the project file directly. The shipped file has no folder set (`"defaultOpenDir": ""`); put your own folder there.
 
@@ -392,17 +403,17 @@ On launch the saved bounds are used if the window's title bar would land on a co
 
 #### Exported images
 
-Claude's `export_image` writes into `exportDir` if it is set, otherwise into `defaultOpenDir`, and only if neither is set next to the drawing (the old behaviour). The folder is created if it's missing. If it can't be created or written to, the image goes next to the drawing instead and a warning is logged, so an export never fails because of this setting. The tool's result always holds the path actually written, so Claude reports the right location.
+An assistant's `export_image` writes into `exportDir` if it is set, otherwise into `defaultOpenDir`, and only if neither is set next to the drawing (the old behaviour). The folder is created if it's missing. If it can't be created or written to, the image goes next to the drawing instead and a warning is logged, so an export never fails because of this setting. The tool's result always holds the path actually written, so Claude reports the right location.
 
-The image is named after the drawing (`plan.excalidraw` → `plan.png`) or the `fileName` Claude passes. Since drawings from different folders share one export folder, a name is never taken over from another drawing: the app remembers (in electron-store as `exportSources`) which drawing wrote each image there. Re-exporting the same drawing replaces its image; if the name is held by another drawing's image, or by a file the app didn't write, the next free `plan-1.png`, `plan-2.png`, … is used. When the export folder is the drawing's own folder, the image is replaced as before.
+The image is named after the drawing (`plan.excalidraw` → `plan.png`) or the `fileName` the assistant passes. Since drawings from different folders share one export folder, a name is never taken over from another drawing: the app remembers (in electron-store as `exportSources`) which drawing wrote each image there. Re-exporting the same drawing replaces its image; if the name is held by another drawing's image, or by a file the app didn't write, the next free `plan-1.png`, `plan-2.png`, … is used. When the export folder is the drawing's own folder, the image is replaced as before.
 
-#### Drawings saved by Claude
+#### Drawings saved by an assistant
 
-Claude's `save_as` saves an Untitled drawing into `defaultOpenDir` (created if missing), under a file name Claude chooses, such as `Login flow.excalidraw`. From then on the drawing autosaves there like any saved drawing, and it is added to Open Recent. An existing file is never overwritten: if the name is taken, the next free `Login flow-1.excalidraw`, `Login flow-2.excalidraw`, … is used. Claude only names the file, never the folder. Without `defaultOpenDir` set, `save_as` fails and Claude asks you to save with ⌘S instead. A drawing that already has a file can't be saved again this way, since it autosaves already.
+An assistant's `save_as` saves an Untitled drawing into `defaultOpenDir` (created if missing), under a file name it chooses, such as `Login flow.excalidraw`. From then on the drawing autosaves there like any saved drawing, and it is added to Open Recent. An existing file is never overwritten: if the name is taken, the next free `Login flow-1.excalidraw`, `Login flow-2.excalidraw`, … is used. Claude only names the file, never the folder. Without `defaultOpenDir` set, `save_as` fails and Claude asks you to save with ⌘S instead. A drawing that already has a file can't be saved again this way, since it autosaves already.
 
 #### New drawing defaults
 
-`newDrawingDefaults` sets the style a **new blank tab** starts with (⌘T, the + button, a new window, or a blank tab Claude opens). It never touches a drawing you open or one restored from your last session: those keep the style saved in the file. Every key is optional, and a key you leave out keeps Excalidraw's own default, so with no block at all the app behaves exactly like stock Excalidraw. The example below lists every key with Excalidraw's own default (from the bundled `@excalidraw/excalidraw` 0.18.1), so it changes nothing; edit only the keys you want different.
+`newDrawingDefaults` sets the style a **new blank tab** starts with (⌘T, the + button, a new window, or a blank tab an assistant opens). It never touches a drawing you open or one restored from your last session: those keep the style saved in the file. Every key is optional, and a key you leave out keeps Excalidraw's own default, so with no block at all the app behaves exactly like stock Excalidraw. The example below lists every key with Excalidraw's own default (from the bundled `@excalidraw/excalidraw` 0.18.1), so it changes nothing; edit only the keys you want different.
 
 ```json
 "newDrawingDefaults": {
@@ -463,7 +474,7 @@ Unit tests never launch Electron or touch your real drawings or electron-store. 
 
 `npm run smoke` covers what they can't: it runs the packaged app from `dist/` (after `npm run build && npm run dmg`) and checks drawing, autosave, formulas, exports, tab restore, the MCP bridge and the protections in [#6](#6-security). It uses a copy of the app with throwaway data and drawings, so it is safe to run while your own app is open. The copy runs unseen (`--test-in-background`, see `electron/backgroundRun.js`): its window is transparent, never comes to the front and takes neither the keyboard nor the mouse, so you can keep working while it runs. `SMOKE_SHOW=1 npm run smoke` shows the window.
 
-`npm run try` runs the same kind of unseen copy to try a change by hand: `start [app]`, then `call <tool> '<json>'` for one of Claude's tools, `eval '<js>'` for code in the page, `click x y [2]`, `key Escape`, `shot file.png [selector]` for a picture of the page (not of the screen), `ask "…"` to put a request to a fresh Claude Code agent that has only this copy's tools (it prints the tools the agent used), and `stop`.
+`npm run try` runs the same kind of unseen copy to try a change by hand: `start [app]`, then `call <tool> '<json>'` for one of the MCP tools, `eval '<js>'` for code in the page, `click x y [2]`, `key Escape`, `shot file.png [selector]` for a picture of the page (not of the screen), `ask "…"` to put a request to a fresh Claude Code agent that has only this copy's tools (it prints the tools the agent used), and `stop`.
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, tests and the renderer build on every pull request and on pushes to `main`. Renovate only automerges once that check is green.
 

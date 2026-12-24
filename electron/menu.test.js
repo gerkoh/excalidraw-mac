@@ -80,7 +80,7 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.close).not.toHaveBeenCalled();
   });
 
-  it("has New, New Tab, Open…, Save, Close Tab, Close Window and the Claude toggle in the File menu", () => {
+  it("has New, New Tab, Open…, Save, Close Tab, Close Window and the assistants toggle in the File menu", () => {
     const { findMenu } = setup();
     expect(findMenu("File").submenu.map((item) => item.label ?? item.type)).toEqual([
       "New",
@@ -95,7 +95,7 @@ describe("buildMenuTemplate", () => {
       "Close Tab",
       "Close Window",
       "separator",
-      "Allow Claude to Edit Drawings",
+      "Allow AI Assistants to Edit Drawings",
     ]);
   });
 
@@ -510,21 +510,24 @@ describe("buildMenuTemplate: Claude", () => {
   const fileItem = (template, label) =>
     template.find((menu) => menu.label === "File").submenu.find((item) => item.label === label);
 
-  it("shows whether Claude may edit drawings, and passes the new choice on", () => {
+  it("shows whether assistants may edit drawings, and passes the new choice on", () => {
     const setClaudeEditsAllowed = vi.fn();
-    const on = fileItem(build({ setClaudeEditsAllowed }), "Allow Claude to Edit Drawings");
+    const on = fileItem(build({ setClaudeEditsAllowed }), "Allow AI Assistants to Edit Drawings");
     expect(on).toMatchObject({ type: "checkbox", checked: true, id: "allow-claude-edits" });
     on.click({ checked: false });
     expect(setClaudeEditsAllowed).toHaveBeenCalledWith(false);
 
-    const off = fileItem(build({ claudeEditsAllowed: false }), "Allow Claude to Edit Drawings");
+    const off = fileItem(
+      build({ claudeEditsAllowed: false }),
+      "Allow AI Assistants to Edit Drawings",
+    );
     expect(off.checked).toBe(false);
   });
 
-  it("offers Help → Connect to Claude…", () => {
+  it("offers Help → Connect an AI Assistant…", () => {
     const showConnectToClaude = vi.fn();
     const help = build({ showConnectToClaude }).find((menu) => menu.role === "help");
-    help.submenu.find((item) => item.label === "Connect to Claude…").click();
+    help.submenu.find((item) => item.label === "Connect an AI Assistant…").click();
     expect(showConnectToClaude).toHaveBeenCalledTimes(1);
   });
 });

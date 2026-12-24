@@ -1,6 +1,8 @@
 const path = require("path");
 
-// What Claude Code or Claude Desktop needs to start the MCP bridge for this copy of the app.
+// What an AI assistant needs to start the MCP bridge for this copy of the app: the program, its
+// arguments and its environment, as the JSON entry most assistants take in their settings and as
+// the one-line command for the two that have one (Claude Code, Codex).
 // Packaged, the bridge runs on the app's own binary in Node mode (no separate Node install);
 // from a source checkout, on the project's Node.
 const BUNDLED_BRIDGE = path.join("mcp", "excalidraw-mac-mcp.cjs");
@@ -25,21 +27,23 @@ const buildConnectionInfo = ({ isPackaged, execPath, resourcesPath, appDir, sock
     env.EXCALIDRAW_MAC_LAUNCH = JSON.stringify([execPath, appDir]);
   }
 
-  const envFlags = Object.entries(env)
-    .map(([key, value]) => `-e ${shellQuote(`${key}=${value}`)}`)
-    .join(" ");
-  const claudeCodeCommand = `claude mcp add excalidraw-mac ${envFlags} -- ${[command, ...args]
-    .map(shellQuote)
-    .join(" ")}`;
+  const envFlags = (flag) =>
+    Object.entries(env)
+      .map(([key, value]) => `${flag} ${shellQuote(`${key}=${value}`)}`)
+      .join(" ");
+  const program = [command, ...args].map(shellQuote).join(" ");
+  const claudeCodeCommand = `claude mcp add excalidraw-mac ${envFlags("-e")} -- ${program}`;
+  const codexCommand = `codex mcp add excalidraw-mac ${envFlags("--env")} -- ${program}`;
 
-  // The "mcpServers" entry for claude_desktop_config.json.
-  const desktopConfig = JSON.stringify(
+  // The "mcpServers" entry: the shape Claude Desktop, Cursor and most other assistants read
+  // from their settings file.
+  const jsonConfig = JSON.stringify(
     { mcpServers: { "excalidraw-mac": { command, args, env } } },
     null,
     2,
   );
 
-  return { command, args, env, claudeCodeCommand, desktopConfig };
+  return { command, args, env, claudeCodeCommand, codexCommand, jsonConfig };
 };
 
 module.exports = { buildConnectionInfo, shellQuote };

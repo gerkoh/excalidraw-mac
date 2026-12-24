@@ -136,7 +136,7 @@ const buildMenuTemplate = ({
         // Off closes the socket the Claude MCP bridge connects to.
         {
           id: "allow-claude-edits",
-          label: "Allow Claude to Edit Drawings",
+          label: "Allow AI Assistants to Edit Drawings",
           type: "checkbox",
           checked: claudeEditsAllowed,
           click: (item) => setClaudeEditsAllowed(item.checked),
@@ -252,7 +252,7 @@ const buildMenuTemplate = ({
     },
     {
       role: "help",
-      submenu: [{ label: "Connect to Claude…", click: () => showConnectToClaude() }],
+      submenu: [{ label: "Connect an AI Assistant…", click: () => showConnectToClaude() }],
     },
   ];
 };

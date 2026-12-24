@@ -556,7 +556,10 @@ const syncMcpServer = async () => {
     if (claudeEditsAllowed()) await mcpServer.start();
     else await mcpServer.stop();
   } catch (err) {
-    console.error("[main] Claude connection unavailable, retrying:", err.message);
+    console.error(
+      "[main] The socket AI assistants connect to is unavailable, retrying:",
+      err.message,
+    );
     if (claudeEditsAllowed()) mcpRetryTimer = setTimeout(syncMcpServer, MCP_RETRY_MS);
   }
 };
@@ -578,21 +581,23 @@ const showConnectToClaude = async () => {
   const parent = BrowserWindow.getFocusedWindow() ?? undefined;
   const { response } = await dialog.showMessageBox(parent, {
     type: "info",
-    message: "Connect Claude to excalidraw-mac",
+    message: "Connect an AI assistant to excalidraw-mac",
     detail:
-      "Claude Code or Claude Desktop can then read and draw in your open tabs. " +
-      "Changes are autosaved like your own, and ⌘Z undoes them.\n\n" +
-      "Claude Code: paste the copied command into a terminal.\n" +
-      "Claude Desktop: add the copied entry to claude_desktop_config.json, then restart it." +
+      "Any assistant that can use MCP servers (Claude, Codex, Cursor and others) can then " +
+      "read and draw in your open tabs. Changes are autosaved like your own, and ⌘Z undoes " +
+      "them.\n\n" +
+      "JSON config: add the copied entry to the assistant's MCP settings (for Claude Desktop, " +
+      "claude_desktop_config.json; for Cursor, mcp.json), then restart it.\n" +
+      "Claude Code or Codex: paste the copied command into a terminal." +
       (claudeEditsAllowed()
         ? ""
-        : "\n\nClaude edits are off: turn on File → Allow Claude to Edit Drawings."),
-    buttons: ["Copy Claude Code Command", "Copy Claude Desktop Config", "Close"],
+        : "\n\nEdits by assistants are off: turn on File → Allow AI Assistants to Edit Drawings."),
+    buttons: ["Copy JSON Config", "Copy Claude Code Command", "Copy Codex Command", "Close"],
     defaultId: 0,
-    cancelId: 2,
+    cancelId: 3,
   });
-  if (response === 0) clipboard.writeText(info.claudeCodeCommand);
-  if (response === 1) clipboard.writeText(info.desktopConfig);
+  const copied = [info.jsonConfig, info.claudeCodeCommand, info.codexCommand][response];
+  if (copied) clipboard.writeText(copied);
 };
 
 // export_image: into config exportDir / defaultOpenDir (read per export, like the dialogs),
@@ -757,7 +762,7 @@ app.whenReady().then(async () => {
     net,
     fs,
     socketPath: mcpSocketPath(),
-    handle: (method, params) => mcpRouter.route(method, params),
+    handle: (method, params, client) => mcpRouter.route(method, params, client),
   });
   syncMcpServer();
 

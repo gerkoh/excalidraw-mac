@@ -100,7 +100,9 @@ const createServer = ({
       async (args) => {
         try {
           const params = tool.prepare ? await tool.prepare(args ?? {}) : (args ?? {});
-          const result = await call(socketPath, tool.name, params);
+          // who is asking, as it named itself when it connected
+          const client = server.server.getClientVersion()?.name;
+          const result = await call(socketPath, tool.name, params, client ? { client } : {});
           return toToolResult(tool, withPreferences(tool, result));
         } catch (err) {
           return toToolError(err);

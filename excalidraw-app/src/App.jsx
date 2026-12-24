@@ -352,6 +352,7 @@ export default function App() {
           tabs={session.tabs}
           activeId={session.activeId}
           claudeTabs={claude.claudeTabs}
+          editors={claude.editors}
           trafficLights={!fullScreen}
           onSelect={selectTab}
           onClose={closeTabById}
