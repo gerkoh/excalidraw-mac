@@ -532,6 +532,47 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
         assert(Math.abs(now.preview - before.preview - 80) <= 3, JSON.stringify({ before, now }));
         return true;
       });
+      // a row dragged by its number, and a column by its grip, land where they are let go
+      const middle = (label) =>
+        evaluate(`
+        const box = document
+          .querySelector(".table-dialog [aria-label=\\"${label}\\"]")
+          .getBoundingClientRect();
+        return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+      `);
+      const mouse = (type, at) =>
+        send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+      const dragOnto = async (handle, target) => {
+        const from = await middle(handle);
+        const to = await middle(target);
+        await mouse("mousePressed", from);
+        await mouse("mouseMoved", { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+        await mouse("mouseMoved", to);
+        await mouse("mouseReleased", to);
+      };
+      const valueOf = (label) =>
+        evaluate(
+          `return document.querySelector(".table-dialog [aria-label=\\"${label}\\"]").value`,
+        );
+      await dragOnto("Highlight row 1", "Row 3, Account");
+      await until("the first row to be the last", async () => {
+        const first = await valueOf("Row 1, Account");
+        const last = await valueOf("Row 3, Account");
+        assert(first === "u-104" && last === "u-305", JSON.stringify({ first, last }));
+        return true;
+      });
+      await dragOnto("Move column 1", "Column 2 name");
+      await until("the first column to be the second", async () => {
+        const second = await valueOf("Column 2 name");
+        assert(second === "Account", second);
+        return true;
+      });
+      await dragOnto("Move column 2", "Column 1 name");
+      await until("the column to be back", async () => {
+        const first = await valueOf("Column 1 name");
+        assert(first === "Account", first);
+        return true;
+      });
       await evaluate(`
       const field = document.querySelector(".table-dialog [aria-label=\\"Row 1, Account\\"]");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "u-edited");
