@@ -104,8 +104,13 @@ export const loadImage = async (
   let size = storedSize(own, maxSide);
   let blob = size.width === own.width ? original : await redraw(bitmap, size, mimeType);
   // still too heavy for the drawing's file: smaller, until it fits
-  while (blob.size > maxBytes) {
-    if (Math.max(size.width, size.height) <= SMALLEST_SIDE) {
+  // It ends when the picture is tiny. It also ends after as many steps as that can take from
+  // this size, so that nothing that goes wrong with a step (a redraw that comes back larger)
+  // can keep it going, making picture after picture, until the app runs out of memory.
+  const longest = Math.max(size.width, size.height, SMALLEST_SIDE + 1);
+  const mostSteps = Math.ceil(Math.log(SMALLEST_SIDE / longest) / Math.log(SHRINK_STEP)) + 1;
+  for (let step = 0; blob.size > maxBytes; step += 1) {
+    if (step >= mostSteps || Math.max(size.width, size.height) <= SMALLEST_SIDE) {
       bitmap.close?.();
       throw new Error("The image is too detailed to keep under 4 MB. Save it as a JPEG first.");
     }

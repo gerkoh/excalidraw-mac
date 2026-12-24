@@ -93,4 +93,17 @@ describe("loadImage", () => {
       /too detailed/,
     );
   });
+
+  it("gives up after the steps shrinking can take, when a redraw never comes back lighter", async () => {
+    const deps = picture(4000, 2000);
+    // from 3840 wide, fourteen steps of a fifth off reach the smallest size
+    await expect(loadImage("AAAA", "image/png", { ...deps, maxBytes: 10 })).rejects.toThrow(
+      /too detailed/,
+    );
+    expect(deps.redraw.mock.calls.length).toBeLessThanOrEqual(15);
+    expect(deps.redraw.mock.calls.length).toBeGreaterThanOrEqual(12);
+    const sides = deps.redraw.mock.calls.map(([, size]) => size.width);
+    expect(sides.at(-1)).toBeLessThanOrEqual(256);
+    expect(sides.at(-2)).toBeGreaterThan(256);
+  });
 });
