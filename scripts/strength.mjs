@@ -1,37 +1,32 @@
-// Reads Stryker's report (npm run test:strength) and says how strong the tests are:
-//   caught    the share of small breaks ("mutants") some test notices
+// Reads Stryker's reports (npm run test:strength, or the Strength workflow) and says how
+// strong the tests are:
+//   caught    the share of small breaks ("mutants") that an assertion notices
 //   gaps      the breaks no test notices, by line: what a new test should aim at
 //   tests     which tests are the only one to catch something (essential), which catch only
 //             what others also catch (redundant), and which catch nothing
 //
-// A test is judged only on the files that were mutated: one that catches nothing here may
-// be testing something else. Deterministic for a commit and a set of mutants.
+// A test is judged only on the files that were mutated: one that looks redundant here may be
+// testing something else, so trust a verdict only for a file's own tests. The same commit
+// and the same mutants give the same answer every time.
 //
-//   node scripts/strength.mjs [report.json] [--gaps 20] [--tests] [--json]
+//   node scripts/strength.mjs [report.json ...] [--gaps 20] [--tests] [--markdown] [--json]
+// With no report named, every report in reports/strength/ is read.
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const args = process.argv.slice(2);
-const flag = (name, fallback) => {
-  const at = args.indexOf(`--${name}`);
-  return at === -1 ? fallback : (args[at + 1] ?? true);
-};
-const reportPath =
-  args.find((arg) => !arg.startsWith("--") && arg.endsWith(".json")) ??
-  "reports/strength/mutation.json";
-const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+const REPORTS = "reports/strength";
 
-// every test in the report, by its id
-const tests = new Map();
-for (const [file, { tests: list }] of Object.entries(report.testFiles ?? {})) {
-  for (const test of list) tests.set(test.id, { ...test, file });
-}
-
-export const analyse = (files) => {
-  const out = { files: [], tests: new Map(), mutants: 0 };
-  const kills = new Map(); // test id -> Set of mutant keys
+export const analyse = (report) => {
+  const tests = new Map();
+  for (const [file, { tests: list }] of Object.entries(report.testFiles ?? {})) {
+    for (const test of list) tests.set(test.id, { ...test, file });
+  }
+  const out = { files: [], tests: [] };
+  const kills = new Map(); // test id -> Set of mutants it catches
   const reaches = new Map(); // test id -> how many mutants it runs
-  const killers = new Map(); // mutant key -> [test ids]
-  for (const [file, { mutants, source }] of Object.entries(files)) {
+  const killers = new Map(); // mutant -> the tests that catch it
+  for (const [file, { mutants, source }] of Object.entries(report.files ?? {})) {
     const lines = source?.split("\n") ?? [];
     const count = (status) => mutants.filter((mutant) => mutant.status === status).length;
     const gaps = [];
@@ -56,20 +51,21 @@ export const analyse = (files) => {
       }
     }
     const killed = count("Killed");
+    // a break that only hangs the code is noticed, but by no assertion: counted apart
     const timeout = count("Timeout");
-    // a break that hangs the code is noticed, but by no assertion: counted apart
-    const judged = killed + timeout + count("Survived") + count("NoCoverage");
+    const survived = count("Survived");
+    const unreached = count("NoCoverage");
+    const judged = killed + timeout + survived + unreached;
     out.files.push({
       file,
       mutants: judged,
       killed,
       timeout,
-      survived: count("Survived"),
-      unreached: count("NoCoverage"),
-      caught: judged ? Math.round((killed / judged) * 1000) / 10 : 100,
+      survived,
+      unreached,
+      caught: judged ? Math.round((killed / judged) * 1000) / 10 : null,
       gaps: gaps.sort((a, b) => a.line - b.line),
     });
-    out.mutants += judged;
   }
   // what must stay: a test that is the only one to catch something
   const essential = new Set();
@@ -94,64 +90,120 @@ export const analyse = (files) => {
   for (const id of new Set([...reaches.keys(), ...kills.keys()])) {
     const test = tests.get(id) ?? { name: id, file: "?" };
     const caught = kills.get(id)?.size ?? 0;
-    out.tests.set(id, {
-      ...test,
+    let verdict = "catches nothing";
+    if (essential.has(id)) verdict = "essential";
+    else if (kept.has(id)) verdict = "needed";
+    else if (caught > 0) verdict = "redundant";
+    out.tests.push({
+      name: test.name,
+      file: test.file,
       reaches: reaches.get(id) ?? 0,
       catches: caught,
-      verdict: essential.has(id)
-        ? "essential"
-        : kept.has(id)
-          ? "kept"
-          : caught > 0
-            ? "redundant"
-            : "catches nothing",
+      verdict,
     });
   }
   return out;
 };
 
-const main = () => {
-  const result = analyse(report.files);
-  if (flag("json")) {
-    console.log(JSON.stringify({ ...result, tests: [...result.tests.values()] }, null, 2));
-    return;
-  }
+// the tests written for a source file: the test file beside it
+const ownTests = (result, file) => {
+  const stem = file.replace(/\.(js|jsx|mjs|cjs)$/, "");
+  return result.tests.filter((test) => test.file.replace(/\.test\.(js|jsx)$/, "") === stem);
+};
+const tally = (list) => {
+  const of = (verdict) => list.filter((test) => test.verdict === verdict).length;
+  return `${list.length} tests: ${of("essential")} essential, ${of("needed")} more needed, ${of("redundant")} redundant, ${of("catches nothing")} catch nothing`;
+};
+const scoreLine = (file) =>
+  file.caught === null
+    ? "nothing to break"
+    : `${file.caught}% of ${file.mutants} breaks caught by an assertion; ${file.survived} reached and missed; ${file.unreached} never run; ${file.timeout} only hang`;
+
+export const asText = (result, { gaps = 0, tests = false } = {}) => {
+  const out = [];
   for (const file of result.files) {
-    console.log(
-      `${file.file}\n  ${file.caught}% of ${file.mutants} breaks caught by an assertion ` +
-        `(${file.killed}); ${file.timeout} only hang; ${file.survived} reached and missed; ` +
-        `${file.unreached} never run`,
-    );
-  }
-  const byFile = Map.groupBy([...result.tests.values()], (test) => test.file);
-  console.log("\ntests, judged on the files above:");
-  for (const [file, list] of byFile) {
-    const tally = (verdict) => list.filter((test) => test.verdict === verdict).length;
-    console.log(
-      `  ${file}: ${list.length} reach them; ${tally("essential")} essential, ` +
-        `${tally("kept")} more needed, ${tally("redundant")} redundant, ` +
-        `${tally("catches nothing")} catch nothing`,
-    );
-  }
-  if (flag("tests")) {
-    for (const test of [...result.tests.values()].sort((a, b) => a.catches - b.catches)) {
-      if (test.verdict === "essential" || test.verdict === "kept") continue;
-      console.log(
-        `    ${test.verdict.padEnd(16)} ${String(test.catches).padStart(4)}  ${test.file.split("/").pop()} > ${test.name.slice(0, 90)}`,
-      );
+    out.push(file.file, `  ${scoreLine(file)}`);
+    const own = ownTests(result, file.file);
+    if (own.length) out.push(`  its own ${tally(own)}`);
+    if (tests) {
+      for (const test of own.filter(
+        (each) => each.verdict === "redundant" || each.verdict === "catches nothing",
+      )) {
+        out.push(
+          `    ${test.verdict.padEnd(16)} ${String(test.catches).padStart(4)}  ${test.name.slice(0, 100)}`,
+        );
+      }
     }
-  }
-  const show = Number(flag("gaps", 0));
-  if (show) {
-    for (const file of result.files) {
-      console.log(`\ngaps in ${file.file} (${file.gaps.length}), first ${show}:`);
-      for (const gap of file.gaps.slice(0, show)) {
-        console.log(
-          `  line ${String(gap.line).padStart(4)}  ${gap.what.padEnd(22)} -> ${gap.to.padEnd(28)} | ${gap.code}`,
+    if (gaps) {
+      out.push(`  gaps (${file.gaps.length}), first ${Math.min(gaps, file.gaps.length)}:`);
+      for (const gap of file.gaps.slice(0, gaps)) {
+        out.push(
+          `    line ${String(gap.line).padStart(4)}  ${gap.what.padEnd(22)} -> ${gap.to.padEnd(28)} | ${gap.code}`,
         );
       }
     }
   }
+  return out.join("\n");
 };
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+const cell = (text) => String(text).replaceAll("|", "\\|").replaceAll("`", "'");
+export const asMarkdown = (result, { gaps = 0 } = {}) => {
+  const out = ["| File | Caught | Missed | Never run | Its own tests |", "|---|---|---|---|---|"];
+  for (const file of result.files) {
+    const own = ownTests(result, file.file);
+    const redundant = own.filter((test) => test.verdict === "redundant").length;
+    out.push(
+      `| \`${file.file}\` | ${file.caught === null ? "–" : `${file.caught}% of ${file.mutants}`} | ${file.survived} | ${file.unreached} | ${own.length ? `${own.length}, ${redundant} redundant` : "none beside it"} |`,
+    );
+  }
+  if (gaps) {
+    for (const file of result.files.filter((each) => each.gaps.length)) {
+      out.push(
+        "",
+        `<details><summary>${file.gaps.length} gaps in <code>${file.file}</code> (first ${Math.min(gaps, file.gaps.length)})</summary>`,
+        "",
+        "| Line | Break | Code |",
+        "|---|---|---|",
+      );
+      for (const gap of file.gaps.slice(0, gaps)) {
+        out.push(
+          `| ${gap.line} | ${cell(gap.what)} → \`${cell(gap.to)}\` | \`${cell(gap.code)}\` |`,
+        );
+      }
+      out.push("", "</details>");
+    }
+  }
+  return out.join("\n");
+};
+
+// several reports as one result (each report is one run, usually of one file)
+export const merge = (results) => ({
+  files: results.flatMap((result) => result.files).sort((a, b) => a.file.localeCompare(b.file)),
+  tests: results.flatMap((result) => result.tests),
+});
+
+const main = () => {
+  const args = process.argv.slice(2);
+  const flag = (name, fallback) => {
+    const at = args.indexOf(`--${name}`);
+    return at === -1 ? fallback : (args[at + 1] ?? true);
+  };
+  let reports = args.filter((arg) => arg.endsWith(".json"));
+  if (reports.length === 0 && fs.existsSync(REPORTS)) {
+    reports = fs
+      .readdirSync(REPORTS, { recursive: true })
+      .filter((name) => name.endsWith(".json") && !name.includes("incremental"))
+      .map((name) => path.join(REPORTS, name));
+  }
+  if (reports.length === 0) {
+    console.error(`No report to read: run npm run test:strength, or name a report.`);
+    process.exit(1);
+  }
+  const result = merge(reports.map((file) => analyse(JSON.parse(fs.readFileSync(file, "utf8")))));
+  const gaps = Number(flag("gaps", 0)) || 0;
+  if (args.includes("--json")) console.log(JSON.stringify(result, null, 2));
+  else if (args.includes("--markdown")) console.log(asMarkdown(result, { gaps }));
+  else console.log(asText(result, { gaps, tests: args.includes("--tests") }));
+};
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();
