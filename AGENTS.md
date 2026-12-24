@@ -146,8 +146,9 @@ If the security policy blocks a feature, fix the feature or allow the one thing 
 
 New tests: before adding one that differs from a neighbour only in its input, check the code
 branches on that difference; if not, add a row to the existing test. A test must fail when the
-behaviour breaks and pass when only the internals change. `npm run test:strength` (or the
-Strength workflow) shows what a file's tests catch and miss.
+behaviour breaks and pass when only the internals change. `npm run test:gate` judges the tests a
+change adds; `npm run test:strength` (or the Strength workflow) shows what a file's tests catch
+and miss.
 
 ## Merging
 
