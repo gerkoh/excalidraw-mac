@@ -146,6 +146,13 @@ export default [
 
   // Ignore build output & dependencies
   {
-    ignores: ["node_modules/", "dist/", "excalidraw-app/dist/", "mcp/dist/", ".stryker-tmp*/", "reports/"],
+    ignores: [
+      "node_modules/",
+      "dist/",
+      "excalidraw-app/dist/",
+      "mcp/dist/",
+      ".stryker-tmp*/",
+      "reports/",
+    ],
   },
 ];
