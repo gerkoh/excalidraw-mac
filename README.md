@@ -99,8 +99,8 @@ the app isn't running when an assistant calls a tool, it is started.
 | `draw_table`         | Draws rows and columns as a slide: a comparison, steps with results, a timeline                                                                                      |
 | `arrange_slides`     | Lays the slides out in rows, a row per section, so none overlap; moves slides and nothing else                                                                       |
 | `update_slides`      | Sections, title slides, skipping and order, for one slide or a whole section; moves nothing                                                                          |
-| `add_elements`       | Adds shapes, text, arrows, lines and frames at given coordinates, for notes and odd layouts                                                                          |
-| `update_elements`    | Moves, resizes, restyles or retexts elements by id, or puts them in a frame                                                                                          |
+| `add_elements`       | Adds shapes, text, arrows (curved, bent or right-angle), lines, freehand strokes and frames at given coordinates                                                     |
+| `update_elements`    | Moves, resizes, rotates, restyles or retexts elements by id; frames, groups, locks, links or restacks them                                                           |
 | `delete_elements`    | Deletes elements by id; a frame's id deletes the slide with everything in it                                                                                         |
 | `insert_math`        | Adds a LaTeX formula, drawn by MathJax, that the user can double-click to edit                                                                                       |
 | `plot_graph`         | Plots functions of x (y = f(x)) with axes and a key; the user can double-click to edit                                                                               |

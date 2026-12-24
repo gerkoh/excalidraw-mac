@@ -100,6 +100,14 @@ export const summarizeElements = (elements) => {
           if (element.startBinding) summary.from = element.startBinding.elementId;
           if (element.endBinding) summary.to = element.endBinding.elementId;
         }
+        if (element.type === "arrow" && element.elbowed) summary.elbowed = true;
+        // a freehand stroke is "draw" to add_elements; how long it is says more than its points
+        if (element.type === "freedraw") {
+          summary.type = "draw";
+          summary.points = element.points.length;
+        }
+        if (element.angle) summary.angle = round(element.angle);
+        if (element.locked) summary.locked = true;
         if (element.groupIds?.length) summary.groupIds = element.groupIds;
         if (element.frameId) summary.frameId = element.frameId;
         // a click on it goes to another element or slide; a web link is given as it is
@@ -235,6 +243,108 @@ const edgePoint = (shape, toward) => {
   };
 };
 
+// ---- right-angle (elbow) arrows -----------------------------------------------------------
+
+// How far from a shape's side an elbow arrow starts: Excalidraw's own distance for them.
+const ELBOW_GAP = 5;
+const boxOf = (shape) => ({
+  left: shape.x,
+  right: shape.x + shape.width,
+  top: shape.y,
+  bottom: shape.y + Math.abs(shape.height ?? 0),
+});
+// a loose end is a box with no size
+const pointBox = (point) => ({ x: point.x, y: point.y, width: 0, height: 0 });
+
+// The sides an elbow arrow leaves one box by and enters the other: facing each other across
+// the wider gap between them, so the arrow runs through free space.
+const elbowSides = (a, b) => {
+  const A = boxOf(a);
+  const B = boxOf(b);
+  const gapX = Math.max(B.left - A.right, A.left - B.right);
+  const gapY = Math.max(B.top - A.bottom, A.top - B.bottom);
+  if (gapX >= gapY)
+    return B.left - A.right >= A.left - B.right ? ["right", "left"] : ["left", "right"];
+  return B.top - A.bottom >= A.top - B.bottom ? ["bottom", "top"] : ["top", "bottom"];
+};
+
+// The middle of a box's side, a gap out from it when a shape is there.
+const sidePoint = (shape, side, gap) => {
+  const box = boxOf(shape);
+  const c = centerOf({ ...shape, height: Math.abs(shape.height ?? 0) });
+  return {
+    left: { x: box.left - gap, y: c.y },
+    right: { x: box.right + gap, y: c.y },
+    top: { x: c.x, y: box.top - gap },
+    bottom: { x: c.x, y: box.bottom + gap },
+  }[side];
+};
+
+// Where on a shape (as a share of its width and height) an elbow arrow's end is fixed. Not
+// exactly the middle: Excalidraw keeps fixed points off 0.5 (normalizeFixedPoint).
+const NEAR_HALF = 0.5001;
+const FIXED_POINTS = {
+  left: [0, NEAR_HALF],
+  right: [1, NEAR_HALF],
+  top: [NEAR_HALF, 0],
+  bottom: [NEAR_HALF, 1],
+};
+
+// An elbow arrow's corners between two shapes or loose ends: straight when they line up,
+// otherwise one step across halfway.
+const elbowPath = (startShape, endShape, looseStart, looseEnd) => {
+  const a = startShape ?? pointBox(looseStart);
+  const b = endShape ?? pointBox(looseEnd);
+  const [startSide, endSide] = elbowSides(a, b);
+  const start = sidePoint(a, startSide, startShape ? ELBOW_GAP : 0);
+  const end = sidePoint(b, endSide, endShape ? ELBOW_GAP : 0);
+  const across = startSide === "left" || startSide === "right";
+  let path;
+  if (across) {
+    const middle = (start.x + end.x) / 2;
+    path =
+      Math.abs(start.y - end.y) < 1
+        ? [start, { x: end.x, y: start.y }]
+        : [start, { x: middle, y: start.y }, { x: middle, y: end.y }, end];
+  } else {
+    const middle = (start.y + end.y) / 2;
+    path =
+      Math.abs(start.x - end.x) < 1
+        ? [start, { x: start.x, y: end.y }]
+        : [start, { x: start.x, y: middle }, { x: end.x, y: middle }, end];
+  }
+  return { path, startSide, endSide };
+};
+
+// What makes an arrow an elbow arrow to Excalidraw, with its ends fixed to the sides it uses.
+const elbowFields = (arrow, { startSide, endSide }) => ({
+  elbowed: true,
+  roundness: null,
+  fixedSegments: null,
+  startIsSpecial: null,
+  endIsSpecial: null,
+  ...(arrow.startBinding && {
+    startBinding: { ...arrow.startBinding, gap: ELBOW_GAP, fixedPoint: FIXED_POINTS[startSide] },
+  }),
+  ...(arrow.endBinding && {
+    endBinding: { ...arrow.endBinding, gap: ELBOW_GAP, fixedPoint: FIXED_POINTS[endSide] },
+  }),
+});
+
+const pathFields = (path) => {
+  const [origin] = path;
+  const points = path.map((point) => [point.x - origin.x, point.y - origin.y]);
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return {
+    x: origin.x,
+    y: origin.y,
+    points,
+    width: Math.max(...xs) - Math.min(...xs),
+    height: Math.max(...ys) - Math.min(...ys),
+  };
+};
+
 // Absolute points for an arrow: from the start shape's outline, through any route points
 // (dagre's path around other nodes), to the end shape's outline. An end not bound to a
 // shape stays where the spec put it.
@@ -259,8 +369,10 @@ const arrowPath = (spec, startShape, endShape) => {
 // `from`/`to` are left out here and bound after conversion, so ends can attach to elements
 // that already exist as well as to ones made in the same call.
 const toSkeleton = (spec, shapeFor) => {
-  const { label, from, to, text, group, fontFamily, curved, ...rest } = spec;
+  const { label, from, to, text, group, fontFamily, curved, corners, elbowed, ...rest } = spec;
   const skeleton = { ...rest };
+  // a freehand line is converted as a line, for its base fields, and made one after
+  if (spec.type === "draw") skeleton.type = "line";
   // route and points are inputs to arrowPath; the converted element gets its own points
   delete skeleton.route;
   delete skeleton.points;
@@ -288,23 +400,29 @@ const toSkeleton = (spec, shapeFor) => {
   // Excalidraw's arrows are curved by default; bent arrows read better with sharp corners.
   if (spec.type === "arrow" || spec.type === "line") {
     const sharp = curved === false || (curved === undefined && (spec.points?.length ?? 0) > 2);
-    skeleton.roundness = sharp ? null : { type: 2 };
+    skeleton.roundness = sharp || elbowed ? null : { type: 2 };
   }
-  // Rounded corners, like the boxes draw_diagram makes, so mixed drawings look consistent.
-  if (spec.type === "rectangle" && spec.roundness === undefined) skeleton.roundness = { type: 3 };
-  if (spec.type === "arrow" || spec.type === "line") {
-    const path = arrowPath(spec, shapeFor(from), shapeFor(to));
-    const [origin] = path;
-    const points = path.map((point) => [point.x - origin.x, point.y - origin.y]);
-    const xs = points.map(([x]) => x);
-    const ys = points.map(([, y]) => y);
-    Object.assign(skeleton, {
-      x: origin.x,
-      y: origin.y,
-      points,
-      width: Math.max(...xs) - Math.min(...xs),
-      height: Math.max(...ys) - Math.min(...ys),
-    });
+  // Rounded corners, like the boxes draw_diagram makes, so mixed drawings look consistent;
+  // sharp ones when asked. A diamond's are sharp unless asked.
+  if (spec.type === "rectangle") skeleton.roundness = corners === "sharp" ? null : { type: 3 };
+  if (spec.type === "diamond") skeleton.roundness = corners === "round" ? { type: 2 } : null;
+  if (spec.type === "draw") {
+    Object.assign(
+      skeleton,
+      pathFields(spec.points.map(([px, py]) => ({ x: spec.x + px, y: spec.y + py }))),
+    );
+  } else if (spec.type === "arrow" && elbowed) {
+    const width = spec.width ?? 100;
+    const loose = spec.points?.map(([px, py]) => ({ x: spec.x + px, y: spec.y + py }));
+    const { path } = elbowPath(
+      shapeFor(from),
+      shapeFor(to),
+      loose?.[0] ?? { x: spec.x, y: spec.y },
+      loose?.at(-1) ?? { x: spec.x + width, y: spec.y + (spec.height ?? 0) },
+    );
+    Object.assign(skeleton, pathFields(path));
+  } else if (spec.type === "arrow" || spec.type === "line") {
+    Object.assign(skeleton, pathFields(arrowPath(spec, shapeFor(from), shapeFor(to))));
   }
   return skeleton;
 };
@@ -354,6 +472,12 @@ const placeBesideExisting = (existing, specs) => {
 const checkReferences = (specs, existingById) => {
   const newIds = new Set(specs.map((spec) => spec.id).filter(Boolean));
   for (const spec of specs) {
+    if (spec.type === "draw" && !(spec.points?.length >= 2)) {
+      throw new Error('A "draw" element needs `points`: the stroke, relative to x/y.');
+    }
+    if (spec.elbowed && spec.type !== "arrow") {
+      throw new Error(`Only an arrow can be elbowed; "${spec.id}" is a ${spec.type}.`);
+    }
     for (const ref of [spec.from, spec.to]) {
       if (!ref) continue;
       if (spec.type !== "arrow" && spec.type !== "line") {
@@ -406,6 +530,20 @@ const bindArrows = (specs, added, existing) => {
     if (spec.from) addBound(spec.from, spec.id);
     if (spec.to) addBound(spec.to, spec.id);
   }
+  // An elbow arrow says so, and its ends are fixed to the sides of the shapes it runs between.
+  const shapeOfId = (id) =>
+    id ? (specs.find((spec) => spec.id === id) ?? existing.find((e) => e.id === id)) : null;
+  for (const spec of specs) {
+    if (spec.type !== "arrow" || !spec.elbowed) continue;
+    const arrow = addedById.get(spec.id);
+    const first = { x: arrow.x, y: arrow.y };
+    const [lx, ly] = arrow.points.at(-1);
+    const sides = elbowPath(shapeOfId(spec.from), shapeOfId(spec.to), first, {
+      x: arrow.x + lx,
+      y: arrow.y + ly,
+    });
+    addedById.set(spec.id, { ...arrow, ...elbowFields(arrow, sides) });
+  }
 
   return {
     added: added.map((element) => addedById.get(element.id)),
@@ -450,6 +588,23 @@ const fillFrames = (elements, specs) => {
   return elements;
 };
 
+// A converted line as the freehand stroke Excalidraw's pen makes: the same points, drawn as
+// one smooth stroke of even weight.
+const asFreehand = (line) => {
+  const base = { ...line };
+  for (const key of ["startBinding", "endBinding", "startArrowhead", "endArrowhead", "polygon"]) {
+    delete base[key];
+  }
+  return {
+    ...base,
+    type: "freedraw",
+    roundness: null,
+    pressures: [],
+    simulatePressure: true,
+    lastCommittedPoint: null,
+  };
+};
+
 let generatedIdCount = 0;
 const generatedId = () => `assistant-${Date.now().toString(36)}-${(generatedIdCount += 1)}`;
 
@@ -469,7 +624,15 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
   existing = existing.filter((element) => !(element.isDeleted && reused.has(element.id)));
   // Bindings and frames are recorded by id, so everything that uses them needs one.
   let prepared = specs.map((spec) =>
-    spec.id || !(spec.from || spec.to || spec.frameId || spec.type === "frame")
+    spec.id ||
+    !(
+      spec.from ||
+      spec.to ||
+      spec.frameId ||
+      spec.elbowed ||
+      spec.type === "frame" ||
+      spec.type === "draw"
+    )
       ? spec
       : { ...spec, id: generatedId() },
   );
@@ -491,7 +654,12 @@ export const addElements = (existing, specs, { placement = "auto" } = {}) => {
     prepared.map((spec) => toSkeleton(spec, shapeFor)),
     { regenerateIds: false },
   );
-  const bound = bindArrows(prepared, converted, existing);
+  const drawn = new Set(prepared.filter((spec) => spec.type === "draw").map((spec) => spec.id));
+  const bound = bindArrows(
+    prepared,
+    converted.map((e) => (drawn.has(e.id) ? asFreehand(e) : e)),
+    existing,
+  );
   const elements = fillFrames([...bound.existing, ...bound.added], prepared);
   const addedIds = new Set(bound.added.map((element) => element.id));
   return { elements, added: elements.filter((element) => addedIds.has(element.id)) };
@@ -1538,15 +1706,131 @@ const EDITABLE_FIELDS = [
   "textAlign",
   "startArrowhead",
   "endArrowhead",
+  "locked",
 ];
+
+// Where an element comes among the others it is drawn with: over them or under them.
+const LAYERS = ["front", "back", "forward", "backward"];
+const restack = (elements, moves) => {
+  let order = [...elements];
+  for (const [id, layer] of moves) {
+    const element = order.find((each) => each.id === id);
+    if (element.type === "frame") {
+      throw new Error(
+        `"${id}" is a slide: where it comes in the deck is set with update_slides or arrange_slides.`,
+      );
+    }
+    // its label moves with it, staying right over it
+    const along = (each) => each.id === id || each.containerId === id;
+    const first = order.findIndex(along);
+    // moved elements get a new place in Excalidraw's own ordering (their `index`), which it
+    // gives them from where they now are in the list
+    const moving = order.filter(along).map((each) => newElementWith(each, { index: null }));
+    const rest = order.filter((each) => !along(each));
+    // it moves among the other things on its slide, or among the things on no slide
+    const peers = rest.flatMap((each, at) =>
+      !each.isDeleted &&
+      each.type !== "frame" &&
+      (each.frameId ?? null) === (element.frameId ?? null)
+        ? [at]
+        : [],
+    );
+    if (peers.length === 0) continue;
+    // one step is past a whole neighbour: a shape and the label over it
+    const heads = peers.filter((at) => !rest[at].containerId);
+    let to;
+    if (layer === "front") to = peers.at(-1) + 1;
+    else if (layer === "back") to = peers[0];
+    else if (layer === "forward") {
+      const next = heads.find((at) => at >= first);
+      if (next === undefined) continue;
+      to = next + 1;
+      while (to < rest.length && rest[to].containerId === rest[next].id) to += 1;
+    } else {
+      const previous = heads.filter((at) => at < first).at(-1);
+      if (previous === undefined) continue;
+      to = previous;
+    }
+    order = [...rest.slice(0, to), ...moving, ...rest.slice(to)];
+  }
+  return order;
+};
+
+// Puts every elbow arrow whose shapes moved or changed size back on a right-angle path
+// between them; its label follows.
+const rerouteElbows = (elements, before) => {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const changed = (id) => {
+    const now = byId.get(id);
+    const was = before.get(id);
+    return now && was && ["x", "y", "width", "height"].some((key) => now[key] !== was[key]);
+  };
+  const fixes = new Map();
+  for (const arrow of elements) {
+    if (arrow.type !== "arrow" || !arrow.elbowed || arrow.isDeleted) continue;
+    const startId = arrow.startBinding?.elementId;
+    const endId = arrow.endBinding?.elementId;
+    if (!changed(startId) && !changed(endId)) continue;
+    // a loose end stays where it was before anything moved
+    const old = before.get(arrow.id) ?? arrow;
+    const [lx, ly] = old.points.at(-1);
+    const sides = elbowPath(
+      byId.get(startId),
+      byId.get(endId),
+      { x: old.x, y: old.y },
+      { x: old.x + lx, y: old.y + ly },
+    );
+    const moved = newElementWith(arrow, {
+      ...pathFields(sides.path),
+      ...elbowFields(arrow, sides),
+    });
+    fixes.set(arrow.id, moved);
+    const label = elements.find((t) => t.containerId === arrow.id && !t.isDeleted);
+    if (label) {
+      const to = arrowMidpoint(moved);
+      fixes.set(
+        label.id,
+        newElementWith(label, { x: to.x - label.width / 2, y: to.y - label.height / 2 }),
+      );
+    }
+  }
+  return fixes.size ? elements.map((element) => fixes.get(element.id) ?? element) : elements;
+};
 
 export const updateElements = (existing, updates) => {
   const byId = new Map(existing.map((element) => [element.id, element]));
   const changes = new Map();
   const framing = new Map();
-  for (const { id, label, frameId, linkTo, description, source, ...fields } of updates) {
+  const layers = [];
+  for (const {
+    id,
+    label,
+    frameId,
+    linkTo,
+    link,
+    description,
+    source,
+    group,
+    corners,
+    layer,
+    ...fields
+  } of updates) {
     const element = byId.get(id);
     if (!element || element.isDeleted) throw new Error(`No element with id "${id}".`);
+    if (layer !== undefined) {
+      if (!LAYERS.includes(layer)) {
+        throw new Error(`"${layer}" isn't a layer move. Use one of: ${LAYERS.join(", ")}.`);
+      }
+      layers.push([id, layer]);
+    }
+    if (link !== undefined && linkTo !== undefined) {
+      throw new Error(`"${id}" is given both link and linkTo: an element has one link.`);
+    }
+    if (corners !== undefined && element.type !== "rectangle" && element.type !== "diamond") {
+      throw new Error(
+        `Element "${id}" is a ${element.type}; only a rectangle or diamond has corners.`,
+      );
+    }
     if (linkTo !== undefined && linkTo !== "none") {
       const target = byId.get(linkTo);
       if (!target || target.isDeleted)
@@ -1564,6 +1848,12 @@ export const updateElements = (existing, updates) => {
     const patch = {};
     for (const key of EDITABLE_FIELDS) if (fields[key] !== undefined) patch[key] = fields[key];
     if (linkTo !== undefined) patch.link = linkTo === "none" ? null : linkToElement(linkTo);
+    if (link !== undefined) patch.link = link === "none" || link === "" ? null : link;
+    if (group !== undefined) patch.groupIds = group === "none" || group === "" ? [] : [group];
+    if (corners !== undefined) {
+      const round = { type: element.type === "rectangle" ? 3 : 2 };
+      patch.roundness = corners === "round" ? round : null;
+    }
     // What a picture shows and where it is from are kept on it, next to anything else it keeps
     // (a formula's LaTeX). "" removes one.
     const noted = Object.entries({ description, source }).filter(
@@ -1614,6 +1904,14 @@ export const updateElements = (existing, updates) => {
       if (Object.keys(textPatch).length) {
         changes.set(boundLabel.id, { ...(changes.get(boundLabel.id) ?? {}), ...textPatch });
       }
+    }
+    // a label is grouped and locked with its shape, as when a user does either
+    if (boundLabel && ("groupIds" in patch || "locked" in patch)) {
+      const same = {
+        ...("groupIds" in patch && { groupIds: patch.groupIds }),
+        ...("locked" in patch && { locked: patch.locked }),
+      };
+      changes.set(boundLabel.id, { ...(changes.get(boundLabel.id) ?? {}), ...same });
     }
     changes.set(id, { ...(changes.get(id) ?? {}), ...patch });
 
@@ -1685,7 +1983,8 @@ export const updateElements = (existing, updates) => {
     const frame = result.find((element) => element.id === frameId);
     if (frame?.type === "frame") result = fitFrame(result, frameId, frame);
   }
-  return result;
+  result = rerouteElbows(result, before);
+  return layers.length ? restack(result, layers) : result;
 };
 
 const isLinear = (element) => element?.type === "arrow" || element?.type === "line";

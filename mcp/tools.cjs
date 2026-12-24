@@ -12,7 +12,26 @@ const tabId = z
 
 const color = z.string().describe('A CSS hex color such as "#1971c2", or "transparent".');
 
-const arrowhead = z.enum(["arrow", "triangle", "dot", "bar", "diamond", "none"]);
+const arrowhead = z.enum([
+  "arrow",
+  "triangle",
+  "triangle_outline",
+  "dot",
+  "circle",
+  "circle_outline",
+  "bar",
+  "diamond",
+  "diamond_outline",
+  "crowfoot_one",
+  "crowfoot_many",
+  "crowfoot_one_or_many",
+  "none",
+]);
+const webLink = z
+  .string()
+  .max(2000)
+  .regex(/^(https?:\/\/|mailto:)\S+$/i, "A link starts with http://, https:// or mailto:.");
+const corners = z.enum(["round", "sharp"]);
 const fontFamily = z
   .enum(["hand-drawn", "normal", "code"])
   .describe('Font of text and labels: "hand-drawn" (default), "normal" or "code".');
@@ -55,7 +74,9 @@ const onSlideId = z
 
 const elementSpec = z.object({
   id: z.string().optional().describe("Your own id for this element, so arrows can point at it."),
-  type: z.enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line", "frame"]),
+  type: z
+    .enum(["rectangle", "ellipse", "diamond", "text", "arrow", "line", "draw", "frame"])
+    .describe('"draw" is a freehand stroke through `points`, as the pen tool makes.'),
   x: z
     .number()
     .optional()
@@ -93,12 +114,29 @@ const elementSpec = z.object({
   points: z
     .array(z.tuple([z.number(), z.number()]))
     .min(2)
-    .max(50)
+    .max(2000)
     .optional()
     .describe(
       "For arrows and lines: waypoints relative to x/y, from first to last, so the line bends " +
-        "(e.g. [[0,0],[0,80],[200,80]]). With from/to, only the middle points are used as bends.",
+        "(e.g. [[0,0],[0,80],[200,80]]). With from/to, only the middle points are used as bends. " +
+        'For "draw": the stroke itself, many points close together (a circled word, an underline, a tick).',
     ),
+  elbowed: z
+    .boolean()
+    .optional()
+    .describe(
+      "Arrows: true makes a right-angle (elbow) arrow, which runs along and down in straight " +
+        "steps and keeps doing so when its shapes move. Give from/to; points are not needed.",
+    ),
+  angle: z.number().optional().describe("Rotation in radians."),
+  corners: corners
+    .optional()
+    .describe("Rectangles (round unless said) and diamonds (sharp unless said)."),
+  locked: z
+    .boolean()
+    .optional()
+    .describe("true: the user can't select or move it until it is unlocked (a backdrop, a grid)."),
+  link: webLink.optional().describe("A web address the element opens when its link is clicked."),
   curved: z
     .boolean()
     .optional()
@@ -171,6 +209,30 @@ const elementUpdate = z.object({
       "Make a click on this element go to the slide another element is on (its id, or a " +
         'slide\'s id): while presenting, and from its link in the drawing; "none" removes the link. ' +
         "Use it to tie a step to the detail it refers to on another slide.",
+    ),
+  link: z
+    .union([webLink, z.literal("none")])
+    .optional()
+    .describe('A web address the element opens when its link is clicked; "none" removes it.'),
+  group: z
+    .string()
+    .max(100)
+    .optional()
+    .describe(
+      'Any name: elements given the same group are selected and moved together; "none" ' +
+        "takes the element out of its group.",
+    ),
+  corners: corners.optional().describe("Rectangles and diamonds: round or sharp corners."),
+  locked: z
+    .boolean()
+    .optional()
+    .describe("true: the user can't select or move it until it is unlocked; false unlocks it."),
+  layer: z
+    .enum(["front", "back", "forward", "backward"])
+    .optional()
+    .describe(
+      "What it is drawn over: to the front or back of everything on its slide (or of everything " +
+        "on no slide), or one step forward or backward. Its label, and a slide's contents, go with it.",
     ),
   strokeColor: color.optional(),
   backgroundColor: color.optional(),
@@ -579,7 +641,7 @@ const TOOLS = [
   {
     name: "add_elements",
     description:
-      "Add shapes, text, arrows, lines and frames to a drawing at the coordinates you give: for " +
+      "Add shapes, text, arrows, lines, freehand strokes and frames to a drawing at the coordinates you give: for " +
       "notes and callouts on a drawing, or a layout the other tools can't make. For boxes and " +
       "arrows draw_diagram places things for you, and for rows and columns draw_table. Arrows " +
       "attach to shapes named by `from`/`to`, whether made in this call or already in the " +
@@ -602,8 +664,9 @@ const TOOLS = [
   {
     name: "update_elements",
     description:
-      "Move, resize, restyle or retext existing elements by id (ids come from read_drawing_json), or " +
-      "put them in a frame or take them out.",
+      "Move, resize, rotate, restyle or retext existing elements by id (ids come from read_drawing_json), " +
+      "put them in a frame or take them out, group or lock them, link them, or change what " +
+      "they are drawn over (`layer`).",
     inputSchema: z.object({ tabId, updates: z.array(elementUpdate).min(1).max(200) }),
   },
   {

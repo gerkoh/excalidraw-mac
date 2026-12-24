@@ -203,6 +203,44 @@ describe("tools", () => {
     expect(code.parse(full)).toEqual(full);
   });
 
+  it("add_elements and update_elements take what a user can draw by hand", () => {
+    const add = TOOLS.find((tool) => tool.name === "add_elements").inputSchema.strict();
+    const drawn = {
+      elements: [
+        { type: "draw", x: 0, y: 0, points: Array.from({ length: 500 }, (_, at) => [at, at % 7]) },
+        { type: "arrow", from: "a", to: "b", elbowed: true, endArrowhead: "crowfoot_many" },
+        {
+          type: "rectangle",
+          x: 0,
+          y: 0,
+          angle: 0.3,
+          corners: "sharp",
+          locked: true,
+          link: "https://example.com/doc",
+        },
+      ],
+    };
+    expect(add.parse(drawn)).toEqual(drawn);
+    const one = (extra) =>
+      add.safeParse({ elements: [{ type: "rectangle", x: 0, y: 0, ...extra }] });
+    expect(one({ link: "javascript:alert(1)" }).success).toBe(false);
+    expect(one({ link: "file:///etc/passwd" }).success).toBe(false);
+    expect(one({ corners: "soft" }).success).toBe(false);
+    expect(one({ endArrowhead: "star" }).success).toBe(false);
+
+    const update = TOOLS.find((tool) => tool.name === "update_elements").inputSchema.strict();
+    const changed = {
+      updates: [
+        { id: "a", locked: true, group: "pair", corners: "round", layer: "front" },
+        { id: "b", link: "none", group: "none", layer: "backward", angle: 1 },
+        { id: "c", link: "mailto:someone@example.com" },
+      ],
+    };
+    expect(update.parse(changed)).toEqual(changed);
+    expect(update.safeParse({ updates: [{ id: "a", layer: "top" }] }).success).toBe(false);
+    expect(update.safeParse({ updates: [{ id: "a", link: "ftp://x" }] }).success).toBe(false);
+  });
+
   it("insert_table takes rows from a file: its path, conditions, and which page of how many rows", () => {
     const tool = TOOLS.find((candidate) => candidate.name === "insert_table");
     const table = tool.inputSchema.strict();

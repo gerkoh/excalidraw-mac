@@ -1652,3 +1652,285 @@ describe("layoutDiagram: groups beside one another", () => {
     }
   });
 });
+
+describe("what a user can draw, an assistant can", () => {
+  const place = { placement: "exact" };
+  const isRightAngled = (arrow) =>
+    arrow.points
+      .slice(1)
+      .every(([x, y], at) => x === arrow.points[at][0] || y === arrow.points[at][1]);
+
+  it("draws a freehand stroke through its points", () => {
+    const points = [
+      [0, 0],
+      [10, 6],
+      [22, 4],
+      [30, -8],
+    ];
+    const { added } = addElements(
+      [],
+      [{ type: "draw", x: 50, y: 80, points, strokeColor: "#e03131", strokeWidth: 2 }],
+      place,
+    );
+    const [stroke] = added;
+    expect(stroke).toMatchObject({
+      type: "freedraw",
+      x: 50,
+      y: 80,
+      points,
+      width: 30,
+      height: 14,
+      strokeColor: "#e03131",
+      simulatePressure: true,
+      pressures: [],
+    });
+    expect(stroke).not.toHaveProperty("endArrowhead");
+    expect(summarizeElements(added)[0]).toMatchObject({ type: "draw", points: 4 });
+    expect(() => addElements([], [{ type: "draw", x: 0, y: 0 }], place)).toThrow(/needs `points`/);
+  });
+
+  cases([
+    {
+      name: "side by side",
+      to: [300, 0],
+      sides: [
+        [1, 0.5001],
+        [0, 0.5001],
+      ],
+      corners: 2,
+    },
+    {
+      name: "side by side and lower",
+      to: [300, 200],
+      sides: [
+        [1, 0.5001],
+        [0, 0.5001],
+      ],
+      corners: 4,
+    },
+    {
+      name: "one under the other",
+      to: [0, 300],
+      sides: [
+        [0.5001, 1],
+        [0.5001, 0],
+      ],
+      corners: 2,
+    },
+    {
+      name: "under and across",
+      to: [150, 300],
+      sides: [
+        [0.5001, 1],
+        [0.5001, 0],
+      ],
+      corners: 4,
+    },
+    {
+      name: "to the left",
+      to: [-300, 40],
+      sides: [
+        [0, 0.5001],
+        [1, 0.5001],
+      ],
+      corners: 4,
+    },
+    {
+      name: "above",
+      to: [20, -300],
+      sides: [
+        [0.5001, 0],
+        [0.5001, 1],
+      ],
+      corners: 4,
+    },
+  ])("an elbow arrow between boxes $name runs at right angles", ({ to, sides, corners }) => {
+    const { added } = addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        box("b", to[0], to[1], "B"),
+        { id: "ab", type: "arrow", from: "a", to: "b", elbowed: true },
+      ],
+      place,
+    );
+    const arrow = added.find((e) => e.id === "ab");
+    expect(arrow).toMatchObject({ elbowed: true, roundness: null, fixedSegments: null });
+    expect(arrow.points).toHaveLength(corners);
+    expect(isRightAngled(arrow)).toBe(true);
+    expect(arrow.startBinding).toMatchObject({ elementId: "a", fixedPoint: sides[0] });
+    expect(arrow.endBinding).toMatchObject({ elementId: "b", fixedPoint: sides[1] });
+    expect(summarizeElements(added).find((e) => e.id === "ab").elbowed).toBe(true);
+  });
+
+  it("an elbow arrow with a loose end, and no elbow for anything but an arrow", () => {
+    const { added } = addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        {
+          id: "out",
+          type: "arrow",
+          from: "a",
+          x: 300,
+          y: 200,
+          elbowed: true,
+          points: [
+            [0, 0],
+            [100, 150],
+          ],
+        },
+      ],
+      place,
+    );
+    const arrow = added.find((e) => e.id === "out");
+    expect(isRightAngled(arrow)).toBe(true);
+    expect(arrow.endBinding).toBeNull();
+    const [lx, ly] = arrow.points.at(-1);
+    // (Excalidraw's conversion can shift a line by half a pixel)
+    expect(Math.abs(arrow.x + lx - 400)).toBeLessThan(1);
+    expect(arrow.y + ly).toBe(350);
+    expect(() =>
+      addElements([], [{ id: "l", type: "line", x: 0, y: 0, elbowed: true }], place),
+    ).toThrow(/Only an arrow can be elbowed/);
+  });
+
+  it("keeps an elbow arrow at right angles when its box is moved or resized", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        box("b", 300, 0, "B"),
+        { id: "ab", type: "arrow", from: "a", to: "b", elbowed: true, label: "calls" },
+      ],
+      place,
+    );
+    const moved = updateElements(elements, [{ id: "b", x: 40, y: 400 }]);
+    const arrow = moved.find((e) => e.id === "ab");
+    expect(isRightAngled(arrow)).toBe(true);
+    expect(arrow.startBinding.fixedPoint).toEqual([0.5001, 1]);
+    expect(arrow.endBinding.fixedPoint).toEqual([0.5001, 0]);
+    const [lx, ly] = arrow.points.at(-1);
+    // it ends just above the box's top side, in its middle
+    expect([arrow.x + lx, arrow.y + ly]).toEqual([90, 395]);
+    // its label is on the arrow's middle
+    const label = moved.find((e) => e.containerId === "ab");
+    expect(label.y + label.height / 2).toBeCloseTo((65 + 395) / 2, 0);
+    const wider = updateElements(moved, [{ id: "a", width: 400 }]);
+    expect(isRightAngled(wider.find((e) => e.id === "ab"))).toBe(true);
+  });
+
+  it("adds an element rotated, sharp-cornered, locked and linked", () => {
+    const { added } = addElements(
+      [],
+      [
+        {
+          id: "r",
+          type: "rectangle",
+          x: 0,
+          y: 0,
+          width: 80,
+          height: 40,
+          angle: 0.5,
+          corners: "sharp",
+          locked: true,
+          link: "https://example.com/a",
+        },
+        { id: "d", type: "diamond", x: 200, y: 0, width: 80, height: 80, corners: "round" },
+        { id: "plain", type: "rectangle", x: 400, y: 0, width: 80, height: 40 },
+      ],
+      place,
+    );
+    const by = (id) => added.find((e) => e.id === id);
+    expect(by("r")).toMatchObject({
+      angle: 0.5,
+      roundness: null,
+      locked: true,
+      link: "https://example.com/a",
+    });
+    expect(by("d").roundness).toEqual({ type: 2 });
+    expect(by("plain").roundness).toEqual({ type: 3 });
+    expect(summarizeElements(added).find((e) => e.id === "r")).toMatchObject({
+      angle: 0.5,
+      locked: true,
+      link: "https://example.com/a",
+    });
+  });
+
+  it("locks, groups, links and re-corners what is there, labels along", () => {
+    const { elements } = addElements([], [box("a", 0, 0, "A"), box("b", 300, 0, "B")], place);
+    const changed = updateElements(elements, [
+      { id: "a", locked: true, group: "pair", corners: "sharp", link: "https://example.com" },
+      { id: "b", group: "pair" },
+    ]);
+    const a = changed.find((e) => e.id === "a");
+    const label = changed.find((e) => e.containerId === "a");
+    expect(a).toMatchObject({
+      locked: true,
+      groupIds: ["pair"],
+      roundness: null,
+      link: "https://example.com",
+    });
+    expect(label).toMatchObject({ locked: true, groupIds: ["pair"] });
+    expect(changed.find((e) => e.id === "b").groupIds).toEqual(["pair"]);
+    const undone = updateElements(changed, [
+      { id: "a", locked: false, group: "none", corners: "round", link: "none" },
+    ]);
+    expect(undone.find((e) => e.id === "a")).toMatchObject({
+      locked: false,
+      groupIds: [],
+      roundness: { type: 3 },
+      link: null,
+    });
+    expect(() => updateElements(changed, [{ id: "a", link: "https://x.y", linkTo: "b" }])).toThrow(
+      /one link/,
+    );
+    expect(() => updateElements(changed, [{ id: label.id, corners: "sharp" }])).toThrow(
+      /only a rectangle or diamond/,
+    );
+  });
+
+  describe("layer order", () => {
+    const { elements } = addElements(
+      [],
+      [
+        box("a", 0, 0, "A"),
+        box("b", 50, 20, "B"),
+        box("c", 100, 40, "C"),
+        { id: "s", type: "frame", x: 600, y: 0, width: 400, height: 300, label: "Slide" },
+        { ...box("in1", 620, 40, "One"), frameId: "s" },
+        { ...box("in2", 640, 60, "Two"), frameId: "s" },
+      ],
+      place,
+    );
+    // shapes only, in the order they are drawn
+    const stack = (scene) => scene.filter((e) => e.type === "rectangle").map((e) => e.id);
+
+    cases([
+      { name: "a to the front", move: ["a", "front"], free: ["b", "c", "a"] },
+      { name: "c to the back", move: ["c", "back"], free: ["c", "a", "b"] },
+      { name: "a one step forward", move: ["a", "forward"], free: ["b", "a", "c"] },
+      { name: "c one step backward", move: ["c", "backward"], free: ["a", "c", "b"] },
+      { name: "c forward, already in front", move: ["c", "forward"], free: ["a", "b", "c"] },
+      { name: "a backward, already at the back", move: ["a", "backward"], free: ["a", "b", "c"] },
+    ])("$name", ({ move: [id, layer], free }) => {
+      const moved = updateElements(elements, [{ id, layer }]);
+      expect(stack(moved).filter((each) => !each.startsWith("in"))).toEqual(free);
+      expect(moved).toHaveLength(elements.length);
+    });
+
+    it("moves a thing on a slide among that slide's things only", () => {
+      const moved = updateElements(elements, [{ id: "in2", layer: "back" }]);
+      expect(stack(moved)).toEqual(["a", "b", "c", "in2", "in1"]);
+      const fronted = updateElements(elements, [{ id: "in1", layer: "front" }]);
+      expect(stack(fronted)).toEqual(["a", "b", "c", "in2", "in1"]);
+    });
+
+    it("refuses a slide and a word that isn't a move", () => {
+      expect(() => updateElements(elements, [{ id: "s", layer: "front" }])).toThrow(/is a slide/);
+      expect(() => updateElements(elements, [{ id: "a", layer: "top" }])).toThrow(
+        /isn't a layer move/,
+      );
+    });
+  });
+});
