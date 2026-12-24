@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cases } from "../test/cases.js";
+import { fc, rule } from "../test/rules.js";
 import { normalizeTable } from "../excalidraw-app/src/table/dataTable.js";
 import {
   FILTERS,
@@ -7,6 +8,7 @@ import {
   captionFrom,
   chooseRows,
   pageOfFile,
+  passingRows,
   readRows,
   sniffDelimiter,
 } from "./tableRows.mjs";
@@ -562,5 +564,152 @@ describe("pageOfFile with what was read kept", () => {
     expect([...memo.keys()].filter((key) => key.startsWith("where:")).length).toBeLessThanOrEqual(
       6,
     );
+  });
+});
+
+describe("rules the reader keeps for any file", () => {
+  // characters that matter to a reader of delimited text, and some that don't
+  const character = fc.constantFrom(...'ab ,;|\t"\n\r10.-é');
+  const cell = fc.string({ unit: character, maxLength: 6 });
+  const grid = fc
+    .integer({ min: 2, max: 5 })
+    .chain((width) =>
+      fc.array(fc.array(cell, { minLength: width, maxLength: width }), { maxLength: 12 }),
+    );
+  // as a spreadsheet writes it: every cell in quotes, a quote inside doubled
+  const written = (rows, delimiter, lineEnd) =>
+    rows
+      .map((row) => row.map((each) => `"${each.replaceAll('"', '""')}"`).join(delimiter))
+      .join(lineEnd);
+
+  rule(
+    "what is written out is read back, cell for cell",
+    [grid, fc.constantFrom(",", ";", "\t", "|"), fc.constantFrom("\n", "\r\n", "\r"), fc.boolean()],
+    (rows, delimiter, lineEnd, endsWithLine) => {
+      const width = rows[0]?.length ?? 2;
+      const names = Array.from({ length: width }, (_, at) => `c${at}`);
+      // a row of words keeps every column as text: a column of numbers is read as numbers
+      const all = [...rows, Array(width).fill("z")];
+      const text = written([names, ...all], delimiter, lineEnd) + (endsWithLine ? lineEnd : "");
+      const read = readRows(text, { name: "any.csv" });
+      expect(read.columns).toEqual(names);
+      expect(read.rows).toEqual(all);
+    },
+  );
+
+  const list = (length) => ({
+    columns: ["n"],
+    rows: Array.from({ length }, (_, at) => [at + 1]),
+    headed: true,
+  });
+  rule(
+    "the pages of a list are the list, in order, with nothing twice",
+    [fc.nat(260), fc.integer({ min: 1, max: 120 })],
+    (length, count) => {
+      const first = chooseRows(list(length), { count, page: 1 });
+      const seen = [];
+      for (let page = 1; page <= first.pages; page += 1) {
+        const chosen = chooseRows(list(length), { count, page });
+        expect(chosen.rows.length).toBeLessThanOrEqual(Math.min(count, 100));
+        if (chosen.rows.length) expect(chosen.firstRow).toBe(seen.length + 1);
+        seen.push(...chosen.rows.map((row) => row[0]));
+      }
+      expect(seen).toEqual(list(length).rows.map((row) => row[0]));
+      expect(first.matched).toBe(length);
+    },
+  );
+
+  const value = fc.oneof(
+    fc.integer({ min: -3, max: 3 }),
+    fc.constantFrom("", "a", "A", "ab", "2", " 2 ", "b"),
+  );
+  const column = fc.array(fc.oneof(value, fc.constant(null)), { maxLength: 20 });
+  const rowsOf = (cells) => ({ columns: ["v"], rows: cells.map((each) => [each]), headed: true });
+  const pick = (cells, how, given) =>
+    passingRows(rowsOf(cells), [{ column: 0, how, value: given }]).map((row) => row[0]);
+  rule(
+    "a condition and its opposite split the rows between them",
+    [column, value.filter((each) => String(each).trim() !== "")],
+    (cells, given) => {
+      for (const [how, opposite] of [
+        ["is", "isNot"],
+        ["contains", "lacks"],
+      ]) {
+        expect(pick(cells, how, given).length + pick(cells, opposite, given).length).toBe(
+          cells.length,
+        );
+      }
+      // an empty cell is neither more nor less than anything
+      const filled = cells.filter((each) => each !== null && each !== "").length;
+      expect(pick(cells, "more", given).length + pick(cells, "atMost", given).length).toBe(filled);
+      expect(pick(cells, "less", given).length + pick(cells, "atLeast", given).length).toBe(filled);
+      expect(pick(cells, "empty").length + pick(cells, "filled").length).toBe(cells.length);
+    },
+  );
+});
+
+// Each of these is a break the tests above did not notice (npm run test:strength lists them).
+describe("what the reader decides, at the edges", () => {
+  cases([
+    {
+      name: "four rows in five agree on the delimiter",
+      text: "a;b\n1;2\n3;4\n5;6\n7;8;9",
+      columns: 3,
+    },
+    {
+      name: "two delimiters split every row alike: the comma, tried first, is taken",
+      text: "a,b;c\n1,2;3\n4,5;6",
+      columns: 2,
+    },
+    {
+      name: "one delimiter gives more columns than another",
+      text: "a;b;c,d\n1;2;3,4\n5;6;7,8",
+      columns: 3,
+    },
+    { name: "a name that only holds .tsv", file: "notes.tsv.csv", text: "a,b\n1,2", columns: 2 },
+    { name: "a name that only holds .json", file: "a.json.csv", text: "a,b\n1,2", columns: 2 },
+    { name: "a bracket further in is not JSON", text: "a,b\n[x],1", columns: 2 },
+  ])("reads $name", ({ text, file = "any.csv", columns }) => {
+    expect(readRows(text, { name: file }).columns).toHaveLength(columns);
+  });
+
+  it("takes JSON that starts after blank space, and a list up to four names deep", () => {
+    expect(readRows("  \n [1, 2]").rows).toEqual([[1], [2]]);
+    const deep = (inner) => JSON.stringify({ a: { b: { c: inner } } });
+    expect(readRows(deep({ d: [{ n: 1 }] })).rows).toEqual([[1]]);
+    expect(() => readRows(deep({ d: { e: [{ n: 1 }] } }))).toThrow(/no list of rows/);
+    // a list right inside comes before one further in
+    expect(
+      readRows(JSON.stringify({ meta: { items: [{ n: 9 }] }, data: [{ n: 1 }] })).rows,
+    ).toEqual([[1]]);
+    // a row with no name for its value gets one
+    expect(readRows(JSON.stringify([{ "": 1 }])).columns).toEqual(["Column 1"]);
+  });
+
+  it("keeps a file of 500 columns and refuses one of 501", () => {
+    const wide = (width) =>
+      `${Array.from({ length: width }, (_, at) => `c${at}`).join(",")}\n${Array(width).fill("x").join(",")}`;
+    expect(readRows(wide(500)).columns).toHaveLength(500);
+    expect(() => readRows(wide(501))).toThrow(/501 columns/);
+  });
+
+  it("tidies names and marks, and nothing else", () => {
+    const long = "n".repeat(150);
+    const read = readRows(`  name  ,${long}\n\uFEFFx, TRUE \ny,false`);
+    expect(read.columns).toEqual(["name", "n".repeat(100)]);
+    // the mark some programs start a file with is dropped only from the very start
+    expect(read.rows).toEqual([
+      ["\uFEFFx", true],
+      ["y", false],
+    ]);
+    expect(readRows("\uFEFFa\n1").columns).toEqual(["a"]);
+  });
+
+  it("puts numbers before words when a number is compared with a word", () => {
+    const read = { columns: ["v"], rows: [[5], ["pear"]], headed: true };
+    const less = (value) =>
+      passingRows(read, [{ column: 0, how: "less", value }]).map((row) => row[0]);
+    expect(less("apple")).toEqual([5]);
+    expect(less("zebra")).toEqual([5, "pear"]);
   });
 });
