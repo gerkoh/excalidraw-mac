@@ -17,56 +17,75 @@ import { fileURLToPath } from "node:url";
 
 const REPORTS = "reports/strength";
 
-export const analyse = (report) => {
-  const tests = new Map();
-  for (const [file, { tests: list }] of Object.entries(report.testFiles ?? {})) {
-    for (const test of list) tests.set(test.id, { ...test, file });
-  }
+// One report, or several (each is one run, usually of one source file). With several, a test
+// is judged on everything it catches in any of them: "redundant" then means that nowhere does
+// it catch a break the kept tests miss.
+export const analyse = (given) => {
+  const reports = Array.isArray(given) ? given : [given];
   const out = { files: [], tests: [] };
-  const kills = new Map(); // test id -> Set of mutants it catches
-  const reaches = new Map(); // test id -> how many mutants it runs
+  // a test is known by its file and name: its id is only its number within one run
+  const named = new Map(); // "file\nname" -> { file, name }
+  const kills = new Map(); // test -> Set of mutants it catches
+  const reaches = new Map(); // test -> how many mutants it runs
   const killers = new Map(); // mutant -> the tests that catch it
-  for (const [file, { mutants, source }] of Object.entries(report.files ?? {})) {
-    const lines = source?.split("\n") ?? [];
-    const count = (status) => mutants.filter((mutant) => mutant.status === status).length;
-    const gaps = [];
-    for (const mutant of mutants) {
-      const key = `${file}#${mutant.id}`;
-      for (const id of mutant.coveredBy ?? []) reaches.set(id, (reaches.get(id) ?? 0) + 1);
-      if (mutant.status === "Killed") {
-        killers.set(key, mutant.killedBy ?? []);
-        for (const id of mutant.killedBy ?? []) {
-          if (!kills.has(id)) kills.set(id, new Set());
-          kills.get(id).add(key);
-        }
-      } else if (mutant.status === "Survived" || mutant.status === "NoCoverage") {
-        const { line } = mutant.location.start;
-        gaps.push({
-          line,
-          what: mutant.mutatorName,
-          to: (mutant.replacement ?? "").replace(/\s+/g, " ").slice(0, 50),
-          code: (lines[line - 1] ?? "").trim().slice(0, 70),
-          reached: mutant.status === "Survived",
-        });
+  for (const report of reports) {
+    const tests = new Map();
+    for (const [file, { tests: list }] of Object.entries(report.testFiles ?? {})) {
+      for (const test of list) {
+        const key = `${file}\n${test.name}`;
+        tests.set(test.id, key);
+        named.set(key, { file, name: test.name });
       }
     }
-    const killed = count("Killed");
-    // a break that only hangs the code is noticed, but by no assertion: counted apart
-    const timeout = count("Timeout");
-    const survived = count("Survived");
-    const unreached = count("NoCoverage");
-    const judged = killed + timeout + survived + unreached;
-    out.files.push({
-      file,
-      mutants: judged,
-      killed,
-      timeout,
-      survived,
-      unreached,
-      caught: judged ? Math.round((killed / judged) * 1000) / 10 : null,
-      gaps: gaps.sort((a, b) => a.line - b.line),
-    });
+    const who = (id) => {
+      if (!tests.has(id)) named.set(id, { file: "?", name: id });
+      return tests.get(id) ?? id;
+    };
+    for (const [file, { mutants, source }] of Object.entries(report.files ?? {})) {
+      const lines = source?.split("\n") ?? [];
+      const count = (status) => mutants.filter((mutant) => mutant.status === status).length;
+      const gaps = [];
+      for (const mutant of mutants) {
+        const key = `${file}#${mutant.id}`;
+        for (const id of mutant.coveredBy ?? [])
+          reaches.set(who(id), (reaches.get(who(id)) ?? 0) + 1);
+        if (mutant.status === "Killed") {
+          const by = (mutant.killedBy ?? []).map(who);
+          killers.set(key, by);
+          for (const test of by) {
+            if (!kills.has(test)) kills.set(test, new Set());
+            kills.get(test).add(key);
+          }
+        } else if (mutant.status === "Survived" || mutant.status === "NoCoverage") {
+          const { line } = mutant.location.start;
+          gaps.push({
+            line,
+            what: mutant.mutatorName,
+            to: (mutant.replacement ?? "").replace(/\s+/g, " ").slice(0, 50),
+            code: (lines[line - 1] ?? "").trim().slice(0, 70),
+            reached: mutant.status === "Survived",
+          });
+        }
+      }
+      const killed = count("Killed");
+      // a break that only hangs the code is noticed, but by no assertion: counted apart
+      const timeout = count("Timeout");
+      const survived = count("Survived");
+      const unreached = count("NoCoverage");
+      const judged = killed + timeout + survived + unreached;
+      out.files.push({
+        file,
+        mutants: judged,
+        killed,
+        timeout,
+        survived,
+        unreached,
+        caught: judged ? Math.round((killed / judged) * 1000) / 10 : null,
+        gaps: gaps.sort((x, y) => x.line - y.line),
+      });
+    }
   }
+  out.files.sort((x, y) => x.file.localeCompare(y.file));
   // what must stay: a test that is the only one to catch something
   const essential = new Set();
   for (const ids of killers.values()) if (ids.length === 1) essential.add(ids[0]);
@@ -87,17 +106,17 @@ export const analyse = (report) => {
     kept.add(best);
     for (const key of kills.get(best)) covered.add(key);
   }
-  for (const id of new Set([...reaches.keys(), ...kills.keys()])) {
-    const test = tests.get(id) ?? { name: id, file: "?" };
-    const caught = kills.get(id)?.size ?? 0;
+  for (const key of new Set([...reaches.keys(), ...kills.keys()])) {
+    const test = named.get(key);
+    const caught = kills.get(key)?.size ?? 0;
     let verdict = "catches nothing";
-    if (essential.has(id)) verdict = "essential";
-    else if (kept.has(id)) verdict = "needed";
+    if (essential.has(key)) verdict = "essential";
+    else if (kept.has(key)) verdict = "needed";
     else if (caught > 0) verdict = "redundant";
     out.tests.push({
       name: test.name,
       file: test.file,
-      reaches: reaches.get(id) ?? 0,
+      reaches: reaches.get(key) ?? 0,
       catches: caught,
       verdict,
     });
@@ -176,12 +195,6 @@ export const asMarkdown = (result, { gaps = 0 } = {}) => {
   return out.join("\n");
 };
 
-// several reports as one result (each report is one run, usually of one file)
-export const merge = (results) => ({
-  files: results.flatMap((result) => result.files).sort((a, b) => a.file.localeCompare(b.file)),
-  tests: results.flatMap((result) => result.tests),
-});
-
 const main = () => {
   const args = process.argv.slice(2);
   const flag = (name, fallback) => {
@@ -199,7 +212,7 @@ const main = () => {
     console.error(`No report to read: run npm run test:strength, or name a report.`);
     process.exit(1);
   }
-  const result = merge(reports.map((file) => analyse(JSON.parse(fs.readFileSync(file, "utf8")))));
+  const result = analyse(reports.map((file) => JSON.parse(fs.readFileSync(file, "utf8"))));
   const gaps = Number(flag("gaps", 0)) || 0;
   if (args.includes("--json")) console.log(JSON.stringify(result, null, 2));
   else if (args.includes("--markdown")) console.log(asMarkdown(result, { gaps }));

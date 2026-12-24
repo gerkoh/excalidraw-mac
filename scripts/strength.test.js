@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cases } from "../test/cases.js";
-import { analyse, asMarkdown, asText, merge } from "./strength.mjs";
+import { analyse, asMarkdown, asText } from "./strength.mjs";
 import { choose, isSource } from "./strengthFiles.mjs";
 
 // a report as Stryker writes it, cut down: one source file, four mutants, four tests
@@ -92,9 +92,7 @@ describe("reading a mutation report", () => {
         "    line    2  EqualityOperator       -> a <= b                       | if (a < b) {",
       ].join("\n"),
     );
-    const table = asMarkdown(
-      merge([result, analyse({ files: { "src/empty.js": { mutants: [] } } })]),
-    );
+    const table = asMarkdown(analyse([report, { files: { "src/empty.js": { mutants: [] } } }]));
     expect(table.split("\n").slice(2)).toEqual([
       "| `src/empty.js` | – | 0 | 0 | none beside it |",
       "| `src/sum.js` | 40% of 5 | 1 | 1 | 3, 1 redundant |",
@@ -102,6 +100,46 @@ describe("reading a mutation report", () => {
     expect(asMarkdown(result, { gaps: 5 })).toContain(
       "| 2 | EqualityOperator → `a <= b` | `if (a < b) {` |",
     );
+  });
+});
+
+describe("several reports read together", () => {
+  // the same test file measured against two sources: test ids are only numbers within a run
+  const run = (source, mutants, tests) => ({
+    files: { [source]: { source: "x", mutants } },
+    testFiles: { "src/both.test.js": { tests } },
+  });
+  const first = run(
+    "src/one.js",
+    [mutant("1", 1, "Killed", ["0", "1"])],
+    [
+      { id: "0", name: "wide" },
+      { id: "1", name: "narrow" },
+    ],
+  );
+  const second = run(
+    "src/two.js",
+    [mutant("1", 1, "Killed", ["0"])],
+    [
+      { id: "0", name: "narrow" },
+      { id: "1", name: "wide" },
+    ],
+  );
+
+  it("keeps a test that looks redundant for one file and is the only one to catch a break in another", () => {
+    const alone = analyse(first)
+      .tests.map((test) => test.verdict)
+      .sort();
+    expect(alone).toEqual(["needed", "redundant"]);
+    const together = analyse([first, second]);
+    const verdicts = Object.fromEntries(together.tests.map((test) => [test.name, test.verdict]));
+    // "narrow" is the only one to catch the break in two.js, and it catches the one in one.js too
+    expect(verdicts).toEqual({ narrow: "essential", wide: "redundant" });
+    expect(together.tests.find((test) => test.name === "narrow")).toMatchObject({
+      catches: 2,
+      reaches: 2,
+    });
+    expect(together.files.map((file) => file.file)).toEqual(["src/one.js", "src/two.js"]);
   });
 });
 
