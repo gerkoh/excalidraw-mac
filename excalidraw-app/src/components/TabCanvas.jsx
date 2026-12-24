@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CaptureUpdateAction, Excalidraw } from "@excalidraw/excalidraw";
+import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import useAutoSave from "../hooks/useAutoSave";
 import useCanvasFocus from "../hooks/useCanvasFocus";
@@ -17,7 +17,7 @@ import useSlides from "../slides/useSlides";
 import { playableSlides, selectedSlideId } from "../slides/slideModel";
 import { linkedId, linkedSlideId } from "../slides/links";
 import { reducedMotion } from "../slides/camera";
-import { resideElbows } from "../assistant/sceneOps";
+import useElbowSides from "../assistant/useElbowSides";
 
 // The dialogs, and the renderers they preview with (MathJax, highlight.js, the plotter), load
 // the first time one opens rather than at launch.
@@ -244,21 +244,7 @@ const TabCanvas = memo(function TabCanvas({
     return () => onApi(null);
   }, [assistantApi, onApi, canvases.wake]);
 
-  // When the user lets go after moving something, the right-angle arrows an assistant drew
-  // are put back on the sides of their shapes that face each other.
-  useEffect(() => {
-    if (!excalidrawAPI?.onPointerUp) return undefined;
-    return excalidrawAPI.onPointerUp(() => {
-      const elements = excalidrawAPI.getSceneElementsIncludingDeleted();
-      const next = resideElbows(elements);
-      if (next !== elements) {
-        excalidrawAPI.updateScene({
-          elements: next,
-          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-        });
-      }
-    });
-  }, [excalidrawAPI]);
+  useElbowSides(excalidrawAPI);
 
   const handleChange = useCallback(
     (sceneElements, liveAppState, files) => {
