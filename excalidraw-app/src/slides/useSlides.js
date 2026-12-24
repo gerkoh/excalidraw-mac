@@ -71,7 +71,15 @@ export default function useSlides({ api, enabled }) {
     (edited, arrange = false) => {
       const change = arrange ? (elements) => keepArranged(elements, edited(elements)) : edited;
       const before = api.getSceneElementsIncludingDeleted();
-      if (change(before) === before) return;
+      // nothing changed: the same list, or a new list of the very same elements (a rename to
+      // the name it has, a tidy with nothing to tidy)
+      const after = change(before);
+      if (
+        after === before ||
+        (after.length === before.length && after.every((element, at) => element === before[at]))
+      ) {
+        return;
+      }
       // Excalidraw's undo can't take a property away again, so the first order or skip given to a
       // frame couldn't be undone. An empty customData, set outside the history, gives undo
       // something to go back to. It has to land before the edit does, hence the flush.
