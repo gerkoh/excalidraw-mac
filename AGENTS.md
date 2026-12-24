@@ -101,6 +101,9 @@ Don't upgrade Node on its own. It stays on the major version inside Electron (No
 tests run on what the app runs on. When an Electron upgrade brings a newer Node, change `.nvmrc`, `engines` in
 `package.json` and the Node limit in `renovate.json` together.
 
+On this Mac the default `node` is newer: run npm with Node 24 first on the PATH
+(`PATH="$(brew --prefix node@24)/bin:$PATH"`).
+
 ## Testing a build
 
 None of this needs asking. Do it for every app change, including experiments that may never be merged:
