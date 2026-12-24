@@ -50,6 +50,12 @@ describe("paths", () => {
       "/Users/me/Library/Application Support/excalidraw-mac/library.excalidrawlib",
     );
   });
+
+  it("puts the backup next to the library", () => {
+    expect(getLibraryBackupPath("/data/library.excalidrawlib")).toBe(
+      "/data/library.excalidrawlib.bak",
+    );
+  });
 });
 
 describe("isValidLibraryItems", () => {
@@ -83,6 +89,10 @@ describe("isValidLibraryItems", () => {
 describe("parseLibraryFile", () => {
   it("returns the items of a v1 file", () => {
     expect(parseLibraryFile(v1File([v1Item("a")]))).toEqual([v1Item("a")]);
+  });
+
+  it("reads files written by serializeLibrary", () => {
+    expect(parseLibraryFile(serializeLibrary([v2Item("a")]))).toEqual([v2Item("a")]);
   });
 
   cases([

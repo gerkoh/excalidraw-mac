@@ -108,6 +108,13 @@ describe("readRows: text with one row a line", () => {
   ])("says what is wrong with %s", (_, text, message) => {
     expect(() => readRows(text)).toThrow(message);
   });
+
+  it("reads a large file", () => {
+    const lines = Array.from({ length: 50000 }, (_, at) => `u-${at},${at % 7},"note, ${at}"`);
+    const read = readRows(`id,n,note\n${lines.join("\n")}`);
+    expect(read.rows).toHaveLength(50000);
+    expect(read.rows[49999]).toEqual(["u-49999", 49999 % 7, "note, 49999"]);
+  });
 });
 
 describe("readRows: JSON", () => {

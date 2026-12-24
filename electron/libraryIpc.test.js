@@ -38,6 +38,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("LIBRARY_CHANNELS", () => {
+  it("uses the channel names preload.js exposes", () => {
+    expect(LIBRARY_CHANNELS).toEqual({
+      get: "get-library",
+      save: "save-library",
+      takePendingInstalls: "take-pending-library-installs",
+      installRequested: "library-install-requested",
+    });
+  });
+});
+
 describe("registerLibraryIpcHandlers", () => {
   describe("get-library", () => {
     it("resolves to null when there is no library yet", async () => {

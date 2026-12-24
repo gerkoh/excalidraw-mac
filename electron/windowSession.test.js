@@ -100,6 +100,16 @@ describe("document state", () => {
     });
   });
 
+  it("stores the normalized state and sets the edited dot", () => {
+    session.setDocumentState({ dirty: true, hasFilePath: true, hasContent: true, junk: 1 });
+    expect(session.getDocumentState()).toEqual({
+      dirty: true,
+      hasFilePath: true,
+      hasContent: true,
+    });
+    expect(win.setDocumentEdited).toHaveBeenLastCalledWith(true);
+  });
+
   it("does not touch a destroyed window", () => {
     win.destroyed = true;
     session.setDocumentState(UNSAVED_UNTITLED);
