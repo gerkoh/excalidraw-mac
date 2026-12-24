@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./FormulaDialog.css";
 
 const MIN_PREVIEW_HEIGHT = 60;
@@ -93,7 +93,9 @@ export default function EditorSheet({
 
   // ⌘Z, ⇧⌘Z and ⌘Y belong to the editor while it is open, wherever the focus is: caught before
   // a field's own undo (which knows nothing of a row added or a menu changed) and the drawing's.
-  useEffect(() => {
+  // Set up as the sheet is drawn, not a moment after: when an editor stops taking these keys
+  // (the table's choices for a file opening over it), no key pressed in between reaches it.
+  useLayoutEffect(() => {
     if (!undo || !redo) return undefined;
     const onKey = (event) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
