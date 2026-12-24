@@ -640,6 +640,12 @@
   padding-top: 48px;
 }
 
+.table-dialog-problem {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--fd-error);
+}
+
 /* without the preview the options are the last thing over the buttons */
 .table-dialog-options {
   margin-bottom: 14px;

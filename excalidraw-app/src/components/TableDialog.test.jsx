@@ -407,4 +407,24 @@ describe("TableDialog", () => {
     second.click("Hide preview");
     expect(document.querySelector(".formula-dialog-preview")).toBeNull();
   });
+
+  it("draws the table only while the preview is shown", async () => {
+    const { tableFontCss } = await import("../table/tableFonts.js");
+    tableFontCss.mockClear();
+    const { type, click, apply } = setup({ initialTable: accounts });
+    type("Row 1, Account", "u-1");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(tableFontCss).not.toHaveBeenCalled();
+    click("Show preview");
+    await waitFor(() => expect(screen.getByRole("img", { name: /preview/i })).toBeTruthy());
+    expect(tableFontCss).toHaveBeenCalledTimes(1);
+    click("Hide preview");
+    type("Row 1, Account", "u-2");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(tableFontCss).toHaveBeenCalledTimes(1);
+    // applying draws it once more, shown or not
+    const [table] = await apply();
+    expect(table.rows[0][0]).toBe("u-2");
+    expect(tableFontCss).toHaveBeenCalledTimes(2);
+  });
 });

@@ -92,6 +92,31 @@ const draw = async (draft) => {
   return { table, rendered: renderTable(table, { fontCss }) };
 };
 
+// The table as it will be drawn, a short pause after each change (its fonts are cut down to its
+// characters, which takes a moment). It draws only while it is on the page: the sheet leaves it
+// out until Show preview is pressed, and nothing is drawn till then.
+function TablePreview({ draft }) {
+  const [drawn, setDrawn] = useState({});
+  useEffect(() => {
+    let stale = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const { rendered } = await draw(draft);
+        if (!stale) setDrawn({ rendered });
+      } catch (error) {
+        if (!stale) setDrawn({ error: error.message });
+      }
+    }, PREVIEW_DELAY_MS);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [draft]);
+  if (drawn.error) return <p role="alert">{drawn.error}</p>;
+  if (drawn.rendered) return <img alt="Table preview" src={svgDataURL(drawn.rendered.svg)} />;
+  return <p className="formula-dialog-hint">The table appears here.</p>;
+}
+
 // A grid to fill in or change a table: a field per cell, a type and a calculation per column,
 // rows and columns added and removed, rows marked, an optional footer row. Cells copied from a
 // spreadsheet paste into the grid from the field they are pasted into. Return goes down a row,
@@ -103,7 +128,8 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
   const history = useDraftHistory(editing ? toDraft(initialTable) : blankDraft());
   const { value: draft, set: setDraft, undo, redo } = history;
   const kind = TABLE_KINDS[draft.kind] ?? TABLE_KINDS.general;
-  const [preview, setPreview] = useState({});
+  // why the table couldn't be applied, said beside the buttons whether the preview is shown or not
+  const [problem, setProblem] = useState(null);
   const gridRef = useRef(null);
   const focusRef = useRef(null);
 
@@ -299,29 +325,12 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
     return at < drag.from ? " table-dialog-drop-before" : " table-dialog-drop-after";
   };
 
-  // the preview follows the typing after a short pause: its fonts are cut to its characters
-  useEffect(() => {
-    let stale = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const { rendered } = await draw(draft);
-        if (!stale) setPreview({ rendered });
-      } catch (error) {
-        if (!stale) setPreview({ error: error.message });
-      }
-    }, PREVIEW_DELAY_MS);
-    return () => {
-      stale = true;
-      window.clearTimeout(timer);
-    };
-  }, [draft]);
-
   const submit = async () => {
     try {
       const { table, rendered } = await draw(draft);
       onSubmit(table, rendered);
     } catch (error) {
-      setPreview({ error: error.message });
+      setProblem({ draft, message: error.message });
     }
   };
 
@@ -360,15 +369,7 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
           onChange={(event) => setDraft({ ...draft, title: event.target.value }, "caption")}
         />
       }
-      preview={
-        preview.error ? (
-          <p role="alert">{preview.error}</p>
-        ) : preview.rendered ? (
-          <img alt="Table preview" src={svgDataURL(preview.rendered.svg)} />
-        ) : (
-          <p className="formula-dialog-hint">The table appears here.</p>
-        )
-      }
+      preview={<TablePreview draft={draft} />}
       submitLabel={editing ? "Apply" : "Insert"}
       onSubmit={submit}
       onCancel={onCancel}
@@ -627,6 +628,11 @@ export default function TableDialog({ theme, initialTable = null, onSubmit, onCa
           its dots to move it; a column's name and a row's fields can be dragged too. Cells copied
           from a spreadsheet can be pasted in.
         </span>
+        {problem?.draft === draft && (
+          <p role="alert" className="table-dialog-problem">
+            {problem.message}
+          </p>
+        )}
       </div>
     </EditorSheet>
   );
