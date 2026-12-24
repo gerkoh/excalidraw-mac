@@ -251,15 +251,33 @@ const editTab = async (ctx, tabId, edit, params, changed = () => []) => {
 // floating toolbar as free, so a drawing that "fits" can have its top hidden by the toolbar.
 const VIEW_MARGIN = 0.85;
 
+// Excalidraw's properties panel floats over the left of the canvas while something is selected
+// or a drawing tool is picked: its width with the gap either side of it. What is fitted goes
+// beside it, not under it.
+const PROPERTIES_PANEL = 232;
+const TOOLS_WITHOUT_PROPERTIES = new Set(["selection", "hand", "eraser", "laser", "lasso"]);
+const coveredOnTheLeft = (state) => {
+  const selected = Object.values(state.selectedElementIds ?? {}).some(Boolean);
+  const drawing = state.activeTool && !TOOLS_WITHOUT_PROPERTIES.has(state.activeTool.type);
+  if (state.viewModeEnabled || state.zenModeEnabled || !(selected || drawing)) return 0;
+  // never more than a narrow window can spare
+  return Math.min(PROPERTIES_PANEL, Math.max(0, state.width / 3));
+};
+
 // Scrolls and zooms so the elements fit inside the margin, never zooming in past 100% (one
-// small box shouldn't fill the screen).
+// small box shouldn't fill the screen), clear of the properties panel when it is showing.
 export const fitCamera = (api, elements) => {
   const [x1, y1, x2, y2] = getCommonBounds(elements);
-  const { width, height } = api.getAppState();
-  const room = Math.min(width / Math.max(x2 - x1, 1), height / Math.max(y2 - y1, 1));
+  const state = api.getAppState();
+  const left = coveredOnTheLeft(state);
+  const room = Math.min(
+    Math.max(state.width - left, 1) / Math.max(x2 - x1, 1),
+    state.height / Math.max(y2 - y1, 1),
+  );
   api.scrollToContent(elements, {
     fitToViewport: true,
     viewportZoomFactor: Math.min(VIEW_MARGIN, 1 / room),
+    ...(left > 0 && { canvasOffsets: { left } }),
     animate: true,
   });
 };

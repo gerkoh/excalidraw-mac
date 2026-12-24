@@ -448,6 +448,55 @@ describe("handleMcpRequest", () => {
     await expect(handleMcpRequest(ctx, "fit_view", { tabId: "tab-1" })).rejects.toThrow(/empty/);
   });
 
+  it("fits the view beside the properties panel when it is showing", async () => {
+    const api = apis["tab-2"];
+    await handleMcpRequest(ctx, "add_elements", {
+      tabId: "tab-2",
+      elements: [{ id: "wide", type: "rectangle", x: 0, y: 0, width: 2000, height: 100 }],
+    });
+    const fitted = () => {
+      api.scrollToContent.mockClear();
+      return handleMcpRequest(ctx, "fit_view", { tabId: "tab-2" }).then(
+        () => api.scrollToContent.mock.calls[0][1],
+      );
+    };
+    const withState = (appState) => api.updateScene({ appState });
+    // nothing selected, the pointer tool: the whole window is free
+    expect(await fitted()).toEqual({
+      fitToViewport: true,
+      viewportZoomFactor: 0.85,
+      animate: true,
+    });
+    // the user has something selected: the panel covers the left 232 of the 1000
+    withState({ selectedElementIds: { wide: true } });
+    expect(await fitted()).toMatchObject({ canvasOffsets: { left: 232 } });
+    // an id marked as not selected doesn't count
+    withState({ selectedElementIds: { wide: false } });
+    expect(await fitted()).not.toHaveProperty("canvasOffsets");
+    // a drawing tool shows the panel too; the hand and the eraser don't
+    withState({ activeTool: { type: "rectangle" } });
+    expect(await fitted()).toMatchObject({ canvasOffsets: { left: 232 } });
+    withState({ activeTool: { type: "hand" } });
+    expect(await fitted()).not.toHaveProperty("canvasOffsets");
+    // no panel in view mode or zen mode, whatever is selected
+    withState({ selectedElementIds: { wide: true }, viewModeEnabled: true });
+    expect(await fitted()).not.toHaveProperty("canvasOffsets");
+    withState({ viewModeEnabled: false, zenModeEnabled: true });
+    expect(await fitted()).not.toHaveProperty("canvasOffsets");
+    // a narrow window gives the panel a third at most
+    withState({ zenModeEnabled: false, width: 300 });
+    expect(await fitted()).toMatchObject({ canvasOffsets: { left: 100 } });
+    // a small thing still stops at 100%: the room is counted beside the panel
+    withState({ width: 1000 });
+    await handleMcpRequest(ctx, "delete_elements", { tabId: "tab-2", ids: ["wide"] });
+    await handleMcpRequest(ctx, "add_elements", {
+      tabId: "tab-2",
+      elements: [{ id: "small", type: "rectangle", x: 0, y: 0, width: 96, height: 50 }],
+    });
+    withState({ selectedElementIds: { small: true } });
+    expect((await fitted()).viewportZoomFactor).toBeCloseTo(1 / 8);
+  });
+
   describe("selection and view", () => {
     const drawThree = () =>
       handleMcpRequest(ctx, "add_elements", {
