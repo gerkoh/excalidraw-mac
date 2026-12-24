@@ -76,4 +76,52 @@ describe("CodeDialog", () => {
     fireEvent.keyDown(code(), { key: "Escape" });
     expect(onCancel).toHaveBeenCalled();
   });
+
+  it("⌘Z takes back typing, an indent and a pasted fence; ⇧⌘Z and ⌘Y do them again", () => {
+    const { code, language, type } = setup();
+    const key = (options) => fireEvent.keyDown(document.body, { metaKey: true, ...options });
+    type("x");
+    fireEvent.keyDown(code(), { key: "Tab" });
+    const indented = code().value;
+    code().setSelectionRange(0, indented.length);
+    fireEvent.paste(code(), { clipboardData: { getData: () => "```md\n# Title\n```" } });
+    expect(code().value).toBe("# Title");
+    expect(language().value).toBe("markdown");
+    // the paste and the language it picked go back together
+    key({ key: "z" });
+    expect(code().value).toBe(indented);
+    expect(language().value).toBe("cpp");
+    key({ key: "z" });
+    expect(code().value).toBe("x");
+    key({ key: "z" });
+    expect(code().value).toBe("");
+    key({ key: "y" });
+    expect(code().value).toBe("x");
+    // the cursor is left where the step changed the text, not at the end of the field
+    expect(code().selectionStart).toBe(1);
+    key({ key: "z", shiftKey: true });
+    expect(code().value).toBe(indented);
+    key({ key: "y" });
+    expect(code().value).toBe("# Title");
+    expect(language().value).toBe("markdown");
+  });
+
+  it("fills the window, closes from the X and sizes its preview, remembered apart from the table's", () => {
+    const first = setup({ initialCode: { source: "SELECT 1;", language: "sql" } });
+    const backdrop = () => document.querySelector(".formula-dialog-backdrop");
+    fireEvent.click(screen.getByRole("button", { name: "Fill the window" }));
+    expect(backdrop().className).toContain("sheet-full");
+    fireEvent.keyDown(screen.getByRole("separator"), { key: "ArrowUp" });
+    const height = document.querySelector(".formula-dialog-preview").style.height;
+    expect(height).not.toBe("");
+    expect(window.localStorage.getItem("codeDialogExpanded")).toBe("true");
+    expect(window.localStorage.getItem("tableDialogExpanded")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(first.onCancel).toHaveBeenCalledTimes(1);
+    expect(first.onSubmit).not.toHaveBeenCalled();
+    cleanup();
+    setup();
+    expect(backdrop().className).toContain("sheet-full");
+    expect(document.querySelector(".formula-dialog-preview").style.height).toBe(height);
+  });
 });

@@ -506,7 +506,7 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
         evaluate(`
         const height = (selector) =>
           Math.round(document.querySelector(selector).getBoundingClientRect().height);
-        const grip = document.querySelector(".table-dialog-divider").getBoundingClientRect();
+        const grip = document.querySelector(".sheet-divider").getBoundingClientRect();
         return {
           preview: height(".table-dialog .formula-dialog-preview"),
           grip: { x: Math.round(grip.left + grip.width / 2), y: Math.round(grip.top + grip.height / 2) },

@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import GraphDialog from "./GraphDialog";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 const setup = (props = {}) => {
   const onSubmit = vi.fn();
@@ -77,5 +80,33 @@ describe("GraphDialog", () => {
     const { onCancel, field } = setup();
     fireEvent.keyDown(field("Functions"), { key: "Escape" });
     expect(onCancel).toHaveBeenCalled();
+  });
+
+  it("⌘Z takes back a change in any field, one field's typing at a time, and ⌘Y does it again", () => {
+    const { field, type } = setup();
+    const key = (options) => fireEvent.keyDown(document.body, { metaKey: true, ...options });
+    type("Functions", "x");
+    type("Functions", "x^2");
+    type("x to", "5");
+    key({ key: "z" });
+    expect(field("x to").value).toBe("10");
+    expect(field("Functions").value).toBe("x^2");
+    key({ key: "z" });
+    expect(field("Functions").value).toBe("");
+    key({ key: "y" });
+    expect(field("Functions").value).toBe("x^2");
+    key({ key: "z", shiftKey: true });
+    expect(field("x to").value).toBe("5");
+  });
+
+  it("gives the room to the graph when it fills the window, until the divider is dragged", () => {
+    setup();
+    const sheet = () => screen.getByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Fill the window" }));
+    expect(sheet().className).toContain("sheet-grow-preview");
+    fireEvent.keyDown(screen.getByRole("separator"), { key: "ArrowUp" });
+    expect(sheet().className).not.toContain("sheet-grow-preview");
+    fireEvent.doubleClick(screen.getByRole("separator"));
+    expect(sheet().className).toContain("sheet-grow-preview");
   });
 });

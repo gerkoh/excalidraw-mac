@@ -34,11 +34,17 @@
   --fd-accent: #a8a5ff;
   --fd-accent-text: #1b1b1f;
   --fd-error: #ff8787;
+  /* dark scrollbars and menus in the fields */
+  color-scheme: dark;
   background: rgba(0, 0, 0, 0.4);
 }
 
+/* The sheet never grows past the window: what is edited gives way first. */
 .formula-dialog {
+  display: flex;
+  flex-direction: column;
   width: min(560px, calc(100% - 48px));
+  max-height: calc(100% - 16px);
   box-sizing: border-box;
   padding: 20px;
   border-radius: 12px;
@@ -56,6 +62,7 @@
 }
 
 .formula-dialog textarea {
+  flex: 0 1 auto;
   width: 100%;
   box-sizing: border-box;
   min-height: 72px;
@@ -81,8 +88,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
   min-height: 96px;
-  margin: 12px 0 16px;
+  margin: 0 0 16px;
   overflow: hidden;
   border: 1px dashed var(--fd-border);
   border-radius: 8px;
@@ -113,6 +121,7 @@
 }
 
 .formula-dialog-buttons {
+  flex: 0 0 auto;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -186,19 +195,7 @@
   white-space: pre;
 }
 
-.code-dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.code-dialog-header h2 {
-  margin: 0;
-}
-
-.code-dialog-header select {
+.code-dialog .sheet-header select {
   padding: 6px 8px;
   border: 1px solid var(--fd-border);
   border-radius: 8px;
@@ -366,18 +363,27 @@
   font-size: 12px;
 }
 
-/* the corner button that makes the sheet fill the tab's area, and back */
-.table-dialog .code-dialog-header {
-  justify-content: flex-start;
+/* What every editor's sheet has (see EditorSheet.jsx): the title with the editor's own controls
+   beside it, then the two buttons in the corner. */
+.sheet-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
-.table-dialog-expand {
+.sheet-header h2 {
+  margin: 0;
+}
+
+/* the corner buttons: fill the tab's area (and back), and close */
+.sheet-button {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 32px;
   height: 32px;
-  margin-left: auto;
   padding: 0;
   border: 1px solid var(--fd-border);
   border-radius: 8px;
@@ -386,54 +392,52 @@
   cursor: pointer;
 }
 
-.table-dialog-expand:hover,
-.table-dialog-expand[aria-pressed="true"] {
+.sheet-expand {
+  margin-left: auto;
+}
+
+.sheet-button:hover,
+.sheet-button[aria-pressed="true"] {
   color: var(--fd-text);
   border-color: var(--fd-accent);
 }
 
-.table-dialog-full {
+/* Filling the window: what is edited takes the room, the preview keeps a strip under it. */
+.sheet-full {
   align-items: stretch;
   padding: 16px;
 }
 
-.table-dialog-full .table-dialog {
-  display: flex;
-  flex-direction: column;
+.sheet-full .formula-dialog {
   width: 100%;
   min-height: 0;
-}
-
-/* the grid takes the room; the preview keeps a strip under it */
-.table-dialog-full .table-dialog-grid {
-  flex: 1;
-  min-height: 120px;
-  max-height: none;
-}
-
-.table-dialog-full .formula-dialog-preview {
-  flex: 0 0 auto;
-  max-height: 30%;
-}
-
-.table-dialog-full .formula-dialog-preview img {
   max-height: 100%;
 }
 
-/* the close button sits beside the one that enlarges the sheet */
-.table-dialog-close {
-  margin-left: 0;
+.sheet-full .formula-dialog textarea,
+.sheet-full .table-dialog-grid {
+  flex: 1 1 0;
+  max-height: none;
+  resize: none;
 }
 
-.table-dialog .code-dialog-header {
-  gap: 8px;
+.sheet-full .formula-dialog-preview {
+  max-height: 30%;
 }
 
-/* The table sheet never grows past the window: the grid gives way first. */
-.table-dialog {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100% - 16px);
+.sheet-full .formula-dialog-preview img {
+  max-height: 100%;
+}
+
+/* ...unless the picture is the point (a graph, a formula): then it takes the room instead */
+.sheet-full .sheet-grow-preview textarea {
+  flex: 0 0 auto;
+  resize: vertical;
+}
+
+.sheet-full .sheet-grow-preview .formula-dialog-preview {
+  flex: 1 1 0;
+  max-height: none;
 }
 
 .table-dialog-grid {
@@ -441,13 +445,8 @@
   min-height: 120px;
 }
 
-.table-dialog .formula-dialog-preview {
-  flex: 0 0 auto;
-  margin-top: 0;
-}
-
-/* the divider between the grid and the preview: a bar to drag, with a grip in its middle */
-.table-dialog-divider {
+/* the divider between what is edited and the preview: a bar to drag, with a grip in its middle */
+.sheet-divider {
   flex: 0 0 auto;
   height: 14px;
   margin: 4px 0;
@@ -456,7 +455,7 @@
   outline: none;
 }
 
-.table-dialog-divider::after {
+.sheet-divider::after {
   content: "";
   display: block;
   width: 56px;
@@ -466,19 +465,26 @@
   background: var(--fd-border);
 }
 
-.table-dialog-divider:hover::after,
-.table-dialog-divider:focus-visible::after {
+.sheet-divider:hover::after,
+.sheet-divider:focus-visible::after {
   background: var(--fd-accent);
 }
 
 /* dragged to a height: the picture fits it, whatever the sheet's size */
-.table-dialog .formula-dialog-preview.table-dialog-sized {
+.formula-dialog .formula-dialog-preview.sheet-sized {
   max-height: none;
   min-height: 0;
 }
 
-.table-dialog .formula-dialog-preview.table-dialog-sized img {
+.formula-dialog .formula-dialog-preview.sheet-sized img {
   max-height: 100%;
+}
+
+/* a graph is drawn to fit the room it is given, so its curves can be read */
+.sheet-full .sheet-grow-preview.graph-dialog .formula-dialog-preview img,
+.graph-dialog .formula-dialog-preview.sheet-sized img {
+  width: 100%;
+  height: 100%;
 }
 
 /* the footer row is named where the other rows have their number */

@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import FormulaDialog from "./FormulaDialog";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 const fakeRender = vi.fn(async (latex) => {
   if (latex.includes("{") && !latex.includes("}"))
@@ -79,5 +82,16 @@ describe("FormulaDialog", () => {
     fireEvent.change(input, { target: { value: "x" } });
     await settle();
     expect(fakeRender).toHaveBeenLastCalledWith("x", { color: "#e03131" });
+  });
+
+  it("⌘Z takes back what was typed and ⌘Y puts it back; the X closes it", () => {
+    const { input, onCancel } = setup({ initialLatex: "x^2" });
+    fireEvent.change(input, { target: { value: "x^2 + 1" } });
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    expect(input.value).toBe("x^2");
+    fireEvent.keyDown(document.body, { key: "y", metaKey: true });
+    expect(input.value).toBe("x^2 + 1");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

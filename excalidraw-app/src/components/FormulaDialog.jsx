@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { renderLatex } from "../math/latex.js";
+import useUndoCaret from "../hooks/useUndoCaret.js";
+import useDraftHistory from "../table/useDraftHistory.js";
+import EditorSheet from "./EditorSheet.jsx";
 import "./FormulaDialog.css";
 
 const PREVIEW_DELAY_MS = 150;
 
 const svgDataURL = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
-// Type LaTeX, see it drawn, insert it (or apply an edit). ⌘Enter applies, Escape cancels.
+// Type LaTeX, see it drawn, insert it (or apply an edit). ⌘Enter applies, Escape cancels, ⌘Z
+// takes back what was typed and ⇧⌘Z or ⌘Y puts it back.
 export default function FormulaDialog({
   theme,
   color,
@@ -16,10 +20,20 @@ export default function FormulaDialog({
   onCancel,
 }) {
   const editing = initialLatex !== "";
-  const [latex, setLatex] = useState(initialLatex);
+  const history = useDraftHistory(initialLatex);
+  const { value: latex, set: setLatex } = history;
   // { latex, rendered } or { latex, error }, for the text last drawn
   const [preview, setPreview] = useState(null);
   const inputRef = useRef(null);
+  const markCaret = useUndoCaret(inputRef, latex);
+  const undo = () => {
+    markCaret();
+    history.undo();
+  };
+  const redo = () => {
+    markCaret();
+    history.redo();
+  };
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -50,54 +64,37 @@ export default function FormulaDialog({
     if (ready) onSubmit(latex, ready);
   };
 
-  const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onCancel();
-    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      submit();
-    }
-  };
-
   return (
-    <div className={`formula-dialog-backdrop theme-${theme}`} onPointerDown={onCancel}>
-      <div
-        className="formula-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="formula-dialog-title"
-        onPointerDown={(event) => event.stopPropagation()}
-        onKeyDown={onKeyDown}
-      >
-        <h2 id="formula-dialog-title">{editing ? "Edit Formula" : "Insert Formula"}</h2>
-        <textarea
-          ref={inputRef}
-          aria-label="LaTeX"
-          spellCheck={false}
-          placeholder="e.g. \frac{a}{b} + \sqrt{x^2 + 1}"
-          value={latex}
-          onChange={(event) => setLatex(event.target.value)}
-        />
-        <div className="formula-dialog-preview">
-          {current?.error ? (
-            <p role="alert">{current.error}</p>
-          ) : ready ? (
-            <img alt="Formula preview" src={svgDataURL(ready.svg)} />
-          ) : (
-            <p className="formula-dialog-hint">The formula appears here as you type.</p>
-          )}
-        </div>
-        <div className="formula-dialog-buttons">
-          <button type="button" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="button" className="primary" disabled={!ready} onClick={submit}>
-            {editing ? "Apply" : "Insert"}
-          </button>
-        </div>
-      </div>
-    </div>
+    <EditorSheet
+      name="formula"
+      theme={theme}
+      title={editing ? "Edit Formula" : "Insert Formula"}
+      grow="preview"
+      minRest={240}
+      preview={
+        current?.error ? (
+          <p role="alert">{current.error}</p>
+        ) : ready ? (
+          <img alt="Formula preview" src={svgDataURL(ready.svg)} />
+        ) : (
+          <p className="formula-dialog-hint">The formula appears here as you type.</p>
+        )
+      }
+      submitLabel={editing ? "Apply" : "Insert"}
+      canSubmit={Boolean(ready)}
+      onSubmit={submit}
+      onCancel={onCancel}
+      undo={undo}
+      redo={redo}
+    >
+      <textarea
+        ref={inputRef}
+        aria-label="LaTeX"
+        spellCheck={false}
+        placeholder="e.g. \frac{a}{b} + \sqrt{x^2 + 1}"
+        value={latex}
+        onChange={(event) => setLatex(event.target.value, "latex")}
+      />
+    </EditorSheet>
   );
 }

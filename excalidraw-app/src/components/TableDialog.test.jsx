@@ -175,14 +175,14 @@ describe("TableDialog", () => {
   it("fills the window from the button in the corner, and opens that way the next time", () => {
     const first = setup({ initialTable: accounts });
     const sheet = () => document.querySelector(".formula-dialog-backdrop");
-    expect(sheet().className).not.toContain("table-dialog-full");
+    expect(sheet().className).not.toContain("sheet-full");
     first.click("Fill the window");
-    expect(sheet().className).toContain("table-dialog-full");
+    expect(sheet().className).toContain("sheet-full");
     cleanup();
     const second = setup({ initialTable: accounts });
-    expect(sheet().className).toContain("table-dialog-full");
+    expect(sheet().className).toContain("sheet-full");
     second.click("Make the editor smaller");
-    expect(sheet().className).not.toContain("table-dialog-full");
+    expect(sheet().className).not.toContain("sheet-full");
   });
 
   it("closes without applying from the X in the corner", () => {
@@ -250,6 +250,10 @@ describe("TableDialog", () => {
     key();
     expect(field("Row 1, Account").value).toBe("u-305");
     key({ shiftKey: true });
+    expect(field("Row 1, Account").value).toBe("u-30500");
+    key();
+    // ⌘Y does a change again too
+    key({ key: "y" });
     expect(field("Row 1, Account").value).toBe("u-30500");
     key();
     const [table] = await apply();
