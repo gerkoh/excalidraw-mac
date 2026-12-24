@@ -590,3 +590,105 @@ describe("App: background tabs load when first shown", () => {
     expect(selected).toEqual(["true", "false"]);
   });
 });
+
+// What the menu bar and the main process ask of the window: tabs added, closed, chosen, opened.
+describe("App: commands from the menu bar", () => {
+  const scene = JSON.stringify({ elements: [], appState: { scrollX: 0, scrollY: 0 } });
+  const twoTabs = {
+    openTabs: {
+      blank: false,
+      openDialog: false,
+      tabs: [{ filePath: "/one.excalidraw" }, { filePath: "/two.excalidraw" }],
+      activeIndex: 0,
+    },
+    files: { "/one.excalidraw": scene, "/two.excalidraw": scene, "/three.excalidraw": scene },
+  };
+  let handlers;
+  const open = async (options = twoTabs) => {
+    const api = createElectronAPI(options);
+    handlers = {};
+    for (const name of ["onMenuNewTab", "onMenuCloseTab", "onActivateTab"]) {
+      api[name] = vi.fn((callback) => {
+        handlers[name] = callback;
+        return () => {};
+      });
+    }
+    render(<App />);
+    await waitFor(() => expect(excalidrawProps.current).not.toBeNull());
+    await waitFor(() => expect(handlers.onMenuNewTab).toBeTypeOf("function"));
+    await act(async () => {});
+    return api;
+  };
+  const tabs = () => screen.getAllByRole("tab");
+  const names = () => tabs().map((tab) => tab.textContent.trim());
+  const selected = () => tabs().findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    menuOpenHandler = undefined;
+    cleanup();
+  });
+  afterEach(() => cleanup());
+
+  it("adds a tab from File > New Tab and goes to it", async () => {
+    await open();
+    expect(names()).toEqual(["one", "two"]);
+    await act(async () => handlers.onMenuNewTab());
+    expect(names()).toEqual(["one", "two", "Untitled"]);
+    expect(selected()).toBe(2);
+  });
+
+  it("closes the tab in front from File > Close Tab only when the user agrees", async () => {
+    const api = await open();
+    await act(async () => handlers.onMenuCloseTab());
+    expect(api.confirmCloseTab).toHaveBeenCalledTimes(1);
+    expect(names()).toEqual(["one", "two"]);
+    api.confirmCloseTab.mockResolvedValueOnce("remove");
+    await act(async () => handlers.onMenuCloseTab());
+    await waitFor(() => expect(names()).toEqual(["two"]));
+    expect(selected()).toBe(0);
+  });
+
+  it("goes to the tab the main process names, and ignores one that isn't in this window", async () => {
+    await open();
+    await waitFor(() => expect(canvases.size).toBeGreaterThan(0));
+    const [first] = [...canvases.keys()];
+    await act(async () => handlers.onMenuNewTab());
+    expect(selected()).toBe(2);
+    await act(async () => handlers.onActivateTab({}, first));
+    expect(selected()).toBe(0);
+    await act(async () => handlers.onActivateTab({}, "not-a-tab"));
+    expect(selected()).toBe(0);
+  });
+
+  it("opens the file picked in File > Open in a new tab, and nothing when the dialog is cancelled", async () => {
+    const api = await open();
+    await waitFor(() => expect(menuOpenHandler).toBeTypeOf("function"));
+    await act(async () => menuOpenHandler());
+    expect(api.openFileDialog).toHaveBeenCalledTimes(1);
+    expect(names()).toEqual(["one", "two"]);
+    api.openFileDialog.mockResolvedValueOnce({ path: "/three.excalidraw" });
+    await act(async () => menuOpenHandler());
+    await waitFor(() => expect(names()).toEqual(["one", "two", "three"]));
+    expect(selected()).toBe(2);
+    // a file that is already open is gone to, not opened twice
+    api.openFileDialog.mockResolvedValueOnce({ path: "/one.excalidraw" });
+    await act(async () => menuOpenHandler());
+    await waitFor(() => expect(selected()).toBe(0));
+    expect(names()).toEqual(["one", "two", "three"]);
+  });
+
+  it("asks which file to open as it starts, when it was started to open one", async () => {
+    const api = await open({
+      openTabs: { blank: true, openDialog: true, tabs: [], activeIndex: 0 },
+    });
+    await waitFor(() => expect(api.openFileDialog).toHaveBeenCalledTimes(1));
+    expect(names()).toEqual(["Untitled"]);
+    cleanup();
+    const plain = await open({
+      openTabs: { blank: true, openDialog: false, tabs: [], activeIndex: 0 },
+    });
+    await act(async () => {});
+    expect(plain.openFileDialog).not.toHaveBeenCalled();
+  });
+});
