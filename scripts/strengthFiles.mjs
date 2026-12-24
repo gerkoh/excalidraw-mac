@@ -12,9 +12,13 @@ import { fileURLToPath } from "node:url";
 const SOURCE =
   /^(shared\/.+\.mjs|mcp\/.+\.cjs|electron\/.+\.js|excalidraw-app\/src\/.+\.jsx?|main\.js|preload\.js)$/;
 const NOT_SOURCE = /\.test\.|\.config\.|^excalidraw-app\/src\/test\//;
+// Source that can't be measured: with Stryker's bookkeeping written into it, the file no
+// longer parses, so even the unbroken code fails its tests.
+const UNMEASURABLE = new Set(["excalidraw-app/src/math/mathjaxEngine.js"]);
 const TEST = /\.test\.(js|jsx)$/;
 
-export const isSource = (file) => SOURCE.test(file) && !NOT_SOURCE.test(file);
+export const isSource = (file) =>
+  SOURCE.test(file) && !NOT_SOURCE.test(file) && !UNMEASURABLE.has(file);
 
 // The source a test file is for: the file beside it with the same name.
 export const sourceOf = (testFile, exists = fs.existsSync) =>

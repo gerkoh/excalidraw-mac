@@ -27,8 +27,10 @@ on:
 permissions:
   contents: read
 
+# a newer push to a pull request replaces its run; runs started by hand or by the clock are
+# each their own, so starting one for other files doesn't stop one still going
 concurrency:
-  group: strength-${{ github.event.pull_request.number || github.ref }}
+  group: strength-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:

@@ -155,6 +155,7 @@ describe("choosing the files to measure", () => {
     ["mcp/vite.config.mjs", false],
     ["scripts/smoke.mjs", false],
     ["README.md", false],
+    ["excalidraw-app/src/math/mathjaxEngine.js", false],
   ])("%s is source: %s", (file, expected) => {
     expect(isSource(file)).toBe(expected);
   });
