@@ -37,3 +37,7 @@ next-env.d.ts
 
 # build
 dist
+
+# mutation testing (npm run test:strength)
+/.stryker-tmp*
+/reports
