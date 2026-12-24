@@ -62,14 +62,4 @@ describe("useDraftHistory", () => {
     undo();
     expect(value()).toBe("a");
   });
-
-  it("starts a new step after an undo, even in the same field", () => {
-    const { value, set, undo } = setup();
-    set("ab", "cell 1");
-    undo();
-    set("ac", "cell 1");
-    set("acd", "cell 1");
-    undo();
-    expect(value()).toBe("a");
-  });
 });

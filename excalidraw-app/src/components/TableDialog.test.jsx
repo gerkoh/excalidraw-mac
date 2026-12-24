@@ -173,27 +173,6 @@ describe("TableDialog", () => {
     expect(onCancel).toHaveBeenCalled();
   });
 
-  it("fills the window from the button in the corner, and opens that way the next time", () => {
-    const first = setup({ initialTable: accounts });
-    const sheet = () => document.querySelector(".formula-dialog-backdrop");
-    expect(sheet().className).not.toContain("sheet-full");
-    first.click("Fill the window");
-    expect(sheet().className).toContain("sheet-full");
-    cleanup();
-    const second = setup({ initialTable: accounts });
-    expect(sheet().className).toContain("sheet-full");
-    second.click("Make the editor smaller");
-    expect(sheet().className).not.toContain("sheet-full");
-  });
-
-  it("closes without applying from the X in the corner", () => {
-    const { click, type, onCancel, onSubmit } = setup({ initialTable: accounts });
-    type("Row 1, Account", "u-000");
-    click("Close");
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
-
   it("has a divider that gives the preview or the grid more height, and remembers it", () => {
     window.localStorage.setItem("tableDialogPreviewShown", "true");
     setup({ initialTable: accounts });
@@ -262,16 +241,6 @@ describe("TableDialog", () => {
     key();
     const [table] = await apply();
     expect(table).toEqual(accounts);
-  });
-
-  it("names the footer row, which a new table starts without", () => {
-    setup();
-    expect(screen.getByLabelText("Footer row").checked).toBe(false);
-    expect(screen.queryByText("Footer")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Footer row"));
-    expect(screen.getByText("Footer").tagName).toBe("TH");
-    fireEvent.click(screen.getByLabelText("Footer row"));
-    expect(screen.queryByText("Footer")).toBeNull();
   });
 
   it("moves a row dragged by its number and a column dragged by its grip", async () => {

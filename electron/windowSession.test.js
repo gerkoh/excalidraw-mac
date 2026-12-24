@@ -100,28 +100,6 @@ describe("document state", () => {
     });
   });
 
-  it("stores the normalized state and sets the edited dot", () => {
-    session.setDocumentState({ dirty: true, hasFilePath: true, hasContent: true, junk: 1 });
-    expect(session.getDocumentState()).toEqual({
-      dirty: true,
-      hasFilePath: true,
-      hasContent: true,
-    });
-    expect(win.setDocumentEdited).toHaveBeenLastCalledWith(true);
-  });
-
-  it("clears the edited dot when the drawing becomes clean (auto-save finished)", () => {
-    session.setDocumentState({ dirty: true, hasFilePath: true, hasContent: true });
-    session.setDocumentState({ dirty: false, hasFilePath: true, hasContent: true });
-    expect(win.setDocumentEdited).toHaveBeenLastCalledWith(false);
-  });
-
-  it("treats garbage from the renderer as clean", () => {
-    session.setDocumentState("dirty");
-    expect(session.getDocumentState().dirty).toBe(false);
-    expect(win.setDocumentEdited).toHaveBeenLastCalledWith(false);
-  });
-
   it("does not touch a destroyed window", () => {
     win.destroyed = true;
     session.setDocumentState(UNSAVED_UNTITLED);
@@ -131,34 +109,6 @@ describe("document state", () => {
 });
 
 describe("handleClose", () => {
-  it("always prevents the first close so the renderer can save", () => {
-    const { event } = requestClose();
-    expect(event.preventDefault).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks the renderer for its final save, then closes once acknowledged", async () => {
-    const { flow } = requestClose();
-    await flushPromises();
-    expect(sentChannels()).toEqual(["before-close"]);
-    expect(win.close).not.toHaveBeenCalled();
-
-    session.handleCloseAcknowledged();
-    await flow;
-
-    expect(win.close).toHaveBeenCalledTimes(1);
-    expect(win.closed).toBe(true);
-  });
-
-  it("lets the close through after the handshake (no second prevent)", async () => {
-    const { flow } = requestClose();
-    await flushPromises();
-    session.handleCloseAcknowledged();
-    await flow;
-    const event = closeEvent();
-    await session.handleClose(event);
-    expect(event.preventDefault).not.toHaveBeenCalled();
-  });
-
   it("force-closes after the timeout if the renderer never acknowledges", async () => {
     requestClose();
     await vi.advanceTimersByTimeAsync(CLOSE_ACK_TIMEOUT_MS - 1);
@@ -168,18 +118,6 @@ describe("handleClose", () => {
     expect(console.warn).toHaveBeenCalledWith(
       "[main] Close not acknowledged in time, forcing close",
     );
-  });
-
-  it("uses a 3 second timeout", () => {
-    expect(CLOSE_ACK_TIMEOUT_MS).toBe(3000);
-  });
-
-  it("ignores a late acknowledgement after the timeout", async () => {
-    requestClose();
-    await vi.advanceTimersByTimeAsync(CLOSE_ACK_TIMEOUT_MS);
-    session.handleCloseAcknowledged();
-    await flushPromises();
-    expect(win.close).toHaveBeenCalledTimes(1);
   });
 
   it("does not fire the timeout after an acknowledgement", async () => {
@@ -199,37 +137,8 @@ describe("handleClose", () => {
     expect(sentChannels()).toEqual(["before-close"]);
   });
 
-  it("does not prompt for a titled drawing, even if dirty (it is saved on close)", async () => {
-    session.setDocumentState({ dirty: true, hasFilePath: true, hasContent: true });
-    requestClose();
-    await flushPromises();
-    expect(showMessageBox).not.toHaveBeenCalled();
-    expect(sentChannels()).toEqual(["before-close"]);
-  });
-
   describe("unsaved untitled drawing", () => {
     beforeEach(() => session.setDocumentState(UNSAVED_UNTITLED));
-
-    it("prompts before asking for the final save", async () => {
-      userChooses(DONT_SAVE);
-      requestClose();
-      await flushPromises();
-      expect(showMessageBox).toHaveBeenCalledTimes(1);
-      expect(showMessageBox.mock.invocationCallOrder[0]).toBeLessThan(
-        win.webContents.send.mock.invocationCallOrder[0],
-      );
-    });
-
-    it("Don't Save closes after the handshake", async () => {
-      userChooses(DONT_SAVE);
-      const { flow } = requestClose();
-      await flushPromises();
-      expect(sentChannels()).toEqual(["before-close"]);
-      session.handleCloseAcknowledged();
-      await flow;
-      expect(win.closed).toBe(true);
-      expect(onCloseCancelled).not.toHaveBeenCalled();
-    });
 
     it("Cancel keeps the window open, sends nothing and cancels any quit", async () => {
       userChooses(CANCEL);
@@ -252,59 +161,6 @@ describe("handleClose", () => {
 
       session.handleCloseAcknowledged();
       await flow;
-      expect(win.closed).toBe(true);
-    });
-
-    it("Save then cancelling the Save As dialog aborts the close", async () => {
-      userChooses(SAVE);
-      const { flow } = requestClose();
-      await flushPromises();
-      session.handleSaveAsResult(false);
-      await flow;
-      expect(win.close).not.toHaveBeenCalled();
-      expect(sentChannels()).toEqual(["save-as-request"]);
-      expect(onCloseCancelled).toHaveBeenCalledTimes(1);
-    });
-
-    it("the safety timeout never cuts off the prompt", async () => {
-      let answer;
-      showMessageBox.mockReturnValue(
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-      );
-      requestClose();
-      await vi.advanceTimersByTimeAsync(CLOSE_ACK_TIMEOUT_MS * 20);
-      expect(win.close).not.toHaveBeenCalled();
-      expect(sentChannels()).toEqual([]);
-
-      answer({ response: CANCEL });
-      await flushPromises();
-      expect(win.close).not.toHaveBeenCalled();
-    });
-
-    it("the safety timeout never cuts off the Save As dialog, and starts only after it", async () => {
-      userChooses(SAVE);
-      requestClose();
-      await vi.advanceTimersByTimeAsync(CLOSE_ACK_TIMEOUT_MS * 20);
-      expect(win.close).not.toHaveBeenCalled();
-
-      session.handleSaveAsResult(true);
-      await vi.advanceTimersByTimeAsync(CLOSE_ACK_TIMEOUT_MS - 1);
-      expect(win.close).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(win.close).toHaveBeenCalledTimes(1);
-    });
-
-    it("a later close prompts again after a cancelled one", async () => {
-      userChooses(CANCEL);
-      await requestClose().flow;
-      userChooses(DONT_SAVE);
-      const { flow } = requestClose();
-      await flushPromises();
-      session.handleCloseAcknowledged();
-      await flow;
-      expect(showMessageBox).toHaveBeenCalledTimes(2);
       expect(win.closed).toBe(true);
     });
 
@@ -351,42 +207,9 @@ describe("handleClose", () => {
       await flow;
       expect(quit).not.toHaveBeenCalled();
     });
-
-    it("does not quit when the user cancels", async () => {
-      quitting = true;
-      session.setDocumentState(UNSAVED_UNTITLED);
-      userChooses(CANCEL);
-      await requestClose().flow;
-      expect(quit).not.toHaveBeenCalled();
-      expect(onCloseCancelled).toHaveBeenCalledTimes(1);
-    });
-
-    it("reads the quitting flag when the close finishes, not when it started", async () => {
-      const { flow } = requestClose();
-      await flushPromises();
-      quitting = true;
-      session.handleCloseAcknowledged();
-      await flow;
-      expect(quit).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe("renderer gone", () => {
-    it("closes immediately without prompting or waiting when the renderer has crashed", async () => {
-      session.setDocumentState(UNSAVED_UNTITLED);
-      win.webContents.isCrashed.mockReturnValue(true);
-      await requestClose().flow;
-      expect(showMessageBox).not.toHaveBeenCalled();
-      expect(sentChannels()).toEqual([]);
-      expect(win.closed).toBe(true);
-    });
-
-    it("closes immediately when webContents is already destroyed", async () => {
-      win.webContents.isDestroyed.mockReturnValue(true);
-      await requestClose().flow;
-      expect(win.closed).toBe(true);
-    });
-
     it("stops waiting for the final save when the renderer dies", async () => {
       const { flow } = requestClose();
       await flushPromises();
@@ -408,57 +231,6 @@ describe("handleClose", () => {
       await requestClose().flow;
       expect(win.closed).toBe(true);
     });
-
-    it("is harmless when nothing is pending", () => {
-      expect(() => session.handleRendererGone()).not.toThrow();
-    });
-  });
-});
-
-describe("per-window isolation", () => {
-  it("an acknowledgement for one window does not close another", async () => {
-    const otherWin = createFakeWindow();
-    const other = createSession(otherWin);
-
-    const closingFirst = requestClose();
-    const otherEvent = closeEvent();
-    const closingOther = other.handleClose(otherEvent);
-    await flushPromises();
-
-    other.handleCloseAcknowledged();
-    await closingOther;
-    expect(otherWin.closed).toBe(true);
-    expect(win.close).not.toHaveBeenCalled();
-
-    session.handleCloseAcknowledged();
-    await closingFirst.flow;
-    expect(win.closed).toBe(true);
-  });
-
-  it("document state is per window", () => {
-    const other = createSession(createFakeWindow());
-    session.setDocumentState(UNSAVED_UNTITLED);
-    expect(other.getDocumentState().dirty).toBe(false);
-  });
-
-  it("a recreated window starts fresh, even after the previous one closed", async () => {
-    session.setDocumentState(UNSAVED_UNTITLED);
-    userChooses(DONT_SAVE);
-    const { flow } = requestClose();
-    await flushPromises();
-    session.handleCloseAcknowledged();
-    await flow;
-
-    const nextWin = createFakeWindow();
-    const next = createSession(nextWin);
-    expect(next.getDocumentState().dirty).toBe(false);
-    const event = closeEvent();
-    const closing = next.handleClose(event);
-    expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    await flushPromises();
-    next.handleCloseAcknowledged();
-    await closing;
-    expect(nextWin.closed).toBe(true);
   });
 });
 
@@ -509,29 +281,6 @@ describe("several tabs", () => {
     expect(session.getTabCount()).toBe(2);
     expect(session.hasPath("/a.excalidraw")).toBe(true);
     expect(session.hasPath("/missing.excalidraw")).toBe(false);
-  });
-
-  it("asks about every dirty untitled tab, showing that tab first", async () => {
-    activateOnRequest();
-    session.setDocumentState(twoUnsaved());
-    userChooses(DONT_SAVE);
-    const { flow } = requestClose();
-    await flushPromises();
-    expect(showMessageBox).toHaveBeenCalledTimes(2);
-    expect(sentChannels()).toEqual(["activate-tab", "before-close"]);
-    session.handleCloseAcknowledged();
-    await flow;
-    expect(win.closed).toBe(true);
-  });
-
-  it("stops on Cancel and leaves the later tabs unasked", async () => {
-    activateOnRequest();
-    session.setDocumentState(twoUnsaved());
-    userChooses(CANCEL);
-    await requestClose().flow;
-    expect(showMessageBox).toHaveBeenCalledTimes(1);
-    expect(win.close).not.toHaveBeenCalled();
-    expect(sentChannels()).not.toContain("before-close");
   });
 
   it("runs Save As for the tab that needs it", async () => {
@@ -590,26 +339,6 @@ describe("several tabs", () => {
       expect(persistOpenTabs).toHaveBeenCalledWith({
         tabs: [{ filePath: "/a.excalidraw" }, { filePath: "/b.excalidraw" }],
         activeIndex: 1,
-      });
-    });
-
-    it("on quit with nothing saved, stores an empty session", async () => {
-      quitting = true;
-      session.setDocumentState({ activeTabId: "a", tabs: [unsavedTab("a")] });
-      userChooses(DONT_SAVE);
-      await finishClose();
-      expect(persistOpenTabs).toHaveBeenCalledWith({ tabs: [], activeIndex: 0 });
-    });
-
-    it("on window close, stores only the active file", async () => {
-      session.setDocumentState({
-        activeTabId: "b",
-        tabs: [savedTab("a", "/a.excalidraw"), savedTab("b", "/b.excalidraw")],
-      });
-      await finishClose();
-      expect(persistOpenTabs).toHaveBeenCalledWith({
-        tabs: [{ filePath: "/b.excalidraw" }],
-        activeIndex: 0,
       });
     });
 

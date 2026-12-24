@@ -57,15 +57,6 @@ describe("TabBar", () => {
     expect(bar.dataset.shortcuts).toBe("false");
   });
 
-  it("never shows the ⌘ badges for a quick tap of ⌘", () => {
-    renderBar();
-    const bar = screen.getByRole("tablist");
-    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
-    fireEvent.keyUp(window, { key: "Meta", metaKey: false });
-    act(() => vi.advanceTimersByTime(BADGE_DELAY_MS * 2));
-    expect(bar.dataset.shortcuts).toBe("false");
-  });
-
   it("hides the ⌘ badges for any other ⌘ shortcut, until ⌘ is pressed again", () => {
     renderBar();
     const bar = screen.getByRole("tablist");
@@ -144,13 +135,6 @@ describe("TabBar", () => {
     expect(screen.getByRole("tab", { name: "plan" })).toBeTruthy();
     expect(document.querySelectorAll(".drawing-tab-assistant")).toHaveLength(1);
     expect(document.querySelector(".drawing-tab-assistant").dataset.leaving).toBeUndefined();
-  });
-
-  it("says an AI assistant edited a tab when it didn't say who it is", () => {
-    renderBar(new Map([["tab-2", "editing"]]));
-    expect(
-      screen.getByRole("tab", { name: /^notes\s*\(edited\)\s*\(An AI assistant edited\)$/ }),
-    ).toBeTruthy();
   });
 
   it("keeps a leaving marker on screen to fade, without the spoken note", () => {

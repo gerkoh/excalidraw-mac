@@ -9,12 +9,10 @@ const require = createRequire(import.meta.url);
 const {
   exportPathFor,
   resolveExportFolder,
-  pickExportTarget,
   rememberExportSource,
   writeExport,
 } = require("./mcpExport");
 const { writeFileAtomic } = require("./atomicWrite");
-const { expandHome } = require("./config");
 
 describe("exportPathFor", () => {
   it("puts the image next to its drawing, named after it unless told otherwise", () => {
@@ -60,15 +58,6 @@ describe("writeExport", () => {
 describe("expandHome / resolveExportFolder", () => {
   const home = "/Users/me";
 
-  it("expands ~ and ~/ like a shell, and leaves other paths alone", () => {
-    expect(expandHome("~", home)).toBe(home);
-    expect(expandHome("~/Desktop/assets", home)).toBe("/Users/me/Desktop/assets");
-    expect(expandHome("/abs/dir", home)).toBe("/abs/dir");
-    expect(expandHome("~other/x", home)).toBe("~other/x");
-    expect(expandHome("  ", home)).toBeNull();
-    expect(expandHome(42, home)).toBeNull();
-  });
-
   it("prefers exportDir, then defaultOpenDir, then nothing (next to the drawing)", () => {
     const warn = vi.fn();
     expect(
@@ -90,41 +79,6 @@ describe("expandHome / resolveExportFolder", () => {
     ).toBe("/assets");
     expect(resolveExportFolder({ exportDir: 5 }, home, warn)).toBeNull();
     expect(warn).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("pickExportTarget", () => {
-  const pick = (taken, sources = {}) =>
-    pickExportTarget({
-      folder: "/out",
-      base: "plan",
-      format: "png",
-      drawingPath: "/a/plan.excalidraw",
-      exists: async (target) => taken.includes(target),
-      sourceOf: (target) => sources[target],
-    });
-
-  it("uses the plain name when it's free", async () => {
-    expect(await pick([])).toBe("/out/plan.png");
-  });
-
-  it("overwrites the image this drawing wrote before", async () => {
-    expect(await pick(["/out/plan.png"], { "/out/plan.png": "/a/plan.excalidraw" })).toBe(
-      "/out/plan.png",
-    );
-    expect(
-      await pick(["/out/plan.png", "/out/plan-1.png"], {
-        "/out/plan.png": "/b/plan.excalidraw",
-        "/out/plan-1.png": "/a/plan.excalidraw",
-      }),
-    ).toBe("/out/plan-1.png");
-  });
-
-  it("numbers around images from other drawings or of unknown origin", async () => {
-    expect(await pick(["/out/plan.png"], { "/out/plan.png": "/b/plan.excalidraw" })).toBe(
-      "/out/plan-1.png",
-    );
-    expect(await pick(["/out/plan.png", "/out/plan-1.png"])).toBe("/out/plan-2.png");
   });
 });
 

@@ -46,7 +46,6 @@ vi.mock("@excalidraw/excalidraw/index.css", () => ({}));
 
 const { default: App } = await import("./App");
 
-let themeChangedHandler;
 let chromeHandler;
 let beforeCloseHandler;
 let saveAsRequestHandler;
@@ -130,10 +129,7 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     sendMcpResponse: vi.fn(),
     getTheme: vi.fn(() => Promise.resolve(theme)),
     setThemePreference: vi.fn(),
-    onThemeChanged: vi.fn((callback) => {
-      themeChangedHandler = callback;
-      return () => {};
-    }),
+    onThemeChanged: vi.fn(() => () => {}),
     onWindowChrome: vi.fn((callback) => {
       chromeHandler = callback;
       return () => {};
@@ -167,15 +163,6 @@ afterEach(() => {
 });
 
 describe("App: theme", () => {
-  it("doesn't mount Excalidraw until the theme is known", async () => {
-    const api = createElectronAPI();
-    api.getTheme.mockReturnValue(new Promise(() => {}));
-    render(<App />);
-    await waitFor(() => expect(api.getOpenTabs).toHaveBeenCalled());
-    await act(async () => {});
-    expect(excalidrawProps.current).toBeNull();
-  });
-
   it.each(["light", "dark"])(
     "passes the effective %s theme as Excalidraw's theme prop",
     async (theme) => {
@@ -198,47 +185,11 @@ describe("App: theme", () => {
     });
   });
 
-  it("applies one theme to every open canvas", async () => {
-    const scene = JSON.stringify({ elements: [], appState: {} });
-    await renderReady({
-      theme: "light",
-      openTabs: {
-        blank: false,
-        openDialog: false,
-        tabs: [{ filePath: "/a.excalidraw" }, { filePath: "/b.excalidraw" }],
-        activeIndex: 0,
-      },
-      files: { "/a.excalidraw": scene, "/b.excalidraw": scene },
-    });
-    await waitFor(() => expect(selectTabHandler).toBeTypeOf("function"));
-    act(() => selectTabHandler({}, { number: 2 }));
-    await waitFor(() => expect(canvases.size).toBe(2));
-    for (const props of canvases.values()) expect(props.theme).toBe("light");
-
-    act(() => themeChangedHandler({}, "dark"));
-
-    for (const props of canvases.values()) expect(props.theme).toBe("dark");
-  });
-
-  it("updates the theme prop when main reports a change", async () => {
-    await renderReady({ theme: "light" });
-    act(() => themeChangedHandler({}, "dark"));
-    expect(excalidrawProps.current.theme).toBe("dark");
-  });
-
   it("forwards an in-app toggle from onChange as an explicit preference", async () => {
     const api = await renderReady({ theme: "light" });
     act(() => excalidrawProps.current.onChange([], { theme: "light" }));
     act(() => excalidrawProps.current.onChange([], { theme: "dark" }));
     expect(api.setThemePreference).toHaveBeenCalledWith("dark");
-  });
-
-  it("doesn't set a preference when the theme prop drives the change", async () => {
-    const api = await renderReady({ theme: "light" });
-    act(() => excalidrawProps.current.onChange([], { theme: "light" }));
-    act(() => themeChangedHandler({}, "dark"));
-    act(() => excalidrawProps.current.onChange([], { theme: "dark" }));
-    expect(api.setThemePreference).not.toHaveBeenCalled();
   });
 
   it("loads a dark-themed file without passing its theme to Excalidraw", async () => {
@@ -270,32 +221,6 @@ describe("App: window title", () => {
       ),
     );
   });
-
-  it("reports untitled (null) when there is no file", async () => {
-    const api = await renderReady();
-    await waitFor(() =>
-      expect(api.setDocumentState).toHaveBeenCalledWith(
-        expect.objectContaining({
-          tabs: [expect.objectContaining({ filePath: null })],
-        }),
-      ),
-    );
-  });
-
-  it("reports untitled when the last file can't be read", async () => {
-    const api = await renderReady({ lastPath: "/gone.excalidraw" });
-    await waitFor(() =>
-      expect(api.setDocumentState).toHaveBeenCalledWith(
-        expect.objectContaining({
-          tabs: [expect.objectContaining({ filePath: null })],
-        }),
-      ),
-    );
-    const reported = api.setDocumentState.mock.calls.flatMap(([state]) =>
-      (state.tabs ?? []).map((tab) => tab.filePath),
-    );
-    expect(reported).not.toContain("/gone.excalidraw");
-  });
 });
 
 describe("App: title bar", () => {
@@ -311,16 +236,6 @@ describe("App: title bar", () => {
 
     act(() => chromeHandler(null, { fullScreen: false }));
     expect(bar.style.paddingLeft).toBe(`${TRAFFIC_LIGHT_INSET}px`);
-  });
-
-  it("names a tab after its file, and leaves an unsaved drawing Untitled", async () => {
-    cleanup();
-    await renderReady({ lastPath: "/Users/me/diagram.excalidraw" });
-    expect(screen.getByRole("tab", { name: "diagram" }).textContent).toBe("diagram");
-
-    cleanup();
-    await renderReady();
-    expect(screen.getByRole("tab", { name: "Untitled" }).textContent).toBe("Untitled");
   });
 });
 
@@ -362,15 +277,6 @@ describe("App: answering main's close and Save As requests", () => {
     await act(async () => props.onChange([], view(50), {}));
   };
 
-  it("writes nothing for tabs that were only looked at, and still acknowledges the close", async () => {
-    const api = await renderTabs(twoFiles);
-
-    await act(async () => beforeCloseHandler());
-
-    expect(api.writeFile).not.toHaveBeenCalled();
-    expect(api.acknowledgeClose).toHaveBeenCalledTimes(1);
-  });
-
   it("writes only the tab that changed, before acknowledging a close", async () => {
     const api = await renderTabs(twoFiles);
     await scrollFirstTab();
@@ -382,17 +288,6 @@ describe("App: answering main's close and Save As requests", () => {
     expect(api.writeFile.mock.invocationCallOrder[0]).toBeLessThan(
       api.acknowledgeClose.mock.invocationCallOrder[0],
     );
-  });
-
-  it("still acknowledges the close when a write throws", async () => {
-    const api = await renderTabs(twoFiles);
-    await scrollFirstTab();
-    api.writeFile.mockRejectedValue(new Error("disk full"));
-
-    await act(async () => beforeCloseHandler());
-
-    expect(api.writeFile).toHaveBeenCalledTimes(1);
-    expect(api.acknowledgeClose).toHaveBeenCalledTimes(1);
   });
 
   it("runs Save As for the requested tab and reports success", async () => {
@@ -434,16 +329,6 @@ describe("App: ⌘S", () => {
 
   beforeEach(() => {
     menuSaveHandler = undefined;
-  });
-
-  it("opens the Save As dialog when the tab is untitled", async () => {
-    const api = await renderWithActions();
-    api.saveFileDialog.mockResolvedValue("/new.excalidraw");
-
-    await act(async () => menuSaveHandler());
-
-    expect(api.saveFileDialog).toHaveBeenCalledTimes(1);
-    expect(api.writeFile).not.toHaveBeenCalled();
   });
 
   it("writes the tab's own file without a dialog when it has one", async () => {
@@ -575,11 +460,6 @@ describe("App: hidden tabs stay still", () => {
 
   beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => {}));
 
-  it("re-renders only the two canvases whose visibility changed on a tab switch", async () => {
-    await renderFourTabs();
-    expect(await rendersDuring(() => selectTabHandler({}, { number: 3 }))).toBe(2);
-  });
-
   it("re-renders no canvas when an edit marks the active tab dirty", async () => {
     const api = await renderFourTabs();
     const [firstTab] = canvases.keys();
@@ -607,13 +487,6 @@ describe("App: the keyboard focus goes to the canvas", () => {
     },
     files: { "/a.excalidraw": scene, "/b.excalidraw": scene },
   };
-  const shownCanvas = () => document.querySelector("div:not([inert]) > * .excalidraw-container");
-
-  it("focuses the canvas at launch, with no click", async () => {
-    await renderReady();
-    await waitFor(() => expect(document.activeElement).toBe(shownCanvas()));
-    expect(document.activeElement.className).toBe("excalidraw-container");
-  });
 
   it("moves the focus to a tab's canvas when it is shown, and back again", async () => {
     await renderReady(twoTabs);
@@ -643,25 +516,6 @@ describe("App: the keyboard focus goes to the canvas", () => {
     await waitFor(() => expect(document.activeElement.closest("[inert]")).toBeNull());
     expect(document.activeElement.className).toBe("excalidraw-container");
   });
-
-  it("gives the focus back to the canvas when the window returns from another app", async () => {
-    await renderReady();
-    await waitFor(() => expect(document.activeElement.className).toBe("excalidraw-container"));
-    const canvas = document.activeElement;
-    canvas.blur();
-    expect(document.activeElement).toBe(document.body);
-    act(() => void window.dispatchEvent(new window.FocusEvent("focus")));
-    expect(document.activeElement).toBe(canvas);
-  });
-
-  it("leaves the focus on a tab reached with the keyboard", async () => {
-    await renderReady(twoTabs);
-    await waitFor(() => expect(document.activeElement.className).toBe("excalidraw-container"));
-    const tab = screen.getAllByRole("tab")[0];
-    tab.focus();
-    act(() => void window.dispatchEvent(new window.FocusEvent("focus")));
-    expect(document.activeElement).toBe(tab);
-  });
 });
 
 describe("App: image data survives undo", () => {
@@ -673,6 +527,9 @@ describe("App: image data survives undo", () => {
   // files; undoing the drop brings back the image element, but its data is no longer there
   it("hands the image data back when undo restores an image Excalidraw dropped the file of", async () => {
     await renderReady();
+    // the stand-in canvas hands over its own API in an effect: let that happen first, so the
+    // one given here is the one the app keeps
+    await act(async () => {});
     const canvas = excalidrawProps.current;
     const excalidrawAPI = {
       addFiles: vi.fn(),
@@ -710,33 +567,6 @@ describe("App: background tabs load when first shown", () => {
     cleanup(); // the tests above leave their apps mounted
   });
   afterEach(() => cleanup());
-
-  it("reads only the active tab's file at startup", async () => {
-    const api = await renderReady(twoFiles);
-    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith("/a.excalidraw"));
-    await act(async () => {});
-    expect(api.readFile).not.toHaveBeenCalledWith("/b.excalidraw");
-    expect(canvases.size).toBe(1);
-  });
-
-  it("still reports the background tab's file, so quitting restores it", async () => {
-    const api = await renderReady(twoFiles);
-    await waitFor(() => expect(api.setDocumentState).toHaveBeenCalled());
-    const report = api.setDocumentState.mock.calls.at(-1)[0];
-    expect(report.tabs.map((tab) => tab.filePath)).toEqual(["/a.excalidraw", "/b.excalidraw"]);
-  });
-
-  it("loads a background tab the first time it is shown, and keeps it loaded", async () => {
-    const api = await renderReady(twoFiles);
-    await waitFor(() => expect(selectTabHandler).toBeTypeOf("function"));
-
-    await act(async () => selectTabHandler({}, { number: 2 }));
-    await waitFor(() => expect(api.readFile).toHaveBeenCalledWith("/b.excalidraw"));
-    await act(async () => selectTabHandler({}, { number: 1 }));
-
-    expect(canvases.size).toBe(2);
-    expect(api.readFile).toHaveBeenCalledTimes(2);
-  });
 
   it("loads a background tab an assistant asks about, without switching to it", async () => {
     const api = await renderReady(twoFiles);

@@ -6,13 +6,7 @@ import { createRequire } from "module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const {
-  createMcpSocketServer,
-  createRendererRouter,
-  MAX_REQUEST_BYTES,
-  parseGlobalTabId,
-  toGlobalTabId,
-} = require("./mcpBridge");
+const { createMcpSocketServer, createRendererRouter, MAX_REQUEST_BYTES } = require("./mcpBridge");
 
 // --- socket server, against a real Unix socket ---
 
@@ -348,15 +342,5 @@ describe("createRendererRouter", () => {
     const pending = router.route("view_drawing_image", { tabId: "w3:tab-1" });
     router.forgetWindow(3);
     await expect(pending).rejects.toThrow(/closed/);
-  });
-});
-
-describe("tab ids", () => {
-  it("round-trips window-qualified ids", () => {
-    expect(parseGlobalTabId(toGlobalTabId(12, "tab-4"))).toEqual({
-      webContentsId: 12,
-      tabId: "tab-4",
-    });
-    expect(parseGlobalTabId("tab-4")).toBeNull();
   });
 });

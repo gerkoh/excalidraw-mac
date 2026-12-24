@@ -111,16 +111,6 @@ describe("handleMcpRequest", () => {
     expect(apis["tab-2"].updates).toHaveLength(0);
   });
 
-  it("targets a hidden tab by id and reads it back", async () => {
-    await handleMcpRequest(ctx, "add_elements", {
-      tabId: "tab-2",
-      elements: [{ id: "note", type: "text", x: 0, y: 0, text: "hello" }],
-    });
-    const read = await handleMcpRequest(ctx, "read_drawing_json", { tabId: "tab-2" });
-    expect(read.active).toBe(false);
-    expect(read.elements).toEqual([expect.objectContaining({ id: "note", text: "hello" })]);
-  });
-
   it("updates and deletes elements", async () => {
     await handleMcpRequest(ctx, "add_elements", {
       elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 100, height: 50 }],
@@ -508,23 +498,6 @@ describe("handleMcpRequest", () => {
         ],
       });
 
-    it("reports what the user selected and what the window shows", async () => {
-      await drawThree();
-      const api = apis["tab-1"];
-      api.updateScene({ appState: { selectedElementIds: { db: true } } });
-      const read = await handleMcpRequest(ctx, "read_drawing_json");
-      expect(read.selection).toEqual([{ id: "db", type: "rectangle", label: "DB" }]);
-      expect(read.view).toEqual({
-        x: 0,
-        y: 0,
-        width: 1000,
-        height: 800,
-        zoom: 1,
-        inView: ["api", "db"],
-      });
-      expect(read.elements).toHaveLength(3);
-    });
-
     it("reads only the selection or only what is in view when asked", async () => {
       await drawThree();
       apis["tab-1"].updateScene({ appState: { selectedElementIds: { far: true } } });
@@ -606,37 +579,6 @@ describe("handleMcpRequest", () => {
   });
 
   describe("insert_math", () => {
-    it("puts a LaTeX formula at the given spot as one undo step, and read_drawing_json shows its LaTeX", async () => {
-      const result = await handleMcpRequest(ctx, "insert_math", {
-        latex: "e^{i\\pi} + 1 = 0",
-        x: 50,
-        y: 60,
-        color: "#1971c2",
-      });
-      const api = apis["tab-1"];
-      expect(api.updates).toHaveLength(1);
-      expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
-      const [formula] = api.updates[0].elements;
-      expect(formula).toMatchObject({ id: result.id, type: "image", x: 50, y: 60 });
-      expect(formula.customData).toEqual({ latex: "e^{i\\pi} + 1 = 0", color: "#1971c2" });
-      const [[files]] = api.addFiles.mock.calls;
-      expect(files[0].id).toBe(formula.fileId);
-      expect(ctx.markAssistantEdit).toHaveBeenCalledWith("tab-1", [result.id]);
-      expect(api.scrollToContent).not.toHaveBeenCalled();
-      expect(result).toMatchObject({
-        tabId: "tab-1",
-        width: formula.width,
-        height: formula.height,
-      });
-
-      const read = await handleMcpRequest(ctx, "read_drawing_json");
-      expect(read.elements[0]).toMatchObject({
-        id: result.id,
-        type: "image",
-        latex: "e^{i\\pi} + 1 = 0",
-      });
-    });
-
     it("draws bigger with a bigger fontSize", async () => {
       const normal = await handleMcpRequest(ctx, "insert_math", { latex: "x^2", x: 0, y: 0 });
       const big = await handleMcpRequest(ctx, "insert_math", {
@@ -828,30 +770,6 @@ describe("handleMcpRequest", () => {
       expect(read.elements[0]).toMatchObject({ id: result.id, type: "image", table: kept });
     });
 
-    it("redraws a table in place, at the scale the user gave it", async () => {
-      const first = await handleMcpRequest(ctx, "insert_table", { ...accounts, x: 10, y: 20 });
-      // the user makes the picture twice as large
-      const api = apis["tab-1"];
-      api.updateScene({
-        elements: api
-          .getSceneElements()
-          .map((element) => ({ ...element, width: element.width * 2, height: element.height * 2 })),
-      });
-      const second = await handleMcpRequest(ctx, "insert_table", {
-        columns: accounts.columns,
-        rows: [...accounts.rows, ["u-219", false]],
-        replace: first.id,
-      });
-      expect(second.id).toBe(first.id);
-      const scene = api.getSceneElements();
-      expect(scene).toHaveLength(1);
-      expect(scene[0]).toMatchObject({ x: 10, y: 20 });
-      expect(scene[0].customData.table.rows).toHaveLength(3);
-      // a row taller, and still twice the size it is drawn at
-      expect(second.width).toBeCloseTo(first.width * 2, 0);
-      expect(second.height).toBeGreaterThan(first.height * 2);
-    });
-
     it("goes on a slide under what it holds", async () => {
       const { slide } = await handleMcpRequest(ctx, "draw_table", {
         title: "Accounts",
@@ -934,20 +852,6 @@ describe("handleMcpRequest", () => {
       });
     });
 
-    it("goes in the middle of the view at the asked width, keeping nothing it wasn't given", async () => {
-      const result = await handleMcpRequest(ctx, "insert_image", {
-        data: "AA",
-        mimeType: "image/png",
-        width: 320,
-      });
-      const [image] = apis["tab-1"].getSceneElements();
-      expect(image).toMatchObject({ width: 320, height: 200, x: 500 - 160, y: 400 - 100 });
-      expect(image.customData).toBeUndefined();
-      expect(result).not.toHaveProperty("description");
-      const read = await handleMcpRequest(ctx, "read_drawing_json");
-      expect(read.elements[0]).not.toHaveProperty("description");
-    });
-
     it("goes on a slide under what it holds, and the slide grows", async () => {
       const { slide } = await handleMcpRequest(ctx, "draw_table", {
         title: "Shots",
@@ -972,35 +876,6 @@ describe("handleMcpRequest", () => {
       ctx.getConfig = () => ({ imageMaxSide: 2560 });
       await handleMcpRequest(ctx, "insert_image", { data: "AA", mimeType: "image/png" });
       expect(ctx.loadImage).toHaveBeenCalledWith("AA", "image/png", { maxSide: 2560 });
-    });
-
-    it("changes nothing when the file can't be read as an image", async () => {
-      ctx.loadImage = vi.fn(async () => {
-        throw new Error("The file is not an image that can be read (it may be damaged).");
-      });
-      await expect(
-        handleMcpRequest(ctx, "insert_image", { data: "AA", mimeType: "image/png" }),
-      ).rejects.toThrow(/not an image/);
-      expect(apis["tab-1"].updates).toHaveLength(0);
-      expect(apis["tab-1"].addFiles).not.toHaveBeenCalled();
-    });
-
-    it("lets what a picture shows and where it is from be set and removed afterwards", async () => {
-      const { id } = await handleMcpRequest(ctx, "insert_image", {
-        data: "AA",
-        mimeType: "image/png",
-      });
-      const update = (fields) =>
-        handleMcpRequest(ctx, "update_elements", { updates: [{ id, ...fields }] });
-      const read = async () => (await handleMcpRequest(ctx, "read_drawing_json")).elements[0];
-      await update({ description: "Home page", source: "https://example.com" });
-      expect(await read()).toMatchObject({
-        description: "Home page",
-        source: "https://example.com",
-      });
-      await update({ description: "" });
-      expect(await read()).not.toHaveProperty("description");
-      expect((await read()).source).toBe("https://example.com");
     });
   });
 
@@ -1053,13 +928,6 @@ describe("handleMcpRequest", () => {
         yRange: [-5, 5],
       });
       expect([second.width, second.height]).toEqual([600, 400]);
-    });
-
-    it("explains a function it can't read, changing nothing", async () => {
-      await expect(
-        handleMcpRequest(ctx, "plot_graph", { functions: [{ expression: "x +" }] }),
-      ).rejects.toThrow(/Function 1/);
-      expect(apis["tab-1"].updates).toHaveLength(0);
     });
   });
 

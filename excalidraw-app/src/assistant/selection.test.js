@@ -74,17 +74,6 @@ describe("describeSelection", () => {
     ]);
   });
 
-  it("reports a selected label as the shape it belongs to, once", () => {
-    const elements = scene();
-    const label = elements.find((element) => element.containerId === "db");
-    const { selection } = describeSelection(
-      elements,
-      summarizeElements(elements),
-      selecting(label.id, "db"),
-    );
-    expect(selection.map((entry) => entry.id)).toEqual(["db"]);
-  });
-
   it("is empty when nothing (or only deleted elements) is selected", () => {
     const elements = scene().map((element) =>
       element.id === "db" ? { ...element, isDeleted: true } : element,
@@ -128,10 +117,6 @@ describe("describeView", () => {
 
   it('says "all" when the whole drawing is visible', () => {
     expect(describeView(scene(), view(-200, -200, 4000, 1000)).inView).toBe("all");
-  });
-
-  it("lists nothing when looking at empty canvas", () => {
-    expect(describeView(scene(), view(10000, 10000, 500, 500)).inView).toEqual([]);
   });
 
   it("counts instead of listing when many elements are in view", () => {

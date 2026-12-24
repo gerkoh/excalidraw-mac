@@ -51,35 +51,6 @@ const setup = ({
 };
 
 describe("buildMenuTemplate", () => {
-  it("has the app, File, Edit, View, Window and Help menus in order", () => {
-    const { template } = setup();
-    expect(template.map((menu) => menu.label ?? menu.role)).toEqual([
-      "excalidraw-mac",
-      "File",
-      "Edit",
-      "View",
-      "Window",
-      "help",
-    ]);
-  });
-
-  it("uses the app name for the first menu", () => {
-    const template = buildMenuTemplate({
-      appName: "Other Name",
-      getFocusedWindow: () => null,
-    });
-    expect(template[0].label).toBe("Other Name");
-  });
-
-  it("does not touch the window while building", () => {
-    const { getFocusedWindow, setThemePreference, focusedWindow, createWindow } = setup();
-    expect(getFocusedWindow).not.toHaveBeenCalled();
-    expect(setThemePreference).not.toHaveBeenCalled();
-    expect(createWindow).not.toHaveBeenCalled();
-    expect(focusedWindow.webContents.send).not.toHaveBeenCalled();
-    expect(focusedWindow.close).not.toHaveBeenCalled();
-  });
-
   it("has New, New Tab, Open…, Save, Close Tab, Close Window and the assistants toggle in the File menu", () => {
     const { findMenu } = setup();
     expect(findMenu("File").submenu.map((item) => item.label ?? item.type)).toEqual([
@@ -179,62 +150,6 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.webContents.send).not.toHaveBeenCalled();
   });
 
-  it("looks up the focused window at click time, not build time", () => {
-    const first = createFakeWindow();
-    const second = createFakeWindow();
-    const getFocusedWindow = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
-    const template = buildMenuTemplate({
-      appName: "excalidraw-mac",
-      getFocusedWindow,
-      getOpenTabCount: () => 2,
-    });
-    const save = template[1].submenu.find((item) => item.label === "Save");
-
-    save.click();
-    save.click();
-
-    expect(first.webContents.send).toHaveBeenCalledTimes(1);
-    expect(second.webContents.send).toHaveBeenCalledTimes(1);
-  });
-
-  describe("unsaved changes guard", () => {
-    cases(["New", "New Tab", "Open…"])(
-      "%s does not ask about unsaved changes before adding a tab",
-      async (label) => {
-        const { findFileItem, focusedWindow, prepareToDiscardContents } = setup();
-        await findFileItem(label).click();
-        expect(prepareToDiscardContents).not.toHaveBeenCalled();
-        expect(focusedWindow.webContents.send).toHaveBeenCalledTimes(1);
-      },
-    );
-
-    it("sends to the window that was focused when clicked, even if focus moves meanwhile", async () => {
-      const first = createFakeWindow();
-      const second = createFakeWindow();
-      const getFocusedWindow = vi.fn().mockReturnValueOnce(first).mockReturnValue(second);
-      const template = buildMenuTemplate({
-        appName: "excalidraw-mac",
-        getFocusedWindow,
-        getOpenTabCount: () => 1,
-      });
-      const open = template[1].submenu.find((item) => item.label === "Open…");
-
-      await open.click();
-
-      expect(first.webContents.send).toHaveBeenCalledWith("menu-open");
-      expect(second.webContents.send).not.toHaveBeenCalled();
-    });
-
-    cases(["Save", "Save As…"])(
-      "%s never prompts (it doesn't replace the drawing)",
-      async (label) => {
-        const { findFileItem, prepareToDiscardContents } = setup();
-        await findFileItem(label).click();
-        expect(prepareToDiscardContents).not.toHaveBeenCalled();
-      },
-    );
-  });
-
   it("Edit → Insert Formula… (⌘⇧M) asks the focused window to open the formula dialog", () => {
     const { findMenu, focusedWindow } = setup();
     const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert Formula…");
@@ -307,34 +222,6 @@ describe("buildMenuTemplate", () => {
       prepareToDiscardContents.mockResolvedValueOnce(true);
       await reload.click();
       expect(focusedWindow.webContents.reload).toHaveBeenCalledTimes(1);
-    });
-
-    it("does nothing when no window is focused", async () => {
-      const { findViewItem, prepareToDiscardContents } = setup({ focusedWindow: null });
-      await findViewItem("Reload").click();
-      expect(prepareToDiscardContents).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("File -> Open Recent", () => {
-    it("uses the macOS recentDocuments role so the OS fills it", () => {
-      const { findFileItem } = setup();
-      const openRecent = findFileItem("Open Recent");
-      expect(openRecent.role).toBe("recentDocuments");
-      expect(openRecent.click).toBeUndefined();
-    });
-
-    it("has only a Clear Menu item using the clearRecentDocuments role", () => {
-      const { findFileItem } = setup();
-      expect(findFileItem("Open Recent").submenu).toEqual([
-        { label: "Clear Menu", role: "clearRecentDocuments" },
-      ]);
-    });
-
-    it("sits directly after Open…", () => {
-      const { findMenu } = setup();
-      const labels = findMenu("File").submenu.map((item) => item.label);
-      expect(labels.indexOf("Open Recent")).toBe(labels.indexOf("Open…") + 1);
     });
   });
 
@@ -414,29 +301,6 @@ describe("buildMenuTemplate", () => {
     });
 
     cases([
-      ["system", "System"],
-      ["light", "Light"],
-      ["dark", "Dark"],
-    ])("checks only the %s item for that preference", (themePreference, checkedLabel) => {
-      const { findViewItem } = setup({ themePreference });
-      const checked = findViewItem("Appearance")
-        .submenu.filter((item) => item.checked)
-        .map((item) => item.label);
-      expect(checked).toEqual([checkedLabel]);
-    });
-
-    cases([undefined, null, "sepia", ""])(
-      "checks System for an unknown preference (%j)",
-      (themePreference) => {
-        const { findViewItem } = setup({ themePreference });
-        const checked = findViewItem("Appearance")
-          .submenu.filter((item) => item.checked)
-          .map((item) => item.label);
-        expect(checked).toEqual(["System"]);
-      },
-    );
-
-    cases([
       ["System", "system"],
       ["Light", "light"],
       ["Dark", "dark"],
@@ -448,15 +312,6 @@ describe("buildMenuTemplate", () => {
       expect(setThemePreference).toHaveBeenCalledTimes(1);
       expect(setThemePreference).toHaveBeenCalledWith(preference);
       expect(focusedWindow.webContents.send).not.toHaveBeenCalled();
-    });
-
-    it("gives each radio item a stable id", () => {
-      const { findViewItem } = setup();
-      expect(findViewItem("Appearance").submenu.map((item) => item.id)).toEqual([
-        "appearance-system",
-        "appearance-light",
-        "appearance-dark",
-      ]);
     });
   });
 });

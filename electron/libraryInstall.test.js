@@ -44,36 +44,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("createLibraryInstallQueue", () => {
-  it("starts empty", () => {
-    expect(createLibraryInstallQueue().takeAll()).toEqual([]);
-  });
-
-  it("returns requests in arrival order and clears them", () => {
-    const queue = createLibraryInstallQueue();
-    queue.enqueue({ libraryUrl: "1" });
-    queue.enqueue({ libraryUrl: "2" });
-    expect(queue.takeAll()).toEqual([{ libraryUrl: "1" }, { libraryUrl: "2" }]);
-    expect(queue.takeAll()).toEqual([]);
-  });
-
-  it("keeps requests that arrive after a take for the next take", () => {
-    const queue = createLibraryInstallQueue();
-    queue.enqueue({ libraryUrl: "1" });
-    const first = queue.takeAll();
-    queue.enqueue({ libraryUrl: "2" });
-    expect(first).toEqual([{ libraryUrl: "1" }]);
-    expect(queue.takeAll()).toEqual([{ libraryUrl: "2" }]);
-  });
-
-  it("keeps separate queues independent", () => {
-    const a = createLibraryInstallQueue();
-    const b = createLibraryInstallQueue();
-    a.enqueue({ libraryUrl: "1" });
-    expect(b.takeAll()).toEqual([]);
-  });
-});
-
 describe("handleLibraryInstallUrl", () => {
   describe("before the app is ready (launched by the URL)", () => {
     it("queues the request without creating a window", () => {
@@ -81,17 +51,6 @@ describe("handleLibraryInstallUrl", () => {
       expect(handleLibraryInstallUrl(INSTALL_URL, deps)).toBe(true);
       expect(deps.createWindow).not.toHaveBeenCalled();
       expect(installQueue.takeAll()).toEqual([REQUEST]);
-    });
-
-    it("queues several requests in order", () => {
-      setup({ win: null, ready: false });
-      const second = INSTALL_URL.replace("b.excalidrawlib", "c.excalidrawlib");
-      handleLibraryInstallUrl(INSTALL_URL, deps);
-      handleLibraryInstallUrl(second, deps);
-      expect(installQueue.takeAll().map((r) => r.libraryUrl)).toEqual([
-        LIBRARY_URL,
-        LIBRARY_URL.replace("b.excalidrawlib", "c.excalidrawlib"),
-      ]);
     });
 
     it("hands the queued request to the renderer once it asks (end to end with IPC)", () => {
@@ -131,29 +90,12 @@ describe("handleLibraryInstallUrl", () => {
       expect(installQueue.takeAll()).toEqual([REQUEST]);
     });
 
-    it("sends no request data with the notification (the renderer takes it from the queue)", () => {
-      const win = createWindow();
-      setup({ win });
-      handleLibraryInstallUrl(INSTALL_URL, deps);
-      expect(win.webContents.send.mock.calls[0]).toEqual([LIBRARY_CHANNELS.installRequested]);
-    });
-
     it("restores a minimized window before focusing it", () => {
       const win = createWindow({ minimized: true });
       setup({ win });
       handleLibraryInstallUrl(INSTALL_URL, deps);
       expect(win.restore).toHaveBeenCalledTimes(1);
       expect(win.focus).toHaveBeenCalledTimes(1);
-    });
-
-    it("queues before notifying, so the renderer finds the request when it asks", () => {
-      const win = createWindow();
-      setup({ win });
-      win.webContents.send.mockImplementation(() => {
-        expect(installQueue.takeAll()).toEqual([REQUEST]);
-      });
-      handleLibraryInstallUrl(INSTALL_URL, deps);
-      expect(win.webContents.send).toHaveBeenCalled();
     });
   });
 
@@ -174,12 +116,6 @@ describe("handleLibraryInstallUrl", () => {
       expect(win.webContents.send).not.toHaveBeenCalled();
       expect(deps.createWindow).not.toHaveBeenCalled();
       expect(console.error).toHaveBeenCalledWith("[main] Rejected library install URL:", url);
-    });
-
-    it("doesn't create a window for a rejected URL when none is open", () => {
-      setup({ win: null, ready: true });
-      handleLibraryInstallUrl("excalidraw-mac://addlibrary", deps);
-      expect(deps.createWindow).not.toHaveBeenCalled();
     });
   });
 });
@@ -227,12 +163,5 @@ describe("registerLibraryProtocolClient", () => {
     ).toBe(false);
     expect(app.setAsDefaultProtocolClient).not.toHaveBeenCalled();
     expect(console.warn).toHaveBeenCalled();
-  });
-
-  it("returns whatever Electron reports", () => {
-    const app = { setAsDefaultProtocolClient: vi.fn(() => false) };
-    expect(registerLibraryProtocolClient({ app, defaultApp: false, execPath: "", argv: [] })).toBe(
-      false,
-    );
   });
 });

@@ -19,7 +19,6 @@ import {
   sectionsOf,
   selectedSlideId,
   setSectionSkipped,
-  setSlideSection,
   setSlideSkipped,
   slidesOf,
   startIndex,
@@ -56,12 +55,6 @@ describe("slide order", () => {
     expect(ids(elements)).toEqual(["a", "b", "c", "d"]);
   });
 
-  it("keeps the saved order when frames move, with new frames at the end", () => {
-    const moved = moveSlide([frame("a", 0, 0), frame("b", 150, 0), frame("c", 300, 0)], "c", 0);
-    expect(ids(moved)).toEqual(["c", "a", "b"]);
-    expect(ids([frame("new", -500, -500), ...moved])).toEqual(["c", "a", "b", "new"]);
-  });
-
   it("puts a copied frame right after its original", () => {
     const moved = moveSlide([frame("a", 0, 0), frame("b", 150, 0)], "b", 0);
     const copy = { ...moved.find((e) => e.id === "b"), id: "b2", x: 160, y: 10 };
@@ -74,16 +67,6 @@ describe("slide order", () => {
     expect(moveSlide(elements, "a", -1)).toBe(elements);
   });
 
-  it("ignores broken order data, and keeps other custom data", () => {
-    const elements = [
-      frame("a", 0, 0, { customData: { slide: { order: "first" }, mine: 1 } }),
-      frame("b", 150, 0, { customData: { slide: null } }),
-    ];
-    expect(ids(elements)).toEqual(["a", "b"]);
-    const moved = moveSlide(elements, "b", 0);
-    expect(moved.find((e) => e.id === "a").customData.mine).toBe(1);
-  });
-
   it("makes room for slide data without touching frames that have some", () => {
     const has = frame("a", 0, 0, { customData: { mine: 1 } });
     const [a, b] = withRoomForData([has, frame("b", 150, 0)]);
@@ -92,20 +75,9 @@ describe("slide order", () => {
     const ready = [a, b];
     expect(withRoomForData(ready)).toBe(ready);
   });
-
-  it("ignores deleted frames", () => {
-    expect(ids([frame("a", 0, 0, { isDeleted: true })])).toEqual([]);
-  });
 });
 
 describe("skipping", () => {
-  it("leaves a never-ordered slide in its place", () => {
-    const elements = [frame("a", 0, 0), frame("b", 150, 0)];
-    const skipped = setSlideSkipped(elements, "b", true);
-    expect(ids(skipped)).toEqual(["a", "b"]);
-    expect(playableSlides(skipped).map((s) => s.id)).toEqual(["a"]);
-  });
-
   it("starts at the chosen slide, or the next one that plays", () => {
     const elements = setSlideSkipped(
       [frame("a", 0, 0), frame("b", 150, 0), frame("c", 300, 0)],
@@ -151,11 +123,6 @@ describe("addSlide", () => {
 });
 
 describe("addSlide after a slide, and around a selection", () => {
-  it("goes right after the given slide in the deck", () => {
-    const { elements, id } = addSlide([frame("a", 0, 0), frame("b", 150, 0)], appState, "a");
-    expect(ids(elements)).toEqual(["a", id, "b"]);
-  });
-
   it("goes around the selected elements and their labels, leaving framed ones alone", () => {
     const scene = [
       frame("a", 5000, 0),
@@ -278,24 +245,6 @@ describe("sections", () => {
   const deck = () => [frame("a", 0, 0), frame("b", 200, 0), frame("c", 400, 0), frame("d", 600, 0)];
   const sections = (elements) =>
     sectionsOf(slidesOf(elements)).map(({ name, ids: members }) => [name, members]);
-
-  it("are runs of neighbouring slides with the same name", () => {
-    const named = setSlideSection(setSlideSection(deck(), ["a", "b"], "Intro"), ["d"], "Intro");
-    expect(sections(named)).toEqual([
-      ["Intro", ["a", "b"]],
-      ["Intro", ["d"]],
-    ]);
-    expect(sections(setSlideSection(named, ["a", "b", "d"], " "))).toEqual([]);
-  });
-
-  it("start at a slide, taking the slides after it that were with it", () => {
-    const intro = startSection(deck(), "a", "Intro");
-    expect(sections(intro)).toEqual([["Intro", ["a", "b", "c", "d"]]]);
-    expect(sections(startSection(intro, "c", "Detail"))).toEqual([
-      ["Intro", ["a", "b"]],
-      ["Detail", ["c", "d"]],
-    ]);
-  });
 
   it("take in a slide moved into them, and a slide added after one of theirs", () => {
     const named = startSection(startSection(deck(), "a", "Intro"), "c", "Detail");

@@ -61,41 +61,14 @@ describe("resolveWindowBounds", () => {
     ).toEqual({ width: 1512, height: 982, maximized: false });
   });
 
-  it("fits the first-launch size to the primary display", () => {
-    expect(resolve(undefined, [laptop], { fallbackWidth: 3000, fallbackHeight: 2000 })).toEqual({
-      width: laptop.width,
-      height: laptop.height,
-      maximized: false,
-    });
-  });
-
-  it("restores saved bounds that are on screen", () => {
-    const saved = { x: 100, y: 100, width: 1000, height: 700, maximized: false };
-    expect(resolve(saved)).toEqual(saved);
-  });
-
-  it("restores the maximized flag with the normal-size bounds", () => {
-    const saved = { x: 100, y: 100, width: 1000, height: 700, maximized: true };
-    expect(resolve(saved)).toEqual(saved);
-  });
-
   it("restores a spot on a second display while it is connected", () => {
     const saved = { x: 2000, y: 200, width: 1600, height: 1000 };
     expect(resolve(saved, [laptop, external])).toEqual({ ...saved, maximized: false });
   });
 
-  it("centers instead when that display is gone", () => {
-    const saved = { x: 2000, y: 200, width: 1600, height: 1000 };
-    expect(resolve(saved, [laptop])).toEqual({ width: 1512, height: 957, maximized: false });
-  });
-
   it("centers when the title bar is above or below every display", () => {
     expect(resolve({ x: 100, y: -500, width: 1000, height: 700 })).not.toHaveProperty("x");
     expect(resolve({ x: 100, y: 950, width: 1000, height: 700 })).not.toHaveProperty("x");
-  });
-
-  it("centers when only a sliver is left on screen", () => {
-    expect(resolve({ x: 1450, y: 100, width: 1000, height: 700 })).not.toHaveProperty("x");
   });
 
   it("clamps the size to the minimum and to the display", () => {

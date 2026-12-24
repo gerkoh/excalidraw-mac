@@ -155,7 +155,13 @@ export const dropUnused = (code, unused) => {
       if (gone.length === 0) return;
       if (gone.length === node.specifiers.length) whole.push(node);
       else for (const specifier of gone) edits.push(listItem(code, specifier));
-    } else if (node.type === "VariableDeclarator" && parent?.type === "VariableDeclaration") {
+    } else if (
+      node.type === "VariableDeclarator" &&
+      parent?.type === "VariableDeclaration" &&
+      // a `let` is given its value somewhere else (a beforeEach): taking its declaration
+      // away would leave that behind, so it is left for a person
+      parent.kind === "const"
+    ) {
       if (node.id.type === "Identifier" && at(node.id) && parent.declarations.length === 1) {
         whole.push(parent);
       } else if (node.id.type === "ObjectPattern") {

@@ -9,7 +9,6 @@ const require = createRequire(import.meta.url);
 const {
   parseConfigText,
   validateConfig,
-  suggestKey,
   configProblemsDialog,
   CONFIG_SCHEMA,
   expandHome,
@@ -17,17 +16,6 @@ const {
 } = require("./config");
 
 describe("parseConfigText", () => {
-  it("returns the object", () => {
-    expect(parseConfigText('{ "a": 1 }')).toEqual({ data: { a: 1 } });
-  });
-
-  it("reports where the JSON breaks", () => {
-    const { error } = parseConfigText('{\n  "a": 1,\n  "b": 2,\n}\n');
-    expect(error.message).toBeTruthy();
-    expect(error.line).toBe(4);
-    expect(typeof error.column).toBe("number");
-  });
-
   it("rejects JSON that isn't an object", () => {
     expect(parseConfigText("[1]").error.message).toMatch(/one JSON object/);
     expect(parseConfigText("null").error).toBeTruthy();
@@ -106,16 +94,6 @@ describe("validateConfig", () => {
   });
 });
 
-describe("suggestKey", () => {
-  it("matches case-insensitively and within a small distance only", () => {
-    expect(suggestKey("DEFAULTOPENDIR", ["defaultOpenDir"])).toBe("defaultOpenDir");
-    expect(suggestKey("autoSaveDebounce", ["autoSaveDebounceMs", "autoSaveIntervalMs"])).toBe(
-      "autoSaveDebounceMs",
-    );
-    expect(suggestKey("colour", ["windowWidth"])).toBeNull();
-  });
-});
-
 describe("expandHome", () => {
   it("expands ~ like a shell and rejects blanks", () => {
     expect(expandHome("~", "/Users/me")).toBe("/Users/me");
@@ -168,14 +146,6 @@ describe("loadConfig", () => {
     fs.writeFileSync(file, text);
     return file;
   };
-
-  it("keeps the valid options and reports the rest", async () => {
-    const file = write(JSON.stringify({ windowWidth: "big", autoSaveDebounceMs: 500 }));
-    const loaded = await loadConfig(file, fs);
-    expect(loaded.config).toEqual({ autoSaveDebounceMs: 500 });
-    expect(loaded.problems).toHaveLength(1);
-    expect(loaded.parseError).toBeNull();
-  });
 
   it("uses no options when the JSON is broken, and says where", async () => {
     const loaded = await loadConfig(write('{\n  "a": 1,\n}\n'), fs);

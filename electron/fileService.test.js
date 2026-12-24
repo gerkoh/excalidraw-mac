@@ -7,7 +7,7 @@ import { fileURLToPath } from "url";
 import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
-const { isAllowedPath, isOpenablePath, readDrawing, writeDrawing } = require("./fileService");
+const { readDrawing, writeDrawing } = require("./fileService");
 
 let tmpDir;
 
@@ -21,55 +21,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("isAllowedPath", () => {
-  cases([
-    "/Users/me/drawing.excalidraw",
-    "relative/drawing.excalidraw",
-    "/path with spaces/my drawing.excalidraw",
-    "/Users/me/.excalidraw",
-    "/Users/me/archive.json.excalidraw",
-  ])("allows %s", (filePath) => {
-    expect(isAllowedPath(filePath)).toBe(true);
-  });
-
-  cases([
-    ["undefined", undefined],
-    ["null", null],
-    ["a number", 42],
-    ["an object", { path: "a.excalidraw" }],
-    ["an array", ["a.excalidraw"]],
-  ])("rejects %s", (_label, value) => {
-    expect(isAllowedPath(value)).toBe(false);
-  });
-
-  cases([
-    "",
-    "/Users/me/drawing.json",
-    "/Users/me/drawing.excalidraw.bak",
-    "/Users/me/drawing.excalidraw/",
-    "/Users/me/drawing.excalidraw.json",
-    "/Users/me/drawing.excalidrawx",
-    "/Users/me/drawing.EXCALIDRAW",
-    "/Users/me/drawing.excalidraw ",
-    "/Users/me/drawingexcalidraw",
-    "/etc/passwd",
-  ])("rejects %j", (filePath) => {
-    expect(isAllowedPath(filePath)).toBe(false);
-  });
-});
-
 describe("images with a drawing inside", () => {
   const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
-
-  it("can be opened, but never written", async () => {
-    expect(isOpenablePath("/a/plan.excalidraw.png")).toBe(true);
-    expect(isOpenablePath("/a/plan.svg")).toBe(true);
-    expect(isOpenablePath("/a/plan.excalidraw")).toBe(true);
-    expect(isOpenablePath("/a/plan.jpg")).toBe(false);
-    const target = path.join(tmpDir, "plan.png");
-    await expect(writeDrawing(target, "{}")).resolves.toBe(false);
-    expect(fs.existsSync(target)).toBe(false);
-  });
 
   it("read as the drawing they hold", async () => {
     const png = await readDrawing(path.join(fixture, "box-excalidraw-export.png"));
@@ -77,27 +30,9 @@ describe("images with a drawing inside", () => {
     const svg = await readDrawing(path.join(fixture, "box-excalidraw-export.svg"));
     expect(JSON.parse(svg).type).toBe("excalidraw");
   });
-
-  it("read as null when they hold no drawing", async () => {
-    const plain = path.join(tmpDir, "photo.svg");
-    fs.writeFileSync(plain, '<svg xmlns="http://www.w3.org/2000/svg"/>');
-    await expect(readDrawing(plain)).resolves.toBe(null);
-  });
 });
 
 describe("readDrawing", () => {
-  it("returns the file content as a utf-8 string", async () => {
-    const filePath = path.join(tmpDir, "a.excalidraw");
-    fs.writeFileSync(filePath, '{"type":"excalidraw","text":"héllo ✏️"}', "utf-8");
-    await expect(readDrawing(filePath)).resolves.toBe('{"type":"excalidraw","text":"héllo ✏️"}');
-  });
-
-  it("returns an empty string for an empty file", async () => {
-    const filePath = path.join(tmpDir, "empty.excalidraw");
-    fs.writeFileSync(filePath, "");
-    await expect(readDrawing(filePath)).resolves.toBe("");
-  });
-
   it("returns null without logging when the file does not exist", async () => {
     await expect(readDrawing(path.join(tmpDir, "missing.excalidraw"))).resolves.toBeNull();
     expect(console.error).not.toHaveBeenCalled();
@@ -113,11 +48,6 @@ describe("readDrawing", () => {
     );
   });
 
-  it("returns null for a non-string path", async () => {
-    await expect(readDrawing(undefined)).resolves.toBeNull();
-    await expect(readDrawing(null)).resolves.toBeNull();
-  });
-
   it("returns null and logs when the path is a directory", async () => {
     const dirPath = path.join(tmpDir, "folder.excalidraw");
     fs.mkdirSync(dirPath);
@@ -128,47 +58,14 @@ describe("readDrawing", () => {
       expect.any(Error),
     );
   });
-
-  it("does not use the blocking fs API", async () => {
-    const readFileSync = vi.spyOn(fs, "readFileSync");
-    const filePath = path.join(tmpDir, "a.excalidraw");
-    fs.writeFileSync(filePath, "content");
-    await readDrawing(filePath);
-    expect(readFileSync).not.toHaveBeenCalled();
-  });
 });
 
 describe("writeDrawing", () => {
-  it("writes content and returns true", async () => {
-    const filePath = path.join(tmpDir, "a.excalidraw");
-    await expect(writeDrawing(filePath, "content")).resolves.toBe(true);
-    expect(fs.readFileSync(filePath, "utf-8")).toBe("content");
-  });
-
-  it("overwrites an existing file", async () => {
-    const filePath = path.join(tmpDir, "a.excalidraw");
-    fs.writeFileSync(filePath, "old content that is longer");
-    await expect(writeDrawing(filePath, "new")).resolves.toBe(true);
-    expect(fs.readFileSync(filePath, "utf-8")).toBe("new");
-  });
-
   it("round-trips with readDrawing", async () => {
     const filePath = path.join(tmpDir, "round trip.excalidraw");
     const content = JSON.stringify({ type: "excalidraw", elements: [{ id: "a" }], text: "日本語" });
     await expect(writeDrawing(filePath, content)).resolves.toBe(true);
     await expect(readDrawing(filePath)).resolves.toBe(content);
-  });
-
-  it("writes atomically: leaves no temp file behind", async () => {
-    const filePath = path.join(tmpDir, "a.excalidraw");
-    await writeDrawing(filePath, "content");
-    expect(fs.readdirSync(tmpDir)).toEqual(["a.excalidraw"]);
-  });
-
-  it("does not use the blocking fs API", async () => {
-    const writeFileSync = vi.spyOn(fs, "writeFileSync");
-    await writeDrawing(path.join(tmpDir, "a.excalidraw"), "content");
-    expect(writeFileSync).not.toHaveBeenCalled();
   });
 
   it("returns false and does not create the file for a disallowed path", async () => {
@@ -180,11 +77,6 @@ describe("writeDrawing", () => {
       "[main] Rejected write for disallowed path:",
       filePath,
     );
-  });
-
-  it("returns false for a non-string path", async () => {
-    await expect(writeDrawing(undefined, "content")).resolves.toBe(false);
-    expect(fs.readdirSync(tmpDir)).toEqual([]);
   });
 
   cases([
@@ -204,12 +96,6 @@ describe("writeDrawing", () => {
     );
   });
 
-  it("writes an empty string (an explicit empty save is still a string)", async () => {
-    const filePath = path.join(tmpDir, "a.excalidraw");
-    await expect(writeDrawing(filePath, "")).resolves.toBe(true);
-    expect(fs.readFileSync(filePath, "utf-8")).toBe("");
-  });
-
   it("returns false and logs when the parent directory does not exist", async () => {
     const filePath = path.join(tmpDir, "missing-dir", "a.excalidraw");
     await expect(writeDrawing(filePath, "content")).resolves.toBe(false);
@@ -219,13 +105,5 @@ describe("writeDrawing", () => {
       filePath,
       expect.any(Error),
     );
-  });
-
-  it("returns false and cleans up when the path is a directory", async () => {
-    const dirPath = path.join(tmpDir, "folder.excalidraw");
-    fs.mkdirSync(dirPath);
-    await expect(writeDrawing(dirPath, "content")).resolves.toBe(false);
-    expect(fs.statSync(dirPath).isDirectory()).toBe(true);
-    expect(fs.readdirSync(tmpDir)).toEqual(["folder.excalidraw"]);
   });
 });

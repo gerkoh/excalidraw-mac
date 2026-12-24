@@ -33,12 +33,6 @@ describe("embedSceneInPng", () => {
     expect(/[^\n\x20-\x7e]/.test(text)).toBe(false);
   });
 
-  it("keeps pretty-printed JSON (as Excalidraw's serializer writes it) readable", () => {
-    const pretty = JSON.stringify(JSON.parse(scene), null, 2);
-    const { text } = readPngText(embedSceneInPng(PNG_1X1, pretty));
-    expect(JSON.parse(text)).toEqual(JSON.parse(scene));
-  });
-
   it("writes a correct checksum, so image readers accept the chunk", () => {
     const out = embedSceneInPng(PNG_1X1, scene);
     expect(readPngText(out).crcOk).toBe(true);

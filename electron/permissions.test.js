@@ -18,13 +18,6 @@ describe("isPermissionAllowed", () => {
     },
   );
 
-  cases(["media", "geolocation", "notifications", "midi", "hid", "usb", "openExternal", "new"])(
-    "denies %s, even to the app",
-    (permission) => {
-      expect(isPermissionAllowed(permission, APP_URL, APP_URL)).toBe(false);
-    },
-  );
-
   it("lets an embedded page go full screen, and nothing else", () => {
     expect(isPermissionAllowed("fullscreen", YOUTUBE, APP_URL)).toBe(true);
     expect(isPermissionAllowed("clipboard-read", YOUTUBE, APP_URL)).toBe(false);

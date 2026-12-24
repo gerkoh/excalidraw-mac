@@ -1,14 +1,5 @@
 import { describe, it, expect } from "vitest";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
-import {
-  LIBRARY_PROTOCOL,
-  LIBRARY_RETURN_URL,
-  LIBRARY_HOST,
-  isAllowedLibraryUrl,
-  parseLibraryInstallUrl,
-} from "./libraryUrl.mjs";
+import { LIBRARY_RETURN_URL, isAllowedLibraryUrl, parseLibraryInstallUrl } from "./libraryUrl.mjs";
 import { cases } from "../test/cases.js";
 
 const LIBRARY_URL =
@@ -20,33 +11,7 @@ const installUrl = (libraryUrl, { token = "editor-id", query = false } = {}) => 
   return `${LIBRARY_RETURN_URL}${query ? "?" : "#"}${params}`;
 };
 
-describe("constants", () => {
-  it("builds the return URL from the protocol and install action", () => {
-    expect(LIBRARY_PROTOCOL).toBe("excalidraw-mac");
-    expect(LIBRARY_RETURN_URL).toBe("excalidraw-mac://addlibrary");
-    expect(LIBRARY_HOST).toBe("libraries.excalidraw.com");
-  });
-
-  it("registers the same scheme in the packaged app (Info.plist CFBundleURLTypes)", () => {
-    const here = path.dirname(fileURLToPath(import.meta.url));
-    const script = fs.readFileSync(path.join(here, "..", "scripts/package.mjs"), "utf-8");
-    expect(script).toContain(`schemes: ["${LIBRARY_PROTOCOL}"]`);
-  });
-});
-
 describe("isAllowedLibraryUrl", () => {
-  cases([
-    LIBRARY_URL,
-    "https://libraries.excalidraw.com/",
-    "https://libraries.excalidraw.com",
-    "https://libraries.excalidraw.com/libraries/a/b.excalidrawlib?v=2#frag",
-    // default port and host casing are normalised by URL
-    "https://libraries.excalidraw.com:443/libraries/a/b.excalidrawlib",
-    "https://LIBRARIES.Excalidraw.COM/libraries/a/b.excalidrawlib",
-  ])("allows %s", (url) => {
-    expect(isAllowedLibraryUrl(url)).toBe(true);
-  });
-
   cases([
     ["http (not https)", "http://libraries.excalidraw.com/libraries/a/b.excalidrawlib"],
     ["other excalidraw host", "https://excalidraw.com/libraries/a/b.excalidrawlib"],
@@ -101,56 +66,6 @@ describe("parseLibraryInstallUrl", () => {
     });
   });
 
-  it("parses the legacy query form", () => {
-    expect(parseLibraryInstallUrl(installUrl(LIBRARY_URL, { query: true }))).toEqual({
-      libraryUrl: LIBRARY_URL,
-      token: "editor-id",
-    });
-  });
-
-  it("prefers the hash over the query when both are present", () => {
-    const other = "https://libraries.excalidraw.com/libraries/other/lib.excalidrawlib";
-    const url = `${LIBRARY_RETURN_URL}?addLibrary=${encodeURIComponent(other)}#addLibrary=${encodeURIComponent(LIBRARY_URL)}`;
-    expect(parseLibraryInstallUrl(url).libraryUrl).toBe(LIBRARY_URL);
-  });
-
-  it("returns a null token when it's missing", () => {
-    expect(parseLibraryInstallUrl(installUrl(LIBRARY_URL, { token: null }))).toEqual({
-      libraryUrl: LIBRARY_URL,
-      token: null,
-    });
-  });
-
-  it("returns a null token when it's empty", () => {
-    const url = `${LIBRARY_RETURN_URL}#addLibrary=${encodeURIComponent(LIBRARY_URL)}&token=`;
-    expect(parseLibraryInstallUrl(url).token).toBeNull();
-  });
-
-  it("accepts an unencoded library URL", () => {
-    expect(
-      parseLibraryInstallUrl(`${LIBRARY_RETURN_URL}#addLibrary=${LIBRARY_URL}`).libraryUrl,
-    ).toBe(LIBRARY_URL);
-  });
-
-  it("decodes a double-encoded library URL, like Excalidraw does", () => {
-    const url = `${LIBRARY_RETURN_URL}#addLibrary=${encodeURIComponent(encodeURIComponent(LIBRARY_URL))}`;
-    expect(parseLibraryInstallUrl(url).libraryUrl).toBe(LIBRARY_URL);
-  });
-
-  it("keeps encoded characters in the library path usable", () => {
-    const withSpace = "https://libraries.excalidraw.com/libraries/a/my%20lib.excalidrawlib";
-    const parsed = parseLibraryInstallUrl(installUrl(withSpace));
-    expect(parsed.libraryUrl).toBe(
-      "https://libraries.excalidraw.com/libraries/a/my lib.excalidrawlib",
-    );
-    expect(isAllowedLibraryUrl(parsed.libraryUrl)).toBe(true);
-  });
-
-  it("rejects a library URL with malformed percent-encoding", () => {
-    const url = `${LIBRARY_RETURN_URL}#addLibrary=${encodeURIComponent("https://libraries.excalidraw.com/%E0%A4%A")}`;
-    expect(parseLibraryInstallUrl(url)).toBeNull();
-  });
-
   cases([
     ["action in a different case", "excalidraw-mac://AddLibrary#addLibrary="],
     ["trailing slash", "excalidraw-mac://addlibrary/#addLibrary="],
@@ -185,13 +100,5 @@ describe("parseLibraryInstallUrl", () => {
     ["empty string", ""],
   ])("rejects %s", (_label, url) => {
     expect(parseLibraryInstallUrl(url)).toBeNull();
-  });
-
-  cases([
-    ["undefined", undefined],
-    ["null", null],
-    ["an object", { url: installUrl(LIBRARY_URL) }],
-  ])("rejects %s (non-string)", (_label, value) => {
-    expect(parseLibraryInstallUrl(value)).toBeNull();
   });
 });

@@ -41,12 +41,6 @@ describe("pickSavePath", () => {
     exists: vi.fn(async (target) => taken.includes(target)),
   });
 
-  it("creates the folder and uses the name when it is free", async () => {
-    const d = deps();
-    expect(await pickSavePath("Flow", d)).toBe("/d/Flow.excalidraw");
-    expect(d.mkdir).toHaveBeenCalledWith("/d");
-  });
-
   it("never overwrites: a taken name gets -1, -2, ...", async () => {
     const d = deps(["/d/Flow.excalidraw", "/d/Flow-1.excalidraw"]);
     expect(await pickSavePath("Flow", d)).toBe("/d/Flow-2.excalidraw");

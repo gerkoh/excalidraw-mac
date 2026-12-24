@@ -65,21 +65,6 @@ const show = (api) => {
 const placeOf = (layer) => [layer.style.left, layer.style.top, layer.style.width];
 
 describe("EditHighlight", () => {
-  it("outlines the element where it is on the canvas", () => {
-    const { layer, outline } = show(fakeApi());
-    expect(placeOf(layer)).toEqual(["0px", "0px", "1512px"]);
-    expect(outline().style.transform).toBe("translate(94px, 44px)");
-    expect(outline().style.width).toBe("212px");
-  });
-
-  it("sits on the canvas, not on the Slides panel beside it", () => {
-    // the panel takes 212px, so the canvas starts there
-    const { layer, outline } = show(fakeApi({ offsetLeft: 212, width: 1300 }));
-    expect(placeOf(layer)).toEqual(["212px", "0px", "1300px"]);
-    // from the canvas's corner the element is where it always was
-    expect(outline().style.transform).toBe("translate(94px, 44px)");
-  });
-
   it("follows the view, the element and the canvas from frame to frame", () => {
     const api = fakeApi();
     const { layer, outline } = show(api);

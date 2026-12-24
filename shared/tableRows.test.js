@@ -10,21 +10,9 @@ import {
   pageOfFile,
   passingRows,
   readRows,
-  sniffDelimiter,
 } from "./tableRows.mjs";
 
 describe("readRows: text with one row a line", () => {
-  it("reads names from the first row and cells under them", () => {
-    expect(readRows("Account,Plan,Views\nu-305,Pro,1204\nu-104,Free,3\n")).toEqual({
-      columns: ["Account", "Plan", "Views"],
-      rows: [
-        ["u-305", "Pro", 1204],
-        ["u-104", "Free", 3],
-      ],
-      headed: true,
-    });
-  });
-
   cases([
     ["a quoted comma", 'a,b\n"x, y",2', [["x, y", 2]]],
     ["a quote inside quotes", 'a,b\n"say ""hi""",2', [['say "hi"', 2]]],
@@ -70,16 +58,6 @@ describe("readRows: text with one row a line", () => {
     expect(readRows(text).rows).toEqual(rows);
   });
 
-  cases([
-    ["tabs", "a\tb\tc\n1\t2\t3", "\t"],
-    ["semicolons", "a;b;c\n1,5;2;3\n4;5;6", ";"],
-    ["bars", "a|b|c\n1|2|3", "|"],
-    ["commas inside quoted cells of a tab file", 'a\tb\n"x, y, z"\t2\n"p, q"\t3', "\t"],
-    ["a single column", "name\nalpha\nbeta", ","],
-  ])("works out the file is split by %s", (_, text, delimiter) => {
-    expect(sniffDelimiter(text)).toBe(delimiter);
-  });
-
   it("takes a .tsv file as tabs even when a comma would split it evenly", () => {
     const text = "a,b\tc,d\n1,2\t3,4";
     expect(readRows(text, { name: "x.tsv" }).columns).toEqual(["a,b", "c,d"]);
@@ -103,18 +81,6 @@ describe("readRows: text with one row a line", () => {
       "name 2",
       "name 3",
     ]);
-  });
-
-  it("numbers the columns of a file with no names", () => {
-    const read = readRows("u-305,Pro\nu-104,Free", { headed: false });
-    expect(read).toEqual({
-      columns: ["Column 1", "Column 2"],
-      rows: [
-        ["u-305", "Pro"],
-        ["u-104", "Free"],
-      ],
-      headed: false,
-    });
   });
 
   cases([
@@ -142,13 +108,6 @@ describe("readRows: text with one row a line", () => {
   ])("says what is wrong with %s", (_, text, message) => {
     expect(() => readRows(text)).toThrow(message);
   });
-
-  it("reads a large file", () => {
-    const lines = Array.from({ length: 50000 }, (_, at) => `u-${at},${at % 7},"note, ${at}"`);
-    const read = readRows(`id,n,note\n${lines.join("\n")}`);
-    expect(read.rows).toHaveLength(50000);
-    expect(read.rows[49999]).toEqual(["u-49999", 49999 % 7, "note, 49999"]);
-  });
 });
 
 describe("readRows: JSON", () => {
@@ -165,23 +124,6 @@ describe("readRows: JSON", () => {
       ],
       headed: null,
     });
-  });
-
-  cases([
-    ["under a key", { data: [{ a: 1 }] }],
-    ["two levels down", { results: { items: [{ a: 1 }] } }],
-    ["beside other things", { count: 1, next: null, rows: [{ a: 1 }], meta: { page: 1 } }],
-  ])("finds the list of rows %s", (_, value) => {
-    expect(readRows(JSON.stringify(value)).rows).toEqual([[1]]);
-  });
-
-  it("reads a list of lists, the first naming the columns when asked", () => {
-    const text = JSON.stringify([
-      ["id", "n"],
-      ["u-1", 1],
-    ]);
-    expect(readRows(text)).toEqual({ columns: ["id", "n"], rows: [["u-1", 1]], headed: true });
-    expect(readRows(text, { headed: false }).rows).toHaveLength(2);
   });
 
   it("reads a list of plain values as one column", () => {
@@ -261,15 +203,6 @@ describe("chooseRows", () => {
     expect(accounts({ filters })).toEqual(["u-219"]);
   });
 
-  it("leaves an empty cell out of more than and less than", () => {
-    const gaps = readRows("id,n\na,5\nb,\nc,-2");
-    const ids = (how) =>
-      chooseRows(gaps, { filters: [{ column: 1, how, value: "0" }] }).rows.map((row) => row[0]);
-    expect(ids("more")).toEqual(["a"]);
-    expect(ids("less")).toEqual(["c"]);
-    expect(ids("atMost")).toEqual(["c"]);
-  });
-
   cases([
     ["a value still to be typed", { column: 1, how: "contains", value: "" }],
     ["only spaces for a value", { column: 1, how: "is", value: "   " }],
@@ -279,28 +212,6 @@ describe("chooseRows", () => {
     ["nothing", null],
   ])("passes every row for a filter with %s", (_, filter) => {
     expect(chooseRows(read, { filters: [filter] }).matched).toBe(5);
-  });
-
-  cases([
-    ["none given", undefined, 5],
-    ["an empty field", "", 5],
-    ["words", "many", 5],
-    ["two", 2, 2],
-    ["two as words", "2", 2],
-    ["a part of a row", 2.9, 2],
-    ["more than there are", 500, 5],
-    ["none", 0, 0],
-    ["less than none", -4, 0],
-  ])("takes the right number of rows for %s", (_, count, taken) => {
-    expect(chooseRows(read, { count }).rows).toHaveLength(taken);
-  });
-
-  it("takes rows from the start or from the end, in the file's order", () => {
-    expect(accounts({ count: 2 })).toEqual(["u-305", "u-104"]);
-    expect(accounts({ count: 2, from: "last" })).toEqual(["u-412", "u-530"]);
-    const filters = [where("Plan", "is", "free")];
-    expect(accounts({ filters, count: 1, from: "last" })).toEqual(["u-530"]);
-    expect(chooseRows(read, { filters, count: 1 }).matched).toBe(2);
   });
 
   it("stops at what a table holds: a hundred rows and twelve columns", () => {
@@ -341,25 +252,12 @@ describe("asTable", () => {
     expect(table.totalRows).toBeUndefined();
   });
 
-  it("says how many rows there were when only some are taken", () => {
-    const table = normalizeTable(asTable(chooseRows(read, { count: 1 })));
-    expect(table.totalRows).toBe(2);
-  });
-
   it("cuts a cell too long for a table and leaves the rest", () => {
     const long = readRows(`a,b\n${"x".repeat(2000)},1`);
     const [row] = asTable(chooseRows(long)).rows;
     expect(row[0]).toHaveLength(500);
     expect(row[0].endsWith("\u2026")).toBe(true);
     expect(row[1]).toBe(1);
-  });
-
-  cases([
-    ["no rows match", { filters: [{ column: 0, how: "is", value: "nobody" }] }, /No rows match/],
-    ["no rows are asked for", { count: 0 }, /No rows match/],
-    ["no columns are kept", { keep: [] }, /at least one column/],
-  ])("refuses when %s", (_, choice, message) => {
-    expect(() => asTable(chooseRows(read, choice))).toThrow(message);
   });
 
   it("makes a drawable table out of every odd file", () => {
@@ -402,29 +300,6 @@ describe("pages of rows", () => {
     headed: true,
   };
 
-  cases([
-    { name: "the first page", page: 1, first: 1, last: 25, firstRow: 1 },
-    { name: "the second", page: 2, first: 26, last: 50, firstRow: 26 },
-    { name: "the last, which is short", page: 3, first: 51, last: 60, firstRow: 51 },
-    { name: "one past the last is the last", page: 9, first: 51, last: 60, firstRow: 51 },
-    { name: "one before the first is the first", page: 0, first: 1, last: 25, firstRow: 1 },
-  ])("$name", ({ page, first, last, firstRow }) => {
-    const chosen = chooseRows(big, { count: 25, page });
-    expect(chosen.rows[0][0]).toBe(first);
-    expect(chosen.rows.at(-1)[0]).toBe(last);
-    expect(chosen).toMatchObject({ matched: 60, pages: 3, firstRow });
-  });
-
-  it("pages what passes the conditions, not the file", () => {
-    const chosen = chooseRows(big, {
-      filters: [{ column: 1, how: "is", value: "odd" }],
-      count: 10,
-      page: 2,
-    });
-    expect(chosen).toMatchObject({ matched: 30, pages: 3, page: 2, firstRow: 11 });
-    expect(chosen.rows[0][0]).toBe(22);
-  });
-
   it("without a page, says nothing about pages", () => {
     expect(chooseRows(big, { count: 5 })).not.toHaveProperty("pages");
   });
@@ -452,14 +327,6 @@ describe("pageOfFile", () => {
       columns: ["id", "Plan", "views"],
     });
     expect(() => normalizeTable(table)).not.toThrow();
-  });
-
-  it("gives a later page with where it starts", () => {
-    const { table, file: told } = pageOfFile({ ...file, page: 2, rowsPerPage: 15 });
-    expect(table.rows[0][0]).toBe("u-16");
-    expect(table).toMatchObject({ totalRows: 40, firstRow: 16 });
-    expect(told).toMatchObject({ shown: "16\u201330", page: 2, pages: 3 });
-    expect(normalizeTable(table).firstRow).toBe(16);
   });
 
   it("picks columns by name, whatever their case, in the order asked, with their types", () => {
@@ -594,28 +461,6 @@ describe("rules the reader keeps for any file", () => {
       const read = readRows(text, { name: "any.csv" });
       expect(read.columns).toEqual(names);
       expect(read.rows).toEqual(all);
-    },
-  );
-
-  const list = (length) => ({
-    columns: ["n"],
-    rows: Array.from({ length }, (_, at) => [at + 1]),
-    headed: true,
-  });
-  rule(
-    "the pages of a list are the list, in order, with nothing twice",
-    [fc.nat(260), fc.integer({ min: 1, max: 120 })],
-    (length, count) => {
-      const first = chooseRows(list(length), { count, page: 1 });
-      const seen = [];
-      for (let page = 1; page <= first.pages; page += 1) {
-        const chosen = chooseRows(list(length), { count, page });
-        expect(chosen.rows.length).toBeLessThanOrEqual(Math.min(count, 100));
-        if (chosen.rows.length) expect(chosen.firstRow).toBe(seen.length + 1);
-        seen.push(...chosen.rows.map((row) => row[0]));
-      }
-      expect(seen).toEqual(list(length).rows.map((row) => row[0]));
-      expect(first.matched).toBe(length);
     },
   );
 

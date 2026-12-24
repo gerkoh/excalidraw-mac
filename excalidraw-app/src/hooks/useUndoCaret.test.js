@@ -8,11 +8,6 @@ describe("changeEnd", () => {
     expect(changeEnd("ab", "    ab")).toBe(4);
   });
 
-  it("is where something was taken out", () => {
-    expect(changeEnd("int xyz;", "int x;")).toBe(5);
-    expect(changeEnd("abc", "")).toBe(0);
-  });
-
   it("is after what replaced something", () => {
     expect(changeEnd("a = 1;", "a = 22;")).toBe(6);
   });

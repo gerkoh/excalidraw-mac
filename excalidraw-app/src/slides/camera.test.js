@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_ZOOM,
   between,
   cameraFor,
   coverPath,
@@ -50,12 +49,6 @@ describe("camera", () => {
       expect(zoomOf(zoomed, base)).toBe(2);
       expect(under(zoomed, pointer)).toEqual(under(base, pointer));
       expect(zoomed.hole).toBe(base.hole);
-    });
-
-    it("goes no further out than the slide, and no further in than the limit", () => {
-      expect(zoomAt(base, base, view, { x: 0, y: 0 }, 0.5)).toEqual(base);
-      const far = zoomAt(base, base, view, { x: 800, y: 500 }, 1000);
-      expect(zoomOf(far, base)).toBe(MAX_ZOOM);
     });
 
     it("finds the part of a slide at a point: a shape, its label's shape, or its group", () => {

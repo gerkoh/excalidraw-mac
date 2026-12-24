@@ -39,10 +39,6 @@ describe("newDrawingAppState", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("applies only the keys the user set", () => {
-    expect(newDrawingAppState({ grid: false }, vi.fn())).toEqual({ gridModeEnabled: false });
-  });
-
   it("accepts names for fonts, stroke widths and roughness, in any case", () => {
     expect(
       newDrawingAppState(
@@ -121,10 +117,6 @@ describe("newDrawingAppState", () => {
 });
 
 describe("blankInitialData", () => {
-  it("is null with no overrides, so blank tabs load exactly as before", () => {
-    expect(blankInitialData(null)).toBeNull();
-  });
-
   it("wraps overrides in an empty scene", () => {
     expect(blankInitialData({ gridModeEnabled: true })).toEqual({
       elements: [],

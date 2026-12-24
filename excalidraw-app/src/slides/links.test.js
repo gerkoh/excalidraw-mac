@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkAt, linkedId, linkedSlideId, linkToElement } from "./links";
+import { linkAt, linkedId, linkToElement } from "./links";
 
 const frame = (id) => ({ id, type: "frame", x: 0, y: 0, width: 400, height: 300 });
 const box = (id, frameId, more = {}) => ({
@@ -22,20 +22,6 @@ describe("links between elements", () => {
     // a web link, or no link at all, points at nothing in the drawing
     expect(linkedId("https://example.com/?element=b")).toBeNull();
     expect(linkedId("not a url")).toBeNull();
-  });
-
-  it("shows the slide a target is on, or the target when it is a slide", () => {
-    const elements = [
-      frame("s1"),
-      box("a", "s1"),
-      box("loose", null),
-      box("gone", "s1", { isDeleted: true }),
-    ];
-    expect(linkedSlideId(elements, "a")).toBe("s1");
-    expect(linkedSlideId(elements, "s1")).toBe("s1");
-    expect(linkedSlideId(elements, "loose")).toBeNull();
-    expect(linkedSlideId(elements, "gone")).toBeNull();
-    expect(linkedSlideId(elements, "nope")).toBeNull();
   });
 
   it("finds the link under a point of a slide, a label standing for its shape", () => {

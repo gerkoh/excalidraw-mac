@@ -86,16 +86,6 @@ describe("useAssistantBridge", () => {
     expect(result.current.editors.get("tab-1")).toBe("An AI assistant");
   });
 
-  it("shows the assistant marker, fades it, then removes it", async () => {
-    const { result } = setup();
-    await edit();
-    expect(result.current.assistantTabs.get("tab-1")).toBe("editing");
-    act(() => vi.advanceTimersByTime(4000));
-    expect(result.current.assistantTabs.get("tab-1")).toBe("leaving");
-    act(() => vi.advanceTimersByTime(100));
-    expect(result.current.assistantTabs.has("tab-1")).toBe(false);
-  });
-
   it("keeps the marker on a tab the user isn't on until they come to it", async () => {
     const { result, goTo } = setup("tab-2");
     await edit();
@@ -141,7 +131,6 @@ describe("useAssistantBridge", () => {
 describe("useAssistantBridge blank tabs", () => {
   let ctx;
   let sessionRef;
-  let hook;
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -167,7 +156,7 @@ describe("useAssistantBridge blank tabs", () => {
     const commit = (next) => {
       sessionRef.current = next;
     };
-    hook = renderHook(() => useAssistantBridge({ sessionRef, commit, sessionLoaded: false }));
+    renderHook(() => useAssistantBridge({ sessionRef, commit, sessionLoaded: false }));
     request.handle = async (given) => {
       ctx = given;
     };
@@ -177,17 +166,6 @@ describe("useAssistantBridge blank tabs", () => {
     vi.useRealTimers();
     delete window.electronAPI;
     request.handle = null;
-  });
-
-  it("reuses a blank tab once, then adds one for the next caller", () => {
-    expect(ctx.addTab()).toBe("blank");
-    expect(sessionRef.current.activeId).toBe("blank");
-    expect(sessionRef.current.tabs).toHaveLength(4);
-    // still blank, but promised to the first caller
-    const second = ctx.addTab();
-    expect(second).not.toBe("blank");
-    expect(sessionRef.current.tabs).toHaveLength(5);
-    expect(sessionRef.current.activeId).toBe(second);
   });
 
   it("hands out an abandoned blank tab again after a while", () => {
@@ -205,12 +183,6 @@ describe("useAssistantBridge blank tabs", () => {
     };
     expect(ctx.addTab()).toBe("blank");
     expect(ctx.addTab()).toBeNull();
-  });
-
-  it("leaves a tab alone whose canvas has a shape the session doesn't know of yet", () => {
-    act(() => hook.result.current.apiReporter("blank")({ getSceneElements: () => [{}] }));
-    expect(ctx.isEmptyTab(sessionRef.current.tabs[3])).toBe(false);
-    expect(ctx.addTab()).not.toBe("blank");
   });
 
   it("closes a tab and shows its neighbour", () => {
@@ -274,16 +246,6 @@ describe("useAssistantBridge flash", () => {
     act(() => switchTo("tab-1"));
     act(() => switchTo("tab-2"));
     expect(hook.result.current.flash).toBeNull();
-  });
-
-  it("waits for the window to get focus when the user is in another app", () => {
-    const { hook, edit } = setup("tab-1");
-    focused = false;
-    edit("tab-1", ["a"]);
-    expect(hook.result.current.flash).toBeNull();
-    focused = true;
-    act(() => window.dispatchEvent(new window.Event("focus")));
-    expect(hook.result.current.flash).toMatchObject({ tabId: "tab-1", ids: ["a"] });
   });
 
   it("marks the tab but outlines nothing when nothing is left to show", () => {

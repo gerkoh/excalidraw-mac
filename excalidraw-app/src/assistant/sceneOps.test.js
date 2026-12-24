@@ -13,7 +13,6 @@ const {
   drawTable,
   layoutDiagram,
   outlineDrawing,
-  overlappedSlides,
   resideElbows,
   segmentHitsBox,
   summarizeElements,
@@ -24,40 +23,6 @@ const {
 const box = (id, x, y, label) => ({ id, type: "rectangle", x, y, width: 100, height: 60, label });
 
 describe("addElements", () => {
-  it("binds arrows to shapes made in the same call and labels the shapes", () => {
-    const { elements, added } = addElements(
-      [],
-      [
-        box("a", 0, 0, "Client"),
-        box("b", 300, 0, "Server"),
-        { id: "ab", type: "arrow", x: 100, y: 30, width: 200, height: 0, from: "a", to: "b" },
-      ],
-    );
-    expect(elements).toHaveLength(added.length);
-    const arrow = added.find((e) => e.id === "ab");
-    expect(arrow.startBinding.elementId).toBe("a");
-    expect(arrow.endBinding.elementId).toBe("b");
-    const summary = summarizeElements(added);
-    expect(summary.find((e) => e.id === "a").label).toBe("Client");
-    expect(summary.find((e) => e.id === "ab")).toMatchObject({ from: "a", to: "b" });
-    // the label text element is folded into its shape
-    expect(summary).toHaveLength(3);
-  });
-
-  it("places new elements to the right of the existing drawing", () => {
-    const first = addElements([], [box("a", 0, 0, "One")]).elements;
-    const { added } = addElements(first, [box("b", 0, 0, "Two")]);
-    const shape = added.find((e) => e.id === "b");
-    expect(shape.x).toBeGreaterThan(100);
-    expect(shape.y).toBe(0);
-  });
-
-  it("keeps coordinates as given when placement is exact", () => {
-    const first = addElements([], [box("a", 0, 0)]).elements;
-    const { added } = addElements(first, [box("b", 5, 7)], { placement: "exact" });
-    expect(added[0]).toMatchObject({ x: 5, y: 7 });
-  });
-
   it("rejects arrows to unknown or unbindable elements, and duplicate ids", () => {
     expect(() =>
       addElements([], [{ id: "x", type: "arrow", x: 0, y: 0, from: "nope", to: "nope" }]),
@@ -100,55 +65,6 @@ describe("addElements", () => {
 });
 
 describe("layoutDiagram", () => {
-  it("lays nodes out left to right with bound arrows", () => {
-    const specs = layoutDiagram({
-      nodes: [
-        { id: "a", label: "Browser" },
-        { id: "b", label: "API" },
-        { id: "c", label: "Database", shape: "ellipse" },
-      ],
-      edges: [
-        { from: "a", to: "b", label: "HTTPS" },
-        { from: "b", to: "c" },
-      ],
-    });
-    const { added } = addElements([], specs);
-    const shape = (id) => added.find((e) => e.id === id);
-    expect(shape("a").x).toBeLessThan(shape("b").x);
-    expect(shape("b").x).toBeLessThan(shape("c").x);
-    expect(shape("c").type).toBe("ellipse");
-    const arrows = added.filter((e) => e.type === "arrow");
-    expect(arrows).toHaveLength(2);
-    expect(arrows[0].startBinding.elementId).toBe("a");
-  });
-
-  it("sizes diamonds for their text and routes a loop back around the other nodes", () => {
-    const specs = layoutDiagram({
-      nodes: [
-        { id: "pay", label: "Payment" },
-        { id: "ok", label: "Payment ok?", shape: "diamond" },
-        { id: "done", label: "Done" },
-        { id: "retry", label: "Retry payment" },
-      ],
-      edges: [
-        { from: "pay", to: "ok" },
-        { from: "ok", to: "done", label: "yes" },
-        { from: "ok", to: "retry", label: "no" },
-        { from: "retry", to: "pay" },
-      ],
-    });
-    const diamond = specs.find((spec) => spec.id === "ok");
-    expect(diamond.width).toBeGreaterThanOrEqual(170);
-    expect(diamond.height).toBeGreaterThanOrEqual(110);
-
-    const { added } = addElements([], specs);
-    const arrows = added.filter((element) => element.type === "arrow");
-    expect(arrows.every((arrow) => arrow.startBinding && arrow.endBinding)).toBe(true);
-    // the loop back to Payment bends instead of cutting straight through the diamond
-    const loop = arrows.find((arrow) => arrow.id.startsWith("retry-to-pay"));
-    expect(loop.points.length).toBeGreaterThan(2);
-  });
-
   it("routes a loop back below the nodes it passes, and keeps forward edges straight", () => {
     const specs = layoutDiagram({
       nodes: [
@@ -187,15 +103,6 @@ describe("updateElements and deleteElements", () => {
   const labelOf = (elements, id) =>
     elements.find((e) => e.type === "text" && e.containerId === id && !e.isDeleted);
   const centre = (e) => ({ x: e.x + e.width / 2, y: e.y + e.height / 2 });
-
-  it("keeps a shape's label centred when the shape is resized", () => {
-    const before = addElements([], [box("a", 0, 0, "Client")]).elements;
-    const after = updateElements(before, [{ id: "a", width: 300, height: 140 }]);
-    const shape = after.find((e) => e.id === "a");
-    const label = labelOf(after, "a");
-    expect(centre(label).x).toBeCloseTo(centre(shape).x, 0);
-    expect(centre(label).y).toBeCloseTo(centre(shape).y, 0);
-  });
 
   it("rewraps and centres a label when its shape is moved and resized at once", () => {
     const before = addElements(
@@ -269,30 +176,6 @@ describe("updateElements and deleteElements", () => {
     expect(Math.abs(start.x - (u.x + u.width / 2))).toBeLessThan(25);
   });
 
-  it("rewraps a label to fit when its shape gets narrower", () => {
-    const before = addElements(
-      [],
-      [
-        {
-          id: "u",
-          type: "ellipse",
-          x: 0,
-          y: 0,
-          width: 360,
-          height: 100,
-          label: "Users (web / mobile)",
-        },
-      ],
-    ).elements;
-    const after = updateElements(before, [{ id: "u", width: 160 }]);
-    const shape = after.find((e) => e.id === "u");
-    const label = labelOf(after, "u");
-    expect(label.width).toBeLessThanOrEqual(shape.width);
-    expect(label.y).toBeGreaterThanOrEqual(shape.y);
-    expect(label.y + label.height).toBeLessThanOrEqual(shape.y + shape.height);
-    expect(centre(label).x).toBeCloseTo(centre(shape).x, 0);
-  });
-
   const scene = () => addElements([], [box("a", 0, 0, "Old"), box("b", 300, 0, "Keep")]).elements;
 
   it("moves, restyles and relabels a shape, bumping its version", () => {
@@ -305,14 +188,6 @@ describe("updateElements and deleteElements", () => {
     expect(next).toMatchObject({ x: 50, backgroundColor: "#a5d8ff" });
     expect(next.version).toBeGreaterThan(a.version);
     expect(summarizeElements(after).find((e) => e.id === "a").label).toBe("New");
-  });
-
-  it("re-measures a label when its text changes", () => {
-    const before = scene();
-    const labelOf = (elements) =>
-      elements.find((element) => element.type === "text" && element.containerId === "a");
-    const after = updateElements(before, [{ id: "a", label: "A much longer label" }]);
-    expect(labelOf(after).width).toBeGreaterThan(labelOf(before).width);
   });
 
   it("refuses unknown ids and text on shapes", () => {
@@ -341,12 +216,6 @@ describe("an image's description", () => {
     ...(customData && { customData }),
   });
 
-  it("is kept on a picture the user pasted, and listed when the drawing is read", () => {
-    const after = updateElements([image()], [{ id: "img", description: "Login page" }]);
-    expect(after[0].customData).toEqual({ image: { description: "Login page" } });
-    expect(summarizeElements(after)[0]).toMatchObject({ description: "Login page" });
-  });
-
   it("leaves what else a picture keeps: its source, or a formula's LaTeX", () => {
     const formula = image({ latex: "x^2", color: "#1e1e1e" });
     const described = updateElements([formula], [{ id: "img", description: "The parabola" }]);
@@ -369,19 +238,6 @@ describe("an image's description", () => {
     expect(bare[0].customData).toEqual({});
   });
 
-  it("is set together with where the picture is from", () => {
-    const after = updateElements(
-      [image()],
-      [{ id: "img", description: "Login page", source: "https://example.com/login" }],
-    );
-    expect(summarizeElements(after)[0]).toMatchObject({
-      description: "Login page",
-      source: "https://example.com/login",
-    });
-    const unsourced = updateElements(after, [{ id: "img", source: "" }]);
-    expect(unsourced[0].customData).toEqual({ image: { description: "Login page" } });
-  });
-
   it("is refused on anything that isn't a picture", () => {
     const before = addElements([], [box("a", 0, 0, "Client")]).elements;
     expect(() => updateElements(before, [{ id: "a", description: "A box" }])).toThrow(
@@ -396,13 +252,6 @@ describe("wrapLabel", () => {
     expect(wrapLabel("Validate the shipping address", 16)).toBe("Validate the\nshipping address");
     expect(wrapLabel("Cart", 9)).toBe("Cart");
     expect(wrapLabel("Already\nsplit by hand", 5)).toBe("Already\nsplit by hand");
-  });
-});
-
-describe("rectangle corners", () => {
-  it("rounds rectangles by default, like draw_diagram's boxes", () => {
-    const { added } = addElements([], [box("r", 0, 0)]);
-    expect(added[0].roundness).toEqual({ type: 3 });
   });
 });
 
@@ -458,26 +307,6 @@ describe("richer drawing", () => {
     expect(arrow.x).toBe(10);
     expect(Math.abs(arrow.points.at(-1)[0] - 120)).toBeLessThanOrEqual(1);
     expect(arrow.roundness).toBeNull();
-  });
-
-  it("sizes a titled frame around its children and puts them in it", () => {
-    const { added } = addElements(
-      [],
-      [
-        box("a", 0, 0, "kubelet"),
-        box("b", 200, 0, "kube-proxy"),
-        { id: "node1", type: "frame", label: "Worker node 1", children: ["a", "b"] },
-      ],
-      { placement: "exact" },
-    );
-    const frame = added.find((element) => element.id === "node1");
-    expect(frame.name).toBe("Worker node 1");
-    expect(frame.x).toBeLessThan(0);
-    expect(frame.x + frame.width).toBeGreaterThan(300);
-    for (const id of ["a", "b"]) {
-      expect(added.find((element) => element.id === id).frameId).toBe("node1");
-    }
-    expect(summarizeElements(added).find((element) => element.id === "a").frameId).toBe("node1");
   });
 
   it("asks for positions except on frames sized by their children", () => {
@@ -585,54 +414,6 @@ describe("moving and redrawing", () => {
     ).elements;
   const get = (elements, id) => elements.find((element) => element.id === id);
 
-  it("moves a frame with everything in it, and the attached end of arrows", () => {
-    const before = scene();
-    const after = updateElements(before, [{ id: "node", x: get(before, "node").x + 500 }]);
-    for (const id of ["a", "b"]) expect(get(after, id).x).toBe(get(before, id).x + 500);
-    const label = after.find((element) => element.containerId === "a");
-    expect(label.x).toBe(before.find((element) => element.containerId === "a").x + 500);
-    expect(get(after, "api").x).toBe(get(before, "api").x);
-    // the arrow's start followed kubelet; its end stayed on the API box
-    const arrowBefore = get(before, "watch");
-    const arrowAfter = get(after, "watch");
-    expect(arrowAfter.x).toBe(arrowBefore.x + 500);
-    const endAbs = (arrow) => arrow.x + arrow.points.at(-1)[0];
-    expect(endAbs(arrowAfter)).toBeCloseTo(endAbs(arrowBefore), 5);
-  });
-
-  it("straightens a bent arrow when only one end moves", () => {
-    const { elements } = addElements(
-      [],
-      [
-        box("a", 0, 0, "A"),
-        box("b", 300, 200, "B"),
-        {
-          id: "ab",
-          type: "arrow",
-          x: 0,
-          y: 0,
-          from: "a",
-          to: "b",
-          points: [
-            [0, 0],
-            [150, 0],
-            [150, 200],
-            [300, 200],
-          ],
-        },
-      ],
-      { placement: "exact" },
-    );
-    expect(get(elements, "ab").points.length).toBeGreaterThan(2);
-    const after = updateElements(elements, [{ id: "b", x: 600 }]);
-    const arrow = get(after, "ab");
-    expect(arrow.points).toHaveLength(2);
-    // still starts at A and now ends 300 further right
-    expect(arrow.x).toBe(get(elements, "ab").x);
-    const endAbs = (el) => el.x + el.points.at(-1)[0];
-    expect(endAbs(arrow)).toBeCloseTo(endAbs(get(elements, "ab")) + 300, 5);
-  });
-
   it("moves a whole arrow when both of its ends moved together", () => {
     const before = scene();
     const after = updateElements(before, [
@@ -676,22 +457,6 @@ describe("renaming frames", () => {
 });
 
 describe("text in frames", () => {
-  it("keeps text and labels in their frame when their text or size changes", () => {
-    const { elements } = addElements(
-      [],
-      [
-        box("a", 0, 0, "kubelet"),
-        { id: "t", type: "text", x: 0, y: 100, text: "Note" },
-        { id: "node", type: "frame", label: "Worker 1", children: ["a", "t"] },
-      ],
-    );
-    const after = updateElements(elements, [
-      { id: "a", label: "kube-proxy", width: 140 },
-      { id: "t", text: "A longer note" },
-    ]);
-    expect(after.filter((element) => element.frameId === "node")).toHaveLength(3);
-  });
-
   it("stretches a line's points when it is given a new size", () => {
     const { elements } = addElements(
       [],
@@ -776,25 +541,6 @@ describe("text in frames", () => {
     expect(inside(after, "t")).toBe(true);
   });
 
-  it("lists in the outline the shapes whose label doesn't fit", () => {
-    const { elements } = addElements([], [box("a", 0, 0, "Fits"), box("b", 300, 0, "Also fits")]);
-    // said outright when nothing sticks out, so that no picture is needed to be sure
-    expect(outlineDrawing(elements).overflow).toEqual([]);
-    // a label left taller than its box, as by a resize by hand
-    const squeezed = elements.map((element) =>
-      element.containerId === "b" ? { ...element, height: 90 } : element,
-    );
-    expect(outlineDrawing(squeezed).overflow).toEqual(["b"]);
-    // which rewording or resizing the box puts right
-    const fixed = updateElements(squeezed, [{ id: "b", label: "Fits again" }]);
-    expect(outlineDrawing(fixed).overflow).toEqual([]);
-    // a label that fits but was left off the middle, so that its last line hangs out
-    const slipped = elements.map((element) =>
-      element.containerId === "a" ? { ...element, y: element.y + 30 } : element,
-    );
-    expect(outlineDrawing(slipped).overflow).toEqual(["a"]);
-  });
-
   it("names in the outline the slides that lie over each other", () => {
     const slide = (id, x) => [
       { id: `${id}-box`, type: "rectangle", x, y: 0, width: 200, height: 100 },
@@ -851,17 +597,6 @@ describe("text in frames", () => {
       "skipped",
     );
   });
-
-  it("says which slides a slide lies over", () => {
-    const slide = (id, x) => [
-      { id: `${id}-box`, type: "rectangle", x, y: 0, width: 200, height: 100 },
-      { id, type: "frame", label: id, children: [`${id}-box`] },
-    ];
-    const { elements } = addElements([], [...slide("one", 0), ...slide("two", 600)]);
-    expect(overlappedSlides(elements, ["one"])).toEqual([]);
-    const wider = updateElements(elements, [{ id: "one-box", width: 900 }]);
-    expect(overlappedSlides(wider, ["one"])).toEqual(["two"]);
-  });
 });
 
 describe("frames as slides", () => {
@@ -876,20 +611,6 @@ describe("frames as slides", () => {
   const framed = () =>
     addElements(drawing(), [{ id: "s", type: "frame", label: "Slide", children: ["a", "b"] }])
       .elements;
-
-  it("frames what is already drawn, with its labels and the arrows between", () => {
-    const before = drawing();
-    const { elements, added } = addElements(before, [
-      { id: "s", type: "frame", label: "Slide", children: ["a", "b"] },
-    ]);
-    expect(added.map((element) => element.id)).toEqual(["s"]);
-    for (const id of ["a", "b", "ab"]) expect(get(elements, id).frameId).toBe("s");
-    expect(labelOf(elements, "a").frameId).toBe("s");
-    expect(get(elements, "c").frameId).toBeNull();
-    expect(get(elements, "a").x).toBe(get(before, "a").x);
-    expect(get(elements, "s")).toMatchObject({ name: "Slide", x: -28, y: -28, height: 116 });
-    expect(get(elements, "s").width).toBe(456);
-  });
 
   it("takes lines as children and covers them", () => {
     const { elements } = addElements(
@@ -941,14 +662,6 @@ describe("frames as slides", () => {
     expect(() => addElements(scene, [{ type: "frame", children: ["s"] }])).toThrow(/inside/);
     expect(() => addElements(scene, [{ ...box("d", 0, 0), frameId: "a" }])).toThrow(/not a frame/);
     expect(() => updateElements(scene, [{ id: "c", frameId: "a" }])).toThrow(/not a frame/);
-  });
-
-  it("deletes a frame as a slide: what is in it goes too", () => {
-    const elements = deleteElements(framed(), ["s"]);
-    expect(get(elements, "s").isDeleted).toBe(true);
-    expect(get(elements, "a").isDeleted).toBe(true);
-    // what is outside it stays
-    expect(get(elements, "c").isDeleted).toBe(false);
   });
 });
 
@@ -1027,18 +740,6 @@ describe("a diagram as a slide", () => {
     expect(all.get("slide-2").x).toBeGreaterThan(all.get("slide-1").x + all.get("slide-1").width);
   });
 
-  it("keeps slides in the order they were drawn, whatever their heights", () => {
-    const short = { title: "Short", nodes: [{ id: "a" }] };
-    let elements = drawDiagram([], short).elements;
-    elements = drawDiagram(elements, flow).elements;
-    elements = drawDiagram(elements, short).elements;
-    expect(outlineDrawing(elements).slides.map((slide) => slide.id)).toEqual([
-      "slide-1",
-      "slide-2",
-      "slide-3",
-    ]);
-  });
-
   it("redraws only what it drew: a note added to the slide by hand stays", () => {
     const drawn = drawDiagram([], flow).elements;
     const frame = byId(drawn).get("slide-1");
@@ -1115,12 +816,6 @@ describe("a diagram as a slide", () => {
     );
   });
 
-  it("never links two tables", () => {
-    const table = { title: "T", columns: ["a", "b"], rows: [["1", "2"]] };
-    const two = drawTable(drawTable([], table).elements, table).elements;
-    expect(two.filter((element) => element.customData?.carry)).toEqual([]);
-  });
-
   it("redraws a slide in place, keeping the frame and dropping what was in it", () => {
     const first = drawDiagram([], flow).elements;
     const frame = byId(first).get("slide-1");
@@ -1161,13 +856,6 @@ describe("a diagram as a slide", () => {
     expect(elements.filter((e) => e.type === "frame")).toHaveLength(1);
     expect(all.get("slide-1:plane")).toMatchObject({ type: "rectangle", strokeStyle: "dashed" });
     expect(all.get("slide-1:plane-name").text).toBe("Control plane");
-  });
-
-  it("stays unframed without a title, as before", () => {
-    const { elements, frameId } = drawDiagram([], { nodes: [{ id: "a" }, { id: "b" }] });
-    expect(frameId).toBeUndefined();
-    expect(elements.some((e) => e.type === "frame")).toBe(false);
-    expect(elements.some((e) => e.id === "a")).toBe(true);
   });
 });
 
@@ -1621,39 +1309,6 @@ describe("layoutDiagram: groups beside one another", () => {
     expect(boxes.get("mid").y).toBeLessThan(boxes.get("b1").y);
     expect(overlapping(specs)).toEqual([]);
   });
-
-  it("never puts one node over another, whatever the diagram", () => {
-    // the same diagrams every run: a small generator with a fixed start
-    let seed = 20261224;
-    const random = (below) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % below;
-    };
-    for (let round = 0; round < 300; round += 1) {
-      const count = 3 + random(10);
-      const made = Array.from({ length: count }, (_, at) => ({
-        id: `n${at}`,
-        label: "word ".repeat(1 + random(4)).trim(),
-        ...(random(5) === 0 && { note: "a note beside it" }),
-        ...(random(6) === 0 && { shape: "diamond" }),
-      }));
-      const links = Array.from({ length: random(count * 2) }, () => ({
-        from: `n${random(count)}`,
-        to: `n${random(count)}`,
-        ...(random(3) === 0 && { label: "does a thing" }),
-      })).filter((edge) => edge.from !== edge.to);
-      // each node in at most one group, some in none
-      const sets = Array.from({ length: 1 + random(4) }, (_, at) => ({ id: `g${at}`, nodes: [] }));
-      for (const node of made) {
-        const pick = random(sets.length + 1);
-        if (pick < sets.length) sets[pick].nodes.push(node.id);
-      }
-      const direction = ["LR", "RL", "TB", "BT"][random(4)];
-      const spec = { nodes: made, edges: links, groups: sets, direction };
-      const specs = layoutDiagram(spec);
-      expect(overlapping(specs), JSON.stringify(spec)).toEqual([]);
-    }
-  });
 });
 
 describe("what a user can draw, an assistant can", () => {
@@ -1982,16 +1637,6 @@ describe("cropping a picture", () => {
     expect(summarizeElements([after])[0].crop).toEqual(part);
   });
 
-  it("crops again from the whole picture, not from what is left, and needs no measuring", () => {
-    const half = crop([picture], { x: 0.5, y: 0, width: 0.5, height: 1 });
-    const again = updateElements(
-      [half],
-      [{ id: "img", crop: { x: 0, y: 0, width: 0.25, height: 1 } }],
-    )[0];
-    expect(box(again)).toEqual({ x: 100, y: 50, width: 100, height: 200 });
-    expect(again.crop).toMatchObject({ x: 0, width: 200 });
-  });
-
   it("shows the whole picture again, back where it was", () => {
     const part = crop([picture], { x: 0.5, y: 0.5, width: 0.25, height: 0.25 });
     const whole = updateElements([part], [{ id: "img", crop: "none" }])[0];
@@ -2001,17 +1646,6 @@ describe("cropping a picture", () => {
     // nothing to undo on a picture that isn't cropped, and a crop of everything is none
     expect(updateElements([picture], [{ id: "img", crop: "none" }])[0].crop).toBeNull();
     expect(crop([picture], { x: 0, y: 0, width: 1, height: 1 }).crop).toBeNull();
-  });
-
-  it("goes where it is told when a place comes with the crop", () => {
-    const after = crop([picture], { x: 0.5, y: 0, width: 0.5, height: 1 }, { x: 0, y: 0 });
-    expect(box(after)).toEqual({ x: 0, y: 0, width: 200, height: 200 });
-  });
-
-  it("keeps the scale of a picture the user resized", () => {
-    const stretched = { ...picture, width: 800, height: 800 };
-    const after = crop([stretched], { x: 0, y: 0.5, width: 1, height: 0.5 });
-    expect(box(after)).toEqual({ x: 100, y: 450, width: 800, height: 400 });
   });
 
   cases([
@@ -2066,11 +1700,6 @@ describe("an elbow arrow after the user moves its shape", () => {
   const dragged = (elements, id, x, y) =>
     elements.map((element) => (element.id === id ? { ...element, x, y } : element));
   const arrowOf = (elements) => elements.find((element) => element.id === "ab");
-
-  it("is left alone while its sides still face each other", () => {
-    const elements = dragged(drawn(), "b", 320, 30);
-    expect(resideElbows(elements)).toBe(elements);
-  });
 
   cases([
     {

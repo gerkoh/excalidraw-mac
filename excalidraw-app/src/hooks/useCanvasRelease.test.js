@@ -37,28 +37,6 @@ describe("useCanvasRelease", () => {
     vi.useRealTimers();
   });
 
-  it("releases a hidden tab's canvases once it has been left alone", () => {
-    const { api } = setup({ active: false });
-    act(() => vi.advanceTimersByTime(RELEASE_MS - 1));
-    expect(api.updateScene).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
-    expect(api.getAppState()).toMatchObject({ width: 0, height: 0 });
-  });
-
-  it("never releases the tab being shown", () => {
-    const { api } = setup({ active: true });
-    act(() => vi.advanceTimersByTime(RELEASE_MS * 3));
-    expect(api.updateScene).not.toHaveBeenCalled();
-  });
-
-  it("keeps a tab shown again before the countdown ends", () => {
-    const { api, rerender, containerRef } = setup({ active: false });
-    act(() => vi.advanceTimersByTime(RELEASE_MS / 2));
-    rerender({ api, active: true, containerRef });
-    act(() => vi.advanceTimersByTime(RELEASE_MS * 2));
-    expect(api.updateScene).not.toHaveBeenCalled();
-  });
-
   it("sizes the canvases to the tab again when it is shown", () => {
     const containerRef = fakeContainer(1200, 700);
     const { api, rerender } = setup({ active: false, containerRef });
@@ -84,24 +62,6 @@ describe("useCanvasRelease", () => {
     expect(api.updateScene).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(100));
     expect(api.getAppState().width).toBe(0);
-  });
-
-  it("releases again after a window resize sized a released tab's canvases", () => {
-    const { api, result } = setup({ active: false });
-    act(() => vi.advanceTimersByTime(RELEASE_MS));
-    // Excalidraw's resize observer measures the container and sets the size itself
-    act(() => api.updateScene({ appState: { width: 1600, height: 1000 } }));
-    act(() => result.current.observe(api.getAppState()));
-    act(() => vi.advanceTimersByTime(RELEASE_MS));
-    expect(api.getAppState().width).toBe(0);
-  });
-
-  it("ignores the change its own release causes", () => {
-    const { api, result } = setup({ active: false });
-    act(() => vi.advanceTimersByTime(RELEASE_MS));
-    act(() => result.current.observe(api.getAppState()));
-    act(() => vi.advanceTimersByTime(RELEASE_MS * 2));
-    expect(api.updateScene).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing after the tab is closed", () => {

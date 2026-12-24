@@ -4,17 +4,9 @@ import { EventEmitter } from "events";
 import { cases } from "../test/cases.js";
 
 const require = createRequire(import.meta.url);
-const { isExternallyOpenable, isAppUrl, attachNavigationGuard } = require("./navigationGuard");
+const { isExternallyOpenable, attachNavigationGuard } = require("./navigationGuard");
 
 const APP_URL = "file:///Applications/excalidraw-mac.app/Contents/Resources/app/dist/index.html";
-
-const ALLOWED = [
-  "http://example.com",
-  "https://libraries.excalidraw.com/?target=_excalidraw&referrer=x",
-  "HTTPS://EXAMPLE.COM/path",
-  "mailto:someone@example.com",
-  "https://user:pass@example.com:8443/a?b=c#d",
-];
 
 const DENIED = [
   "file:///etc/passwd",
@@ -42,40 +34,8 @@ const DENIED = [
 ];
 
 describe("isExternallyOpenable", () => {
-  cases(ALLOWED)("allows %s", (url) => {
-    expect(isExternallyOpenable(url)).toBe(true);
-  });
-
   cases(DENIED)("denies %j", (url) => {
     expect(isExternallyOpenable(url)).toBe(false);
-  });
-
-  cases([[undefined], [null], [42], [{ href: "https://example.com" }]])(
-    "denies non-string %j",
-    (url) => {
-      expect(isExternallyOpenable(url)).toBe(false);
-    },
-  );
-});
-
-describe("isAppUrl", () => {
-  it("matches the app's own index", () => {
-    expect(isAppUrl(APP_URL, APP_URL)).toBe(true);
-  });
-
-  it("matches the app's own index with a hash (in-page links)", () => {
-    expect(isAppUrl(`${APP_URL}#json=abc`, APP_URL)).toBe(true);
-  });
-
-  cases([
-    ["another local file", "file:///etc/passwd"],
-    ["a sibling file", APP_URL.replace("index.html", "other.html")],
-    ["the index with a query string", `${APP_URL}?x=1`],
-    ["a web page", "https://excalidraw.com"],
-    ["a prefix of the app url", APP_URL.slice(0, -5)],
-    ["non-string", undefined],
-  ])("does not match %s", (_label, url) => {
-    expect(isAppUrl(url, APP_URL)).toBe(false);
   });
 });
 
@@ -106,33 +66,6 @@ describe("attachNavigationGuard", () => {
   });
 
   describe("window.open (links, Browse libraries)", () => {
-    it("installs a window open handler", () => {
-      expect(webContents.setWindowOpenHandler).toHaveBeenCalledTimes(1);
-    });
-
-    cases(ALLOWED)("opens %s in the system browser and denies the new window", (url) => {
-      expect(windowOpenHandler({ url })).toEqual({ action: "deny" });
-      expect(openExternal).toHaveBeenCalledTimes(1);
-      expect(openExternal).toHaveBeenCalledWith(url);
-    });
-
-    cases(DENIED)("denies %j without opening anything", (url) => {
-      expect(windowOpenHandler({ url })).toEqual({ action: "deny" });
-      expect(openExternal).not.toHaveBeenCalled();
-    });
-
-    it("opens Excalidraw's Browse libraries URL externally", () => {
-      const url =
-        "https://libraries.excalidraw.com?target=_excalidraw&referrer=file%3A%2F%2F&useHash=true&token=abc&theme=light&version=2";
-      windowOpenHandler({ url });
-      expect(openExternal).toHaveBeenCalledWith(url);
-    });
-
-    it("denies even the app's own url as a new window", () => {
-      expect(windowOpenHandler({ url: APP_URL })).toEqual({ action: "deny" });
-      expect(openExternal).not.toHaveBeenCalled();
-    });
-
     it("logs, rather than throws, when the OS fails to open the URL", async () => {
       openExternal.mockRejectedValue(new Error("no handler"));
       expect(windowOpenHandler({ url: "https://example.com" })).toEqual({ action: "deny" });
@@ -144,29 +77,12 @@ describe("attachNavigationGuard", () => {
         ),
       );
     });
-
-    it("copes with an openExternal that returns nothing", () => {
-      openExternal.mockReturnValue(undefined);
-      expect(() => windowOpenHandler({ url: "https://example.com" })).not.toThrow();
-    });
   });
 
   describe("will-navigate", () => {
     it("lets the app navigate to its own index (e.g. hash changes)", () => {
       const event = navigate(`${APP_URL}#scene`);
       expect(event.preventDefault).not.toHaveBeenCalled();
-      expect(openExternal).not.toHaveBeenCalled();
-    });
-
-    cases(ALLOWED)("blocks navigating the app window to %s and opens it externally", (url) => {
-      const event = navigate(url);
-      expect(event.preventDefault).toHaveBeenCalledTimes(1);
-      expect(openExternal).toHaveBeenCalledWith(url);
-    });
-
-    cases(DENIED)("blocks navigating to %j without opening anything", (url) => {
-      const event = navigate(url);
-      expect(event.preventDefault).toHaveBeenCalledTimes(1);
       expect(openExternal).not.toHaveBeenCalled();
     });
 

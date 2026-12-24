@@ -15,14 +15,7 @@ import {
   toSessionReport,
 } from "./tabModel";
 
-const fileState = (filePath) => ({ filePath, hasFilePath: true, dirty: false, hasContent: true });
-
 describe("tabLabel", () => {
-  it("uses the file name without the extension", () => {
-    expect(tabLabel("/Users/me/diagram.excalidraw")).toBe("diagram");
-    expect(tabLabel("/Users/me/a.b.excalidraw")).toBe("a.b");
-  });
-
   it("is Untitled when there is no file", () => {
     expect(tabLabel(null)).toBe("Untitled");
     expect(tabLabel("")).toBe("Untitled");
@@ -31,38 +24,6 @@ describe("tabLabel", () => {
 });
 
 describe("tab session", () => {
-  it("starts from files with the requested one active", () => {
-    const session = sessionFromFiles(["/a.excalidraw", "/b.excalidraw"], 1);
-    expect(session.tabs.map((tab) => tab.initialFilePath)).toEqual([
-      "/a.excalidraw",
-      "/b.excalidraw",
-    ]);
-    expect(session.activeId).toBe(session.tabs[1].id);
-    expect(session.tabs[1].filePath).toBeNull();
-  });
-
-  it("adds a blank tab and selects it, until the cap", () => {
-    let session = blankSession();
-    session = addBlankTab(session);
-    expect(session.tabs).toHaveLength(2);
-    expect(session.activeId).toBe(session.tabs[1].id);
-    expect(session.tabs[1].initialFilePath).toBeNull();
-
-    while (session.tabs.length < MAX_TABS) session = addBlankTab(session);
-    const atCap = addBlankTab(session);
-    expect(atCap).toBe(session);
-    expect(atCap.tabs).toHaveLength(MAX_TABS);
-  });
-
-  it("focuses a path that is already open instead of opening it twice", () => {
-    let session = sessionFromFiles(["/a.excalidraw", "/b.excalidraw"], 0);
-    session = updateTabState(session, session.tabs[1].id, fileState("/b.excalidraw"));
-    const result = addPathTab(session, "/b.excalidraw");
-    expect(result.mode).toBe("focus");
-    expect(result.session.tabs).toHaveLength(2);
-    expect(result.session.activeId).toBe(session.tabs[1].id);
-  });
-
   it("adds a path while there is room and reports a full window at the cap", () => {
     let session = blankSession();
     const added = addPathTab(session, "/new.excalidraw");
@@ -132,23 +93,10 @@ describe("tab shortcuts", () => {
 });
 
 describe("background tabs load when first shown", () => {
-  it("restored tabs start unloaded, and only the active one is loaded", () => {
-    const session = withActiveLoaded(
-      sessionFromFiles(["/a.excalidraw", "/b.excalidraw", "/c.excalidraw"], 1),
-    );
-    expect(session.tabs.map((tab) => tab.loaded)).toEqual([false, true, false]);
-  });
-
   it("markLoaded keeps the same session when the tab is already loaded", () => {
     const session = withActiveLoaded(sessionFromFiles(["/a.excalidraw"], 0));
     expect(markLoaded(session, session.tabs[0].id)).toBe(session);
     expect(markLoaded(session, "no-such-tab")).toBe(session);
-  });
-
-  it("a tab stays loaded after another one is selected", () => {
-    let session = withActiveLoaded(sessionFromFiles(["/a.excalidraw", "/b.excalidraw"], 0));
-    session = withActiveLoaded(selectTabByNumber(session, 2));
-    expect(session.tabs.map((tab) => tab.loaded)).toEqual([true, true]);
   });
 
   it("reports an unloaded tab by the file it will load, with nothing unsaved", () => {

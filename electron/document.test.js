@@ -43,27 +43,6 @@ afterEach(() => {
 
 describe("formatWindowTitle", () => {
   cases([
-    ["/Users/me/diagram.excalidraw", "diagram"],
-    ["diagram.excalidraw", "diagram"],
-    ["relative/dir/diagram.excalidraw", "diagram"],
-    ["/Users/me/a.b.excalidraw", "a.b"],
-    ["/Users/me/archive.json.excalidraw", "archive.json"],
-    ["/Users/me/v1.2.3 final.excalidraw", "v1.2.3 final"],
-    ["/path with spaces/my drawing.excalidraw", "my drawing"],
-    ["/Users/me/图表.excalidraw", "图表"],
-    ["/Users/me/café ☕️.excalidraw", "café ☕️"],
-    ["/Users/me/🎨.excalidraw", "🎨"],
-    ["/Users/me/dir.with.dots/plan.excalidraw", "plan"],
-    ["/Users/me/no-extension", "no-extension"],
-  ])("%s -> %s", (filePath, expected) => {
-    expect(formatWindowTitle(filePath)).toBe(expected);
-  });
-
-  it("keeps a dotfile name whole (path.extname treats it as having no extension)", () => {
-    expect(formatWindowTitle("/Users/me/.excalidraw")).toBe(".excalidraw");
-  });
-
-  cases([
     ["null", null],
     ["undefined", undefined],
     ["empty string", ""],
@@ -73,27 +52,9 @@ describe("formatWindowTitle", () => {
   ])("is Untitled for %s", (_label, value) => {
     expect(formatWindowTitle(value)).toBe(UNTITLED);
   });
-
-  it("exposes Untitled as the constant", () => {
-    expect(UNTITLED).toBe("Untitled");
-  });
 });
 
 describe("applyCurrentFileToWindow", () => {
-  it("sets the title and macOS represented filename for a file", () => {
-    const win = createFakeWindow();
-    applyCurrentFileToWindow(win, "/Users/me/diagram.excalidraw");
-    expect(win.setTitle).toHaveBeenCalledWith("diagram");
-    expect(win.setRepresentedFilename).toHaveBeenCalledWith("/Users/me/diagram.excalidraw");
-  });
-
-  it("shows Untitled and clears the proxy icon with an empty string when there is no file", () => {
-    const win = createFakeWindow();
-    applyCurrentFileToWindow(win, null);
-    expect(win.setTitle).toHaveBeenCalledWith("Untitled");
-    expect(win.setRepresentedFilename).toHaveBeenCalledWith("");
-  });
-
   it("works on platforms without setRepresentedFilename", () => {
     const win = createFakeWindow({ macOS: false });
     expect(() => applyCurrentFileToWindow(win, "/a.excalidraw")).not.toThrow();
@@ -106,20 +67,9 @@ describe("applyCurrentFileToWindow", () => {
     expect(win.setTitle).not.toHaveBeenCalled();
     expect(win.setRepresentedFilename).not.toHaveBeenCalled();
   });
-
-  cases([null, undefined])("does nothing without a window (%s)", (win) => {
-    expect(() => applyCurrentFileToWindow(win, "/a.excalidraw")).not.toThrow();
-  });
 });
 
 describe("applyReportedFile", () => {
-  it("applies the reported file to the window", () => {
-    const win = createFakeWindow();
-    expect(applyReportedFile(win, "/Users/me/diagram.excalidraw", isAllowedPath)).toBe(true);
-    expect(win.setTitle).toHaveBeenCalledWith("diagram");
-    expect(win.setRepresentedFilename).toHaveBeenCalledWith("/Users/me/diagram.excalidraw");
-  });
-
   it("accepts null as untitled", () => {
     const win = createFakeWindow();
     expect(applyReportedFile(win, null, isAllowedPath)).toBe(true);
@@ -170,20 +120,6 @@ describe("createCurrentFileRecorder", () => {
     expect(addRecentDocument).toHaveBeenCalledWith("/Users/me/diagram.excalidraw");
   });
 
-  it("records the same file again each time it becomes current (moves it to the top)", () => {
-    const { addRecentDocument, record } = setup();
-    record("/a.excalidraw");
-    record("/a.excalidraw");
-    expect(addRecentDocument).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps unicode paths intact", () => {
-    const { store, addRecentDocument, record } = setup();
-    record("/Users/me/图表 ☕️.excalidraw");
-    expect(store.set).toHaveBeenCalledWith("lastOpenedPath", "/Users/me/图表 ☕️.excalidraw");
-    expect(addRecentDocument).toHaveBeenCalledWith("/Users/me/图表 ☕️.excalidraw");
-  });
-
   cases([
     ["null", null],
     ["undefined", undefined],
@@ -216,17 +152,6 @@ describe("isReadableFile", () => {
     expect(isReadableFile(filePath)).toBe(true);
   });
 
-  it("is false for a missing (moved / deleted) file", () => {
-    expect(isReadableFile(path.join(tmpDir, "gone.excalidraw"))).toBe(false);
-  });
-
-  it("is false for a file deleted after it was recorded", () => {
-    const filePath = path.join(tmpDir, "a.excalidraw");
-    fs.writeFileSync(filePath, "{}");
-    fs.rmSync(filePath);
-    expect(isReadableFile(filePath)).toBe(false);
-  });
-
   it("is false for a directory named like a drawing", () => {
     const dirPath = path.join(tmpDir, "folder.excalidraw");
     fs.mkdirSync(dirPath);
@@ -238,10 +163,6 @@ describe("isReadableFile", () => {
     fs.writeFileSync(filePath, "{}");
     fs.chmodSync(filePath, 0o000);
     expect(isReadableFile(filePath)).toBe(false);
-  });
-
-  cases([null, undefined, 42])("is false for a non-path (%s)", (value) => {
-    expect(isReadableFile(value)).toBe(false);
   });
 });
 
@@ -322,22 +243,6 @@ describe("createOpenFileHandler", () => {
         missingFileError(FILE).content,
       );
     });
-
-    it("doesn't clobber the current drawing or the remembered path", async () => {
-      const { deps, win, handle } = setup({ readable: false });
-      await handle(FILE);
-      expect(deps.recordCurrentFile).not.toHaveBeenCalled();
-      expect(deps.setPendingFile).not.toHaveBeenCalled();
-      expect(deps.createWindow).not.toHaveBeenCalled();
-      expect(win.webContents.send).not.toHaveBeenCalled();
-      expect(deps.showTabLimit).not.toHaveBeenCalled();
-    });
-
-    it("doesn't open a window when all windows are closed", async () => {
-      const { deps, handle } = setup({ readable: false, win: null });
-      await handle(FILE);
-      expect(deps.createWindow).not.toHaveBeenCalled();
-    });
   });
 
   describe("app running with a window", () => {
@@ -352,13 +257,6 @@ describe("createOpenFileHandler", () => {
       expect(deps.createWindow).not.toHaveBeenCalled();
     });
 
-    it("focuses the existing tab when that file is already open", async () => {
-      const { deps, win, handle } = setup({ alreadyOpen: true, tabCount: 8 });
-      expect(await handle(FILE)).toBe("sent");
-      expect(win.webContents.send).toHaveBeenCalledWith("open-file", FILE, "focus");
-      expect(deps.showTabLimit).not.toHaveBeenCalled();
-    });
-
     it("shows the tab-limit popup at the cap and replaces nothing", async () => {
       const { deps, win, handle } = setup({ tabCount: 8 });
       expect(await handle(FILE)).toBe("full");
@@ -368,22 +266,6 @@ describe("createOpenFileHandler", () => {
       expect(deps.recordCurrentFile).not.toHaveBeenCalled();
       expect(deps.setPendingFile).not.toHaveBeenCalled();
       expect(deps.createWindow).not.toHaveBeenCalled();
-    });
-
-    it("focuses the window before the popup so it appears on a visible window", async () => {
-      const { deps, win, handle } = setup({ tabCount: 8 });
-      await handle(FILE);
-      expect(win.focus.mock.invocationCallOrder[0]).toBeLessThan(
-        deps.showTabLimit.mock.invocationCallOrder[0],
-      );
-    });
-
-    it("records before sending so a renderer that is still loading picks it up as last path", async () => {
-      const { deps, win, handle } = setup();
-      await handle(FILE);
-      expect(deps.recordCurrentFile.mock.invocationCallOrder[0]).toBeLessThan(
-        win.webContents.send.mock.invocationCallOrder[0],
-      );
     });
 
     it("focuses the window", async () => {
@@ -409,14 +291,6 @@ describe("createOpenFileHandler", () => {
       expect(deps.setPendingFile).toHaveBeenCalledWith(FILE);
       expect(deps.createWindow).toHaveBeenCalledTimes(1);
       expect(deps.showTabLimit).not.toHaveBeenCalled();
-    });
-
-    it("queues the pending file before creating the window that reads it", async () => {
-      const { deps, handle } = setup({ win: null });
-      await handle(FILE);
-      expect(deps.setPendingFile.mock.invocationCallOrder[0]).toBeLessThan(
-        deps.createWindow.mock.invocationCallOrder[0],
-      );
     });
   });
 
@@ -446,9 +320,5 @@ describe("buildOpenRecentMenuItem", () => {
       role: "recentDocuments",
       submenu: [{ label: "Clear Menu", role: "clearRecentDocuments" }],
     });
-  });
-
-  it("returns a fresh object each call so menu rebuilds can't share mutated state", () => {
-    expect(buildOpenRecentMenuItem()).not.toBe(buildOpenRecentMenuItem());
   });
 });

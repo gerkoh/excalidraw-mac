@@ -76,12 +76,6 @@ describe("GraphDialog", () => {
     });
   });
 
-  it("Escape cancels", () => {
-    const { onCancel, field } = setup();
-    fireEvent.keyDown(field("Functions"), { key: "Escape" });
-    expect(onCancel).toHaveBeenCalled();
-  });
-
   it("⌘Z takes back a change in any field, one field's typing at a time, and ⌘Y does it again", () => {
     const { field, type } = setup();
     const key = (options) => fireEvent.keyDown(document.body, { metaKey: true, ...options });

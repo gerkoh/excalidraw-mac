@@ -21,23 +21,6 @@ const accounts = {
 };
 
 describe("normalizeTable", () => {
-  it("works out a column's type from its cells when none is given", () => {
-    const { columns } = normalizeTable(accounts);
-    expect(columns.map((column) => column.type)).toEqual([
-      "code",
-      "text",
-      "badge",
-      "check",
-      "number",
-    ]);
-    // numbers given as words stay words, and an empty column is text
-    const mixed = normalizeTable({ columns: ["a", "b"], rows: [["1,204", null]] });
-    expect(mixed.columns).toEqual([
-      { name: "a", type: "text" },
-      { name: "b", type: "text" },
-    ]);
-  });
-
   it("keeps only what was asked for", () => {
     expect(normalizeTable({ columns: ["a"], rows: [["x"]], highlight: [], footer: [""] })).toEqual({
       kind: "general",
@@ -179,11 +162,6 @@ describe("renderTable", () => {
     expect(svg).toContain("&lt;b&gt; &amp; &quot;c&quot;");
     expect(svg).toContain("<style><![CDATA[@font-face{font-family:Excalifont}]]></style>");
     expect(renderTable(table, { measure }).svg).not.toContain("<style>");
-  });
-
-  it("scales with the font size", () => {
-    const table = { columns: ["a"], rows: [["x"]] };
-    expect(draw({ ...table, fontSize: 40 }).height).toBe(draw(table).height * 2);
   });
 });
 

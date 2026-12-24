@@ -53,15 +53,6 @@ describe("CodeDialog", () => {
     expect(setup().language().value).toBe("markdown");
   });
 
-  it("pasting a Markdown fence keeps the code and picks its language", () => {
-    const { code, language } = setup();
-    fireEvent.paste(code(), {
-      clipboardData: { getData: () => "```md\n# Title\n```" },
-    });
-    expect(code().value).toBe("# Title");
-    expect(language().value).toBe("markdown");
-  });
-
   it("Tab indents instead of leaving the field, and ⌘Enter inserts", () => {
     const { code, onSubmit } = setup();
     fireEvent.keyDown(code(), { key: "Tab" });

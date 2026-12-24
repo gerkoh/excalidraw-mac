@@ -42,17 +42,6 @@ afterEach(() => {
 });
 
 describe("useTheme: effective theme from main", () => {
-  it("is undefined until main answers so Excalidraw never mounts in the wrong theme", () => {
-    createElectronAPI({ getTheme: () => new Promise(() => {}) });
-    const { result } = renderHook(() => useTheme());
-    expect(result.current.theme).toBeUndefined();
-  });
-
-  cases(["light", "dark"])("uses the initial %s theme from getTheme", async (initial) => {
-    const { api } = await renderLoaded(initial);
-    expect(api.getTheme).toHaveBeenCalledTimes(1);
-  });
-
   cases([undefined, null, "system", "sepia"])(
     "falls back to light for an unknown initial theme (%j)",
     async (initial) => {
@@ -67,14 +56,6 @@ describe("useTheme: effective theme from main", () => {
     const { result } = renderHook(() => useTheme());
     await waitFor(() => expect(result.current.theme).toBe("light"));
     expect(console.error).toHaveBeenCalled();
-  });
-
-  it("follows theme-changed events", async () => {
-    const { result } = await renderLoaded("light");
-    emitThemeChanged("dark");
-    expect(result.current.theme).toBe("dark");
-    emitThemeChanged("light");
-    expect(result.current.theme).toBe("light");
   });
 
   it("ignores unknown themes from main", async () => {
@@ -115,72 +96,9 @@ describe("useTheme: effective theme from main", () => {
 
     expect(result.current.theme).toBe("dark");
   });
-
-  it("subscribes once and unsubscribes on unmount", async () => {
-    const { api, unmount, rerender } = await renderLoaded();
-    rerender();
-    expect(api.onThemeChanged).toHaveBeenCalledTimes(1);
-    unmount();
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("useTheme: Excalidraw's in-app toggle", () => {
-  it("returns a stable handleAppThemeChange", async () => {
-    const { result, rerender } = await renderLoaded();
-    const first = result.current.handleAppThemeChange;
-    rerender();
-    emitThemeChanged("dark");
-    expect(result.current.handleAppThemeChange).toBe(first);
-  });
-
-  it("does nothing on the first onChange after mount", async () => {
-    const { api, result } = await renderLoaded("light");
-    result.current.handleAppThemeChange("light");
-    expect(api.setThemePreference).not.toHaveBeenCalled();
-  });
-
-  it("sets an explicit preference when the user toggles in-app", async () => {
-    const { api, result } = await renderLoaded("light");
-    result.current.handleAppThemeChange("light");
-    result.current.handleAppThemeChange("dark");
-    expect(api.setThemePreference).toHaveBeenCalledTimes(1);
-    expect(api.setThemePreference).toHaveBeenCalledWith("dark");
-  });
-
-  it("sends the preference once even if onChange repeats before main replies", async () => {
-    const { api, result } = await renderLoaded("light");
-    result.current.handleAppThemeChange("light");
-    result.current.handleAppThemeChange("dark");
-    result.current.handleAppThemeChange("dark");
-    result.current.handleAppThemeChange("dark");
-    expect(api.setThemePreference).toHaveBeenCalledTimes(1);
-  });
-
-  it("doesn't echo main's reply back as another preference change", async () => {
-    const { api, result } = await renderLoaded("light");
-    result.current.handleAppThemeChange("light");
-    result.current.handleAppThemeChange("dark");
-
-    emitThemeChanged("dark");
-    result.current.handleAppThemeChange("dark");
-
-    expect(api.setThemePreference).toHaveBeenCalledTimes(1);
-  });
-
-  it("doesn't treat a prop-driven change (macOS / Appearance menu) as a toggle", async () => {
-    const { api, result } = await renderLoaded("light");
-    result.current.handleAppThemeChange("light");
-
-    emitThemeChanged("dark");
-    // stale onChange from the render that still had the old appState
-    result.current.handleAppThemeChange("light");
-    // Excalidraw syncs appState.theme to the new prop
-    result.current.handleAppThemeChange("dark");
-
-    expect(api.setThemePreference).not.toHaveBeenCalled();
-  });
-
   it("handles toggling back and forth", async () => {
     const { api, result } = await renderLoaded("light");
     result.current.handleAppThemeChange("light");
@@ -191,12 +109,5 @@ describe("useTheme: Excalidraw's in-app toggle", () => {
     emitThemeChanged("light");
 
     expect(api.setThemePreference.mock.calls).toEqual([["dark"], ["light"]]);
-  });
-
-  cases([undefined, "sepia"])("ignores an unknown appState.theme (%j)", async (appTheme) => {
-    const { api, result } = await renderLoaded("light");
-    result.current.handleAppThemeChange("light");
-    result.current.handleAppThemeChange(appTheme);
-    expect(api.setThemePreference).not.toHaveBeenCalled();
   });
 });

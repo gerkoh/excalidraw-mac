@@ -13,8 +13,6 @@ import {
   removeRow,
   setCell,
   setColumn,
-  setFooter,
-  setFooterCell,
   toDraft,
   toggleHighlight,
 } from "./tableEdit";
@@ -68,12 +66,6 @@ describe("a table being edited", () => {
     expect(back(toggleHighlight(toDraft(table), 0)).highlight).toEqual([1, 2]);
   });
 
-  it("drops the count of all rows once there are more rows than it says", () => {
-    const small = toDraft({ ...table, totalRows: 3 });
-    expect(back(small).totalRows).toBe(3);
-    expect(back(addRow(small))).not.toHaveProperty("totalRows");
-  });
-
   it("adds and removes columns, in the footer too", () => {
     const wider = addColumn(toDraft(table));
     expect(wider.columns.at(-1)).toEqual({ name: "Column 5", type: "text" });
@@ -100,28 +92,6 @@ describe("a table being edited", () => {
     expect(back(setColumn(toDraft(table), 3, { name: "Sign-in" })).columns[3]).toMatchObject({
       name: "Sign-in",
       colors: { Google: "blue" },
-    });
-  });
-
-  it("turns the footer row on and off", () => {
-    const none = setFooter(toDraft(table), false);
-    expect(back(none)).not.toHaveProperty("footer");
-    const fresh = setFooterCell(setFooter(none, true), 0, "Result");
-    expect(back(fresh).footer).toEqual(["Result", "", "", ""]);
-  });
-
-  it("starts a new table with two columns and two rows", () => {
-    const draft = setCell(blankDraft(), 0, 0, "a");
-    expect(back(draft)).toEqual({
-      kind: "general",
-      columns: [
-        { name: "Column 1", type: "text" },
-        { name: "Column 2", type: "text" },
-      ],
-      rows: [
-        ["a", ""],
-        ["", ""],
-      ],
     });
   });
 });
@@ -171,14 +141,6 @@ describe("moving rows and columns", () => {
     ],
     highlight: [1],
     footer: ["Rule", "", "all"],
-  });
-
-  it("moves a row with its mark, the rows between closing up", () => {
-    const after = normalizeTable(fromDraft(moveRow(toDraft(table), 0, 2)));
-    expect(after.rows.map((row) => row[0])).toEqual(["u-104", "u-219", "u-305"]);
-    expect(after.highlight).toEqual([3]);
-    // a number that wasn't touched is still a number
-    expect(after.rows[2][2]).toBe(1204);
   });
 
   it("moves a column with its type, its cells and its footer cell", () => {

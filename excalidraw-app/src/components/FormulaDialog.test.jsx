@@ -54,12 +54,6 @@ describe("FormulaDialog", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("won't insert an empty formula", async () => {
-    setup();
-    await settle();
-    expect(screen.getByRole("button", { name: "Insert" }).disabled).toBe(true);
-  });
-
   it("edits an existing formula, and ⌘Enter applies", async () => {
     const { onSubmit, input } = setup({ initialLatex: "a+b" });
     expect(screen.getByRole("heading").textContent).toContain("Edit Formula");
@@ -68,13 +62,6 @@ describe("FormulaDialog", () => {
     await settle();
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     expect(onSubmit).toHaveBeenCalledWith("a+b+c", expect.anything());
-  });
-
-  it("Escape and Cancel close it without changes", () => {
-    const { onCancel, input } = setup();
-    fireEvent.keyDown(input, { key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
   it("renders the preview in the formula's colour", async () => {

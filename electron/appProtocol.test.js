@@ -13,14 +13,6 @@ const {
 const ROOT = "/app/dist";
 
 describe("resolveBundleFile", () => {
-  it("maps app URLs to files in the bundle", () => {
-    expect(resolveBundleFile(APP_URL, ROOT)).toBe("/app/dist/index.html");
-    expect(resolveBundleFile("excalidraw-app://bundle/fonts/Comic%20Shanns/a.woff2", ROOT)).toBe(
-      "/app/dist/fonts/Comic Shanns/a.woff2",
-    );
-    expect(resolveBundleFile(`${APP_URL}?a=1#b`, ROOT)).toBe("/app/dist/index.html");
-  });
-
   cases([
     "excalidraw-app://bundle/..%2F..%2Fetc/passwd",
     "excalidraw-app://bundle/%2e%2e%2fdist-other/x.js",

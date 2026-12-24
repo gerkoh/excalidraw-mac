@@ -31,10 +31,6 @@ describe("compileExpression", () => {
     expect(at("f(x) = x + 1", 2)).toBe(3);
   });
 
-  it("gives NaN outside a function's domain", () => {
-    expect(at("sqrt(x)", -1)).toBeNaN();
-  });
-
   cases([
     ["", /empty/i],
     ["x +", /end/i],

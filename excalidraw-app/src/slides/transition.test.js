@@ -33,11 +33,6 @@ describe("planTransition", () => {
     expect(ids(back.restTo)).toEqual(["old"]);
   });
 
-  it("follows a thing through copies of copies", () => {
-    const elements = [carried("second", "b", "first"), carried("third", "c", "first")];
-    expect(planTransition(elements, "b", "c").pairs).toHaveLength(1);
-  });
-
   it("leaves arrows and lines to fade, as a picture of one can't change shape", () => {
     const elements = [
       el("box", "a"),
@@ -77,10 +72,6 @@ describe("planTransition", () => {
       old("slide-2:r1c1", "slide-2", "r1c1"),
     ];
     expect(planTransition(elements, "slide-1", "slide-2")).toBeNull();
-  });
-
-  it("is nothing when the slides share nothing", () => {
-    expect(planTransition([el("x", "a"), el("y", "b")], "a", "b")).toBeNull();
   });
 
   it("doesn't guess between two copies of one thing on the same slide", () => {

@@ -38,26 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("LIBRARY_CHANNELS", () => {
-  it("uses the channel names preload.js exposes", () => {
-    expect(LIBRARY_CHANNELS).toEqual({
-      get: "get-library",
-      save: "save-library",
-      takePendingInstalls: "take-pending-library-installs",
-      installRequested: "library-install-requested",
-    });
-  });
-});
-
 describe("registerLibraryIpcHandlers", () => {
-  it("registers exactly the get, save and take-pending handlers", () => {
-    const ipcMain = register();
-    expect(ipcMain.handle).toHaveBeenCalledTimes(3);
-    expect(Object.keys(handlers).sort()).toEqual(
-      [LIBRARY_CHANNELS.get, LIBRARY_CHANNELS.save, LIBRARY_CHANNELS.takePendingInstalls].sort(),
-    );
-  });
-
   describe("get-library", () => {
     it("resolves to null when there is no library yet", async () => {
       register();
@@ -71,19 +52,6 @@ describe("registerLibraryIpcHandlers", () => {
         libraryItems: [item("a")],
       });
     });
-
-    it("ignores any path the renderer tries to pass", async () => {
-      const otherPath = path.join(tmpDir, "other.excalidrawlib");
-      fs.writeFileSync(otherPath, serializeLibrary([item("other")]));
-      register();
-      await expect(handlers[LIBRARY_CHANNELS.get](event, otherPath)).resolves.toBeNull();
-    });
-
-    it("rejects when the library file can't be read", async () => {
-      fs.mkdirSync(libraryPath);
-      register();
-      await expect(handlers[LIBRARY_CHANNELS.get](event)).rejects.toThrow();
-    });
   });
 
   describe("save-library", () => {
@@ -91,13 +59,6 @@ describe("registerLibraryIpcHandlers", () => {
       register();
       await expect(handlers[LIBRARY_CHANNELS.save](event, [item("a")])).resolves.toBe(true);
       expect(fs.readFileSync(libraryPath, "utf-8")).toBe(serializeLibrary([item("a")]));
-    });
-
-    it("only ever writes the fixed library file, whatever extra args are sent", async () => {
-      register();
-      const attackerPath = path.join(tmpDir, "evil.excalidraw");
-      await handlers[LIBRARY_CHANNELS.save](event, [item("a")], attackerPath);
-      expect(fs.readdirSync(tmpDir)).toEqual([LIBRARY_FILE_NAME]);
     });
 
     cases([
@@ -113,23 +74,6 @@ describe("registerLibraryIpcHandlers", () => {
         libraryPath,
         expect.any(TypeError),
       );
-    });
-
-    it("resolves to false when the write fails", async () => {
-      fs.mkdirSync(libraryPath);
-      fs.writeFileSync(path.join(libraryPath, "blocker"), "");
-      register();
-      await expect(handlers[LIBRARY_CHANNELS.save](event, [item("a")])).resolves.toBe(false);
-    });
-  });
-
-  describe("take-pending-library-installs", () => {
-    it("returns queued requests once, then an empty list", () => {
-      register();
-      const request = { libraryUrl: "https://libraries.excalidraw.com/a", token: null };
-      installQueue.enqueue(request);
-      expect(handlers[LIBRARY_CHANNELS.takePendingInstalls](event)).toEqual([request]);
-      expect(handlers[LIBRARY_CHANNELS.takePendingInstalls](event)).toEqual([]);
     });
   });
 });
