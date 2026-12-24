@@ -13,9 +13,13 @@ import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/js/svg.js";
 // Characters outside the font's core set (\mathbb, \mathcal, ...) live in files MathJax loads
 // when a formula first needs them. Vite bundles each as its own chunk, so they load from the app
 // itself, offline, and only when used.
+// (Vite reads this pattern as it is written, before the code runs: the tool that measures the
+// tests must not rewrite it, or the file no longer builds.)
+// Stryker disable all
 const fontFiles = import.meta.glob(
   "../../../node_modules/@mathjax/mathjax-newcm-font/mjs/svg/dynamic/*.js",
 );
+// Stryker restore all
 const fontFileByName = new Map(
   Object.entries(fontFiles).map(([path, load]) => [path.split("/").pop(), load]),
 );

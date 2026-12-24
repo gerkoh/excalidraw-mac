@@ -16,11 +16,17 @@ const loadedByRequire = mutate.some((file) =>
   /^(electron\/|mcp\/|main\.js$|preload\.js$)/.test(file),
 );
 
+// Nearly all of the tools file runs once as it loads (every tool's schema). A break there can
+// only be seen by running every test again, which did not finish in 45 minutes: those breaks
+// are left out, and what the tests call is measured (33 seconds).
+const mostlyLoadTime = mutate.includes("mcp/tools.cjs");
+
 export default {
   testRunner: "vitest",
   vitest: { configFile: "vitest.config.mjs", related: !loadedByRequire },
   // a file no test reaches is not a failure: the report says so
   allowEmpty: true,
+  ignoreStatic: mostlyLoadTime,
   mutate,
   disableBail: true,
   coverageAnalysis: "perTest",

@@ -13,18 +13,11 @@ const SOURCE =
   /^(shared\/.+\.mjs|mcp\/.+\.cjs|electron\/.+\.js|excalidraw-app\/src\/.+\.jsx?|main\.js|preload\.js)$/;
 const NOT_SOURCE = /\.test\.|\.config\.|^excalidraw-app\/src\/test\//;
 // Source that isn't measured, and why:
-//   mathjaxEngine.js   with Stryker's bookkeeping written into it the file no longer parses,
-//                      so even the unbroken code fails its tests
-//   imageInsert.js     one of its breaks ends the test process itself, and the run with it
-//   main.js, tools.cjs nearly all of each runs once as the file loads (the app's wiring, the
-//                      tools' schemas), so every break needs the whole suite run again:
-//                      neither finished in 45 minutes
-const UNMEASURABLE = new Set([
-  "excalidraw-app/src/math/mathjaxEngine.js",
-  "excalidraw-app/src/assistant/imageInsert.js",
-  "main.js",
-  "mcp/tools.cjs",
-]);
+//   main.js          no unit test loads it (it is the app's own start); the smoke test is what
+//                    covers it, and a run would only say every break is "never run"
+//   imageInsert.js   measures here in under a minute (69.7% on 2026-12-24), but on GitHub's
+//                    runners a break in it ends the test process and the run with it
+const UNMEASURABLE = new Set(["main.js", "excalidraw-app/src/assistant/imageInsert.js"]);
 const TEST = /\.test\.(js|jsx)$/;
 
 export const isSource = (file) =>

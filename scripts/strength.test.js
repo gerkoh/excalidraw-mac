@@ -149,14 +149,14 @@ describe("choosing the files to measure", () => {
     ["electron/menu.js", true],
     ["excalidraw-app/src/components/TableDialog.jsx", true],
     ["preload.js", true],
+    ["mcp/tools.cjs", true],
     ["main.js", false],
-    ["mcp/tools.cjs", false],
     ["shared/tableRows.test.js", false],
     ["excalidraw-app/src/test/setup.js", false],
     ["mcp/vite.config.mjs", false],
     ["scripts/smoke.mjs", false],
     ["README.md", false],
-    ["excalidraw-app/src/math/mathjaxEngine.js", false],
+    ["excalidraw-app/src/assistant/imageInsert.js", false],
   ])("%s is source: %s", (file, expected) => {
     expect(isSource(file)).toBe(expected);
   });
