@@ -8,10 +8,20 @@ const only = process.env.STRENGTH_FILES?.split(",").filter(Boolean);
 // only the mutants and tests that changed since are run again.
 const earlier = process.env.STRENGTH_INCREMENTAL;
 
+const mutate = only ?? ["shared/tableRows.mjs", "excalidraw-app/src/assistant/sceneOps.js"];
+// The main-process and bridge files are CommonJS, and their tests load them with require():
+// Vitest can't tell from its own imports which tests go with them, so every test is run once
+// to see which reach the file. For the rest, only the tests that import the file are run.
+const loadedByRequire = mutate.some((file) =>
+  /^(electron\/|mcp\/|main\.js$|preload\.js$)/.test(file),
+);
+
 export default {
   testRunner: "vitest",
-  vitest: { configFile: "vitest.config.mjs" },
-  mutate: only ?? ["shared/tableRows.mjs", "excalidraw-app/src/assistant/sceneOps.js"],
+  vitest: { configFile: "vitest.config.mjs", related: !loadedByRequire },
+  // a file no test reaches is not a failure: the report says so
+  allowEmpty: true,
+  mutate,
   disableBail: true,
   coverageAnalysis: "perTest",
   reporters: ["json", "progress"],
