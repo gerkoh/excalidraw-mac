@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cases } from "../../../test/cases.js";
-import { normalizeTable } from "./dataTable.js";
+import { cases } from "../test/cases.js";
+import { normalizeTable } from "../excalidraw-app/src/table/dataTable.js";
 import {
   FILTERS,
   asTable,
@@ -9,7 +9,7 @@ import {
   pageOfFile,
   readRows,
   sniffDelimiter,
-} from "./importRows.js";
+} from "./tableRows.mjs";
 
 describe("readRows: text with one row a line", () => {
   it("reads names from the first row and cells under them", () => {
@@ -517,5 +517,50 @@ describe("pageOfFile", () => {
       [1, 2],
       [3, 4],
     ]);
+  });
+});
+
+describe("pageOfFile with what was read kept", () => {
+  const text = [
+    "n,kind",
+    ...Array.from({ length: 40 }, (_, at) => `${at + 1},${at % 2 ? "odd" : "even"}`),
+  ].join("\n");
+
+  it("asks for the text once, however many pages and conditions follow", () => {
+    let asked = 0;
+    const file = {
+      name: "n.csv",
+      text: () => {
+        asked += 1;
+        return text;
+      },
+    };
+    const memo = new Map();
+    const odd = [{ column: "kind", how: "is", value: "odd" }];
+    expect(pageOfFile(file, {}, memo).file.shown).toBe("1\u201325");
+    expect(pageOfFile({ ...file, page: 2 }, {}, memo).table.rows[0][0]).toBe(26);
+    expect(pageOfFile({ ...file, where: odd }, {}, memo).file.matched).toBe(20);
+    expect(
+      pageOfFile({ ...file, where: odd, rowsPerPage: 5, page: 4 }, {}, memo).table.rows[0][0],
+    ).toBe(32);
+    expect(asked).toBe(1);
+    // the same answers as without it
+    expect(pageOfFile({ ...file, where: odd, rowsPerPage: 5, page: 4 }, {}, memo)).toEqual(
+      pageOfFile({ name: "n.csv", text, where: odd, rowsPerPage: 5, page: 4 }),
+    );
+  });
+
+  it("keeps only a few sets of conditions", () => {
+    const memo = new Map();
+    for (let value = 1; value <= 12; value += 1) {
+      pageOfFile(
+        { name: "n.csv", text, where: [{ column: "n", how: "atLeast", value }] },
+        {},
+        memo,
+      );
+    }
+    expect([...memo.keys()].filter((key) => key.startsWith("where:")).length).toBeLessThanOrEqual(
+      6,
+    );
   });
 });

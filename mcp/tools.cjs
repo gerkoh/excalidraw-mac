@@ -1,6 +1,6 @@
 const z = require("zod/v4");
 const { readImageFile } = require("./imageFile.cjs");
-const { readTableFile } = require("./tableFile.cjs");
+const { prepareTable } = require("./tableFile.cjs");
 
 // The tools an assistant sees. Each one forwards to the running app; the app checks everything
 // again, so these schemas are for an assistant's benefit (clear inputs) as much as for safety.
@@ -818,11 +818,8 @@ const TOOLS = [
       "total wanted), pass its id as `replace` with the full new table; " +
       "it is redrawn in place, at the size the user gave it. Use draw_table instead only when " +
       "each cell must be a box of its own that arrows can point at. Each call is one undo step.",
-    // the file is read here, by the bridge, and its text is what the app is sent
-    prepare: ({ file, ...rest }, read = readTableFile) =>
-      file === undefined
-        ? rest
-        : { ...rest, file: (({ path, ...asked }) => ({ ...asked, ...read(path) }))(file) },
+    // the file is read and cut down to a page here, by the bridge: the app is sent a table
+    prepare: prepareTable,
     inputSchema: z.object({
       tabId,
       kind: z

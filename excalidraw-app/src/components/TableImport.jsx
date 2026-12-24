@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../table/dataTable.js";
-import { FILTERS, asTable, captionFrom, chooseRows, readRows } from "../table/importRows.js";
+import { FILTERS, asTable, captionFrom, chooseRows, readRows } from "../../../shared/tableRows.mjs";
 
 const SAMPLE_ROWS = 5;
 const count = (number, one, many = `${one}s`) =>

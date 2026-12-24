@@ -10,7 +10,6 @@ import { renderLatex } from "../math/latex.js";
 import { renderPlot } from "../math/plot.js";
 import { renderCode } from "../code/codeBlock.js";
 import { normalizeTable, renderTable, tableText } from "../table/dataTable.js";
-import { pageOfFile } from "../table/importRows.js";
 import { tableFontCss } from "../table/tableFonts.js";
 import {
   insertCode,
@@ -206,11 +205,14 @@ const loadDrawingFonts = async (sampleText) => {
   if (!document.fonts?.load) return;
   try {
     // the three fonts an assistant can pick: hand-drawn, normal and code
-    await Promise.all(
-      ["Excalifont", "Nunito", "Comic Shanns"].map((family) =>
-        document.fonts.load(`20px ${family}`, sampleText || "Aa"),
-      ),
-    );
+    // asking whether a font is ready costs nothing, where loading one that already is takes
+    // a turn of the event loop each time: only what is missing is loaded
+    const sample = sampleText || "Aa";
+    const missing = ["Excalifont", "Nunito", "Comic Shanns"]
+      .map((family) => `20px ${family}`)
+      .filter((font) => !document.fonts.check?.(font, sample));
+    if (missing.length === 0) return;
+    await Promise.all(missing.map((font) => document.fonts.load(font, sample)));
   } catch (err) {
     console.warn("[mcp] Could not preload the drawing font:", err);
   }
@@ -817,23 +819,12 @@ const handlers = {
   },
 
   // Checked and measured first, so a table that can't be drawn fails before anything changes.
-  // With `file`, the bridge read it (mcp/tableFile.cjs) and what arrives is its text: the rows
-  // asked for are picked here, one page of them.
-  insert_table: async (ctx, { tabId, x, y, replace, frameId, file, ...given } = {}) => {
+  // With `file`, the bridge read it and picked the page (mcp/tableFile.cjs): what arrives is
+  // that page as columns and rows, with `fileInfo` on what the file holds beyond it.
+  insert_table: async (ctx, { tabId, x, y, replace, frameId, fileInfo, ...given } = {}) => {
     const { tab } = resolveTab(ctx, tabId);
     const api = await ctx.waitForApi(tab.id);
-    let paged = null;
-    if (file !== undefined) {
-      if (given.rows !== undefined) {
-        throw new Error("Give `rows` or `file`, not both: the rows come from the file.");
-      }
-      if (given.totalRows !== undefined || given.firstRow !== undefined) {
-        throw new Error("With `file`, the count of rows comes from the file: leave totalRows out.");
-      }
-      const { columns, title, ...rest } = given;
-      paged = pageOfFile(file, { columns, title });
-      given = { ...rest, ...paged.table };
-    } else if (given.columns === undefined || given.rows === undefined) {
+    if (given.columns === undefined || given.rows === undefined) {
       throw new Error("A table needs `columns` and `rows`, or a `file` to take them from.");
     }
     const table = normalizeTable(given);
@@ -863,11 +854,11 @@ const handlers = {
       rows: table.rows.length,
       columns: table.columns.map((column) => `${column.name} (${column.type})`),
       // what the file holds beyond this page, and how to ask for the rest
-      ...(paged && {
+      ...(fileInfo && {
         file: {
-          ...paged.file,
-          ...(paged.file.page < paged.file.pages && {
-            more: `page ${paged.file.page + 1} of ${paged.file.pages}: the same call with file.page ${paged.file.page + 1}`,
+          ...fileInfo,
+          ...(fileInfo.page < fileInfo.pages && {
+            more: `page ${fileInfo.page + 1} of ${fileInfo.pages}: the same call with file.page ${fileInfo.page + 1}`,
           }),
         },
       }),

@@ -1,3 +1,5 @@
+import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../../../shared/tableLimits.mjs";
+
 // A table of records drawn as one SVG picture, in the drawing's own fonts: typed columns (text,
 // code, number, badge, check), highlighted rows, a row of calculations and a free footer row.
 // The picture keeps the table it was drawn from (customData.table), so it can be read back and
@@ -10,8 +12,7 @@
 export const TABLE_KINDS = { general: { label: "General Table" } };
 export const DEFAULT_TABLE_KIND = "general";
 
-export const MAX_TABLE_COLUMNS = 12;
-export const MAX_TABLE_ROWS = 100;
+export { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS };
 export const COLUMN_TYPES = ["text", "code", "number", "badge", "check"];
 export const CALCULATIONS = ["count", "unique", "sum", "average", "min", "max", "checked"];
 const ALIGNMENTS = ["left", "center", "right"];

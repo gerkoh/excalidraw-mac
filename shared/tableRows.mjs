@@ -1,6 +1,9 @@
-import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "./dataTable.js";
+import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "./tableLimits.mjs";
 
-// Rows for a table from a file the user picks in the table editor: CSV or TSV (or any text
+// Used by the app (the table editor) and by the MCP bridge (insert_table's `file`), which is
+// why it lives in shared/ and touches nothing but its arguments.
+//
+// Rows for a table from a file the user picks in the table editor, or an assistant names: CSV or TSV (or any text
 // with one row a line), JSON, or JSON Lines. The file is read whole, the user says which rows
 // and columns they want (filters, how many, which end), and those become the table. Pure, so
 // every odd file is tested without the dialog.
@@ -22,11 +25,16 @@ const asWords = (cell) => (isBlank(cell) ? "" : String(cell));
 // Rows of fields, by the rules spreadsheets write by (RFC 4180): a field in double quotes can
 // hold the delimiter, line breaks and "" for a quote. A quote that is never closed takes the
 // rest of the file, which is said plainly rather than made into one enormous cell.
+// It runs over a file of megabytes, so it takes each cell as one piece of the text and does
+// not build it a character at a time.
+const QUOTE = 34;
+const LINE_FEED = 10;
+const CARRIAGE_RETURN = 13;
+const UNCLOSED = 'A quoted cell is never closed: a " is missing its partner.';
 const splitDelimited = (text, delimiter) => {
   const rows = [];
   let row = [];
   let field = "";
-  let quoted = false;
   let wasQuoted = false;
   // a line with nothing on it (the blank line a file often ends with) isn't a row; a line that
   // is only "" is one, with an empty cell someone wrote down
@@ -43,25 +51,42 @@ const splitDelimited = (text, delimiter) => {
     row = [];
     written = false;
   };
-  for (let at = 0; at < text.length; at += 1) {
-    const char = text[at];
-    if (quoted) {
-      if (char !== '"') field += char;
-      else if (text[at + 1] === '"') {
+  const separator = delimiter.charCodeAt(0);
+  const length = text.length;
+  // `from` is where the cell's plain text not yet taken begins
+  let from = 0;
+  let at = 0;
+  while (at < length) {
+    const code = text.charCodeAt(at);
+    if (code === QUOTE && at === from && field === "" && !wasQuoted) {
+      wasQuoted = true;
+      at += 1;
+      for (;;) {
+        const close = text.indexOf('"', at);
+        if (close === -1) throw new Error(UNCLOSED);
+        field += text.slice(at, close);
+        at = close + 1;
+        // "" inside quotes is one quote
+        if (text.charCodeAt(at) !== QUOTE) break;
         field += '"';
         at += 1;
-      } else quoted = false;
-    } else if (char === '"' && field === "" && !wasQuoted) {
-      quoted = true;
-      wasQuoted = true;
-    } else if (char === delimiter) endField();
-    else if (char === "\n") endRow();
-    else if (char === "\r") {
-      if (text[at + 1] === "\n") at += 1;
+      }
+      from = at;
+    } else if (code === separator) {
+      if (at > from) field += text.slice(from, at);
+      endField();
+      at += 1;
+      from = at;
+    } else if (code === LINE_FEED || code === CARRIAGE_RETURN) {
+      if (at > from) field += text.slice(from, at);
       endRow();
-    } else field += char;
+      at += code === CARRIAGE_RETURN && text.charCodeAt(at + 1) === LINE_FEED ? 2 : 1;
+      from = at;
+    } else {
+      at += 1;
+    }
   }
-  if (quoted) throw new Error('A quoted cell is never closed: a " is missing its partner.');
+  if (length > from) field += text.slice(from, length);
   if (field !== "" || row.length > 0 || wasQuoted) endRow();
   return rows;
 };
@@ -184,7 +209,10 @@ const fromGrid = (grid, headed) => {
   if (width > MAX_FILE_COLUMNS) {
     throw new Error(`The file has ${width} columns: more than can be chosen from.`);
   }
-  const even = grid.map((row) => [...row, ...Array(width - row.length).fill("")]);
+  // only a short row is made anew: a file's rows are nearly all as wide as the file
+  const even = grid.map((row) =>
+    row.length === width ? row : [...row, ...Array(width - row.length).fill("")],
+  );
   const names = headed ? even[0] : Array(width).fill("");
   return { columns: nameColumns(names), rows: headed ? even.slice(1) : even, headed };
 };
@@ -197,21 +225,40 @@ const TRUTHS = new Map([
   ["true", true],
   ["false", false],
 ]);
+// What every filled cell of a column is: stops at the first cell that settles it.
+const kindOf = (rows, column) => {
+  let filled = false;
+  let number = true;
+  let truth = true;
+  for (const row of rows) {
+    const cell = row[column];
+    if (isBlank(cell)) continue;
+    if (typeof cell !== "string") return null;
+    filled = true;
+    const words = cell.trim();
+    if (number && !PLAIN_NUMBER.test(words)) number = false;
+    if (truth && !TRUTHS.has(words.toLowerCase())) truth = false;
+    if (!number && !truth) return null;
+  }
+  if (!filled) return null;
+  return number ? "number" : "truth";
+};
+// The rows are the reader's own (made from the file's text a moment ago), so the cells are
+// changed where they are: a large file is not held twice over.
 const typeColumns = (rows, width) => {
-  const kinds = Array.from({ length: width }, (_, column) => {
-    const given = rows.map((row) => row[column]).filter((cell) => !isBlank(cell));
-    if (given.length === 0 || !given.every((cell) => typeof cell === "string")) return null;
-    if (given.every((cell) => PLAIN_NUMBER.test(cell.trim()))) return "number";
-    if (given.every((cell) => TRUTHS.has(cell.trim().toLowerCase()))) return "truth";
-    return null;
-  });
-  if (kinds.every((kind) => kind === null)) return rows;
-  return rows.map((row) =>
-    row.map((cell, column) => {
-      if (isBlank(cell) || kinds[column] === null) return cell;
-      return kinds[column] === "number" ? Number(cell) : TRUTHS.get(cell.trim().toLowerCase());
-    }),
-  );
+  const typed = [];
+  for (let column = 0; column < width; column += 1) {
+    const kind = kindOf(rows, column);
+    if (kind) typed.push([column, kind]);
+  }
+  for (const [column, kind] of typed) {
+    for (const row of rows) {
+      const cell = row[column];
+      if (isBlank(cell)) continue;
+      row[column] = kind === "number" ? Number(cell) : TRUTHS.get(cell.trim().toLowerCase());
+    }
+  }
+  return rows;
 };
 
 const looksLikeJson = (text, name) =>
@@ -299,6 +346,14 @@ const passes = (row, filter) => {
 
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
 
+// The rows every filter holds for (the list itself when there are none to apply).
+export const passingRows = (read, filters = []) => {
+  const used = filters.filter((filter) => inUse(filter, read.columns));
+  return used.length
+    ? read.rows.filter((row) => used.every((filter) => passes(row, filter)))
+    : read.rows;
+};
+
 // The rows and columns the user chose.
 //   filters: [{ column: index, how: key of FILTERS, value }]   every one must hold
 //   keep:    indexes of the columns wanted, in the order wanted (the first twelve when left out)
@@ -306,8 +361,7 @@ const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
 //   page:    instead of `from`: the rows in pages of `count`, and which page, from 1
 // `matched` is how many rows passed the filters, of which `rows` are the ones taken.
 export const chooseRows = (read, { filters = [], keep, count, from = "first", page } = {}) => {
-  const used = filters.filter((filter) => inUse(filter, read.columns));
-  const passing = read.rows.filter((row) => used.every((filter) => passes(row, filter)));
+  const passing = passingRows(read, filters);
   const wanted = (keep ?? read.columns.map((_, index) => index))
     .filter(
       (index, at, all) =>
@@ -379,9 +433,21 @@ const columnAt = (columns, name) => {
 // One page of a file's rows as a table, for insert_table's `file`.
 //   file:    { text, name, where: [{ column: name, how, value }], rowsPerPage, page, headed }
 //   columns: the table's columns when given: each picks a column of the file by its name
+//   memo:    a Map the caller keeps for as long as the file is unchanged. What was read, and
+//            the rows each set of conditions leaves, are kept in it, so the next page of a
+//            large file is not read and searched again. `file.text` may then be a function
+//            that gives the text, called only when the file has to be read.
 // Gives the table for normalizeTable and what to tell the assistant about the rest.
-export const pageOfFile = (file = {}, { columns, title } = {}) => {
-  const read = readRows(file.text, { name: file.name, headed: file.headed ?? true });
+const MEMO_CONDITIONS = 6;
+export const pageOfFile = (file = {}, { columns, title } = {}, memo = new Map()) => {
+  const headed = file.headed ?? true;
+  const readKey = `read:${headed}`;
+  let read = memo.get(readKey);
+  if (!read) {
+    const text = typeof file.text === "function" ? file.text() : file.text;
+    read = readRows(text, { name: file.name, headed });
+    memo.set(readKey, read);
+  }
   const filters = (file.where ?? []).map(({ column, how, value }) => {
     if (!FILTERS[how]) {
       throw new Error(
@@ -393,14 +459,21 @@ export const pageOfFile = (file = {}, { columns, title } = {}) => {
     }
     return { column: columnAt(read.columns, column), how, value };
   });
+  const whereKey = `where:${headed}:${JSON.stringify(filters)}`;
+  let matching = memo.get(whereKey);
+  if (!matching) {
+    matching = filters.length ? { ...read, rows: passingRows(read, filters) } : read;
+    const held = [...memo.keys()].filter((key) => key.startsWith("where:"));
+    if (held.length >= MEMO_CONDITIONS) memo.delete(held[0]);
+    memo.set(whereKey, matching);
+  }
   const keep = columns?.map((column) =>
     columnAt(read.columns, typeof column === "string" ? column : column?.name),
   );
   if (keep && new Set(keep).size !== keep.length) {
     throw new Error("A column of the file is asked for twice.");
   }
-  const chosen = chooseRows(read, {
-    filters,
+  const chosen = chooseRows(matching, {
     keep,
     count: file.rowsPerPage ?? DEFAULT_PAGE_ROWS,
     page: file.page ?? 1,

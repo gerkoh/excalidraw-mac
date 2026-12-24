@@ -29,7 +29,7 @@ import {
   toggleHighlight,
 } from "../table/tableEdit.js";
 import useDraftHistory from "../table/useDraftHistory.js";
-import { MAX_FILE_BYTES } from "../table/importRows.js";
+import { MAX_FILE_BYTES } from "../../../shared/tableRows.mjs";
 import EditorSheet from "./EditorSheet.jsx";
 import TableImport from "./TableImport.jsx";
 import "./FormulaDialog.css";

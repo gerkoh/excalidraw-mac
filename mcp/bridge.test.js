@@ -18,7 +18,12 @@ const {
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
 const { createServer, preferencesGiver, readPreferences } = require("./server.cjs");
 const { MAX_IMAGE_FILE_BYTES, readImageFile, sniffImageType } = require("./imageFile.cjs");
-const { MAX_TABLE_FILE_BYTES, readTableFile } = require("./tableFile.cjs");
+const {
+  MAX_TABLE_FILE_BYTES,
+  makeTablePager,
+  prepareTable,
+  readTableFile,
+} = require("./tableFile.cjs");
 const { createMcpSocketServer, MAX_REQUEST_BYTES, MCP_METHODS } = require("../electron/mcpBridge");
 
 describe("socketClient", () => {
@@ -275,18 +280,38 @@ describe("tools", () => {
         .success,
     ).toBe(false);
 
-    // the bridge reads the file: the app is sent its text and name, never the path
-    const read = vi.fn(() => ({ text: "a,b\n1,2\n", name: "accounts.csv" }));
-    expect(tool.prepare(asked, read)).toEqual({
-      ...asked,
-      file: { ...asked.file, path: undefined, text: "a,b\n1,2\n", name: "accounts.csv" },
+    // the bridge reads the file and picks the page: the app is sent a table, never the path
+    const page = vi.fn(() => ({
+      table: { title: "Accounts", columns: [{ name: "plan", type: "badge" }], rows: [["Pro"]] },
+      file: { rows: 60, matched: 30, shown: "21\u201330", page: 3, pages: 3, columns: ["plan"] },
+    }));
+    expect(tool.prepare).toBe(prepareTable);
+    expect(prepareTable({ ...asked, tabId: "t", index: true }, page)).toEqual({
+      tabId: "t",
+      index: true,
+      title: "Accounts",
+      columns: [{ name: "plan", type: "badge" }],
+      rows: [["Pro"]],
+      fileInfo: {
+        rows: 60,
+        matched: 30,
+        shown: "21\u201330",
+        page: 3,
+        pages: 3,
+        columns: ["plan"],
+      },
     });
-    expect("path" in tool.prepare(asked, read).file).toBe(false);
-    expect(read).toHaveBeenCalledWith("~/data/accounts.csv");
+    expect(page).toHaveBeenCalledWith(asked.file, { columns: asked.columns, title: "Accounts" });
     // rows given directly: nothing is read
     const given = { columns: [{ name: "a" }], rows: [["x"]] };
-    expect(tool.prepare(given, read)).toEqual(given);
-    expect(read).toHaveBeenCalledTimes(2);
+    expect(prepareTable(given, page)).toEqual(given);
+    expect(page).toHaveBeenCalledTimes(1);
+    expect(() => prepareTable({ file: asked.file, rows: [["x"]] }, page)).toThrow(
+      /`rows` or `file`, not both/,
+    );
+    expect(() => prepareTable({ file: asked.file, totalRows: 9 }, page)).toThrow(
+      /leave totalRows out/,
+    );
   });
 
   it("insert_table takes typed columns and what marks a table up", () => {
@@ -481,6 +506,101 @@ describe("readTableFile", () => {
       },
     };
     expect(() => readTableFile("/big.csv", { fsApi })).toThrow(/10 MB\. Cut it down first/);
+  });
+});
+
+describe("a file's pages", () => {
+  let dir;
+  let file;
+  let reads;
+  let fsApi;
+  let timers;
+  const pager = (extra = {}) =>
+    makeTablePager({
+      fsApi,
+      setTimer: (run, ms) => {
+        timers.push({ run, ms });
+        return timers.length;
+      },
+      clearTimer: () => {},
+      ...extra,
+    });
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "table-pages-"));
+    file = path.join(dir, "accounts.csv");
+    const lines = Array.from({ length: 60 }, (_, at) => `u-${at + 1},${at % 2 ? "Free" : "Pro"}`);
+    fs.writeFileSync(file, ["id,plan", ...lines].join("\n"));
+    reads = 0;
+    timers = [];
+    fsApi = {
+      statSync: (...args) => fs.statSync(...args),
+      readFileSync: (...args) => {
+        reads += 1;
+        return fs.readFileSync(...args);
+      },
+    };
+  });
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("reads the file once for all its pages, whatever is asked of it", () => {
+    const { page } = pager();
+    const first = page({ path: file });
+    expect(first.table.rows).toHaveLength(25);
+    expect(first.file).toMatchObject({ rows: 60, matched: 60, pages: 3, shown: "1\u201325" });
+    expect(page({ path: file, page: 3 }).table.rows[0][0]).toBe("u-51");
+    const pro = page({ path: file, where: [{ column: "plan", how: "is", value: "Pro" }] });
+    expect(pro.file).toMatchObject({ matched: 30, pages: 2 });
+    expect(page({ path: file }, { columns: ["plan"] }).table.columns).toEqual([{ name: "plan" }]);
+    expect(reads).toBe(1);
+  });
+
+  it("reads it again when it has changed, and when another file was asked for in between", () => {
+    const { page } = pager();
+    page({ path: file });
+    fs.appendFileSync(file, "\nu-61,Team");
+    expect(page({ path: file }).file.rows).toBe(61);
+    expect(reads).toBe(2);
+    const other = path.join(dir, "other.csv");
+    fs.writeFileSync(other, "a\n1\n2");
+    expect(page({ path: other }).file.rows).toBe(2);
+    expect(page({ path: file }).file.rows).toBe(61);
+    expect(reads).toBe(4);
+  });
+
+  it("lets go of what it read a minute after it was last asked for", () => {
+    const { page, holding } = pager();
+    page({ path: file });
+    expect(holding()).toBe(true);
+    expect(timers.at(-1).ms).toBe(60000);
+    timers.at(-1).run();
+    expect(holding()).toBe(false);
+    page({ path: file });
+    expect(reads).toBe(2);
+  });
+
+  it("reads the first row as data when told so, without mixing the two readings up", () => {
+    const { page } = pager();
+    expect(page({ path: file }).file.rows).toBe(60);
+    expect(page({ path: file, headed: false }).file.rows).toBe(61);
+    expect(page({ path: file }).file.rows).toBe(60);
+  });
+
+  it("says what is wrong, and keeps nothing of a file it couldn't read", () => {
+    const { page, holding } = pager();
+    expect(() => page({ path: path.join(dir, "none.csv") })).toThrow(/No file at/);
+    expect(() => page({})).toThrow(/path is needed/);
+    fs.writeFileSync(file, "");
+    expect(() => page({ path: file })).toThrow(/empty/);
+    expect(holding()).toBe(false);
+    // a mistake in what was asked leaves what was read in place
+    fs.writeFileSync(file, "a,b\n1,2");
+    page({ path: file });
+    expect(() => page({ path: file, where: [{ column: "c", how: "filled" }] })).toThrow(
+      /no column "c"/,
+    );
+    expect(holding()).toBe(true);
   });
 });
 

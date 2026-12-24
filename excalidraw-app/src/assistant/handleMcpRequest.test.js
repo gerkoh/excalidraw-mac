@@ -753,56 +753,40 @@ describe("handleMcpRequest", () => {
       ctx.tableFonts = vi.fn(async () => "@font-face{font-family:Excalifont}");
     });
 
-    it("draws one page of a file's rows and says how to ask for the rest", async () => {
-      const lines = [
-        "id,plan",
-        ...Array.from({ length: 60 }, (_, at) => `u-${at + 1},${at % 2 ? "Free" : "Pro"}`),
-      ];
-      const file = { text: lines.join("\n"), name: "accounts.csv" };
-      const first = await handleMcpRequest(ctx, "insert_table", { file, x: 0, y: 0 });
-      expect(first).toMatchObject({
-        rows: 25,
-        columns: ["id (text)", "plan (text)"],
-        file: { rows: 60, matched: 60, shown: "1\u201325", page: 1, pages: 3 },
-      });
-      expect(first.file.more).toMatch(/page 2 of 3.*file\.page 2/);
-      const api = apis["tab-1"];
-      const kept = api.updates[0].elements.find((element) => element.id === first.id).customData
-        .table;
-      expect(kept).toMatchObject({ title: "accounts", totalRows: 60 });
-      expect(kept.rows).toHaveLength(25);
-
-      // the last page over the first, with a condition and a column picked
-      const last = await handleMcpRequest(ctx, "insert_table", {
-        file: {
-          ...file,
-          where: [{ column: "plan", how: "is", value: "Pro" }],
-          rowsPerPage: 20,
+    it("draws the page of a file the bridge picked, and says how to ask for the rest", async () => {
+      // what mcp/tableFile.cjs sends in place of `file`
+      const page = {
+        title: "accounts",
+        columns: [{ name: "id" }, { name: "plan" }],
+        rows: Array.from({ length: 25 }, (_, at) => [`u-${at + 26}`, "Pro"]),
+        totalRows: 60,
+        firstRow: 26,
+        fileInfo: {
+          rows: 60,
+          matched: 60,
+          shown: "26\u201350",
           page: 2,
+          pages: 3,
+          columns: ["id", "plan"],
         },
-        columns: [{ name: "id", type: "code" }],
-        replace: first.id,
-      });
-      expect(last).toMatchObject({
-        rows: 10,
-        columns: ["id (code)"],
-        file: { matched: 30, shown: "21\u201330", page: 2, pages: 2 },
+      };
+      const drawn = await handleMcpRequest(ctx, "insert_table", { ...page, x: 0, y: 0 });
+      expect(drawn).toMatchObject({ rows: 25, file: page.fileInfo });
+      expect(drawn.file.more).toMatch(/page 3 of 3.*file\.page 3/);
+      const kept = apis["tab-1"].updates[0].elements.find((element) => element.id === drawn.id)
+        .customData.table;
+      expect(kept).toMatchObject({ title: "accounts", totalRows: 60, firstRow: 26 });
+      expect(kept).not.toHaveProperty("fileInfo");
+      // the last page has nothing after it
+      const last = await handleMcpRequest(ctx, "insert_table", {
+        ...page,
+        fileInfo: { ...page.fileInfo, page: 3 },
+        replace: drawn.id,
       });
       expect(last.file).not.toHaveProperty("more");
-      const redrawn = api.updates[1].elements.find((element) => element.id === first.id).customData
-        .table;
-      expect(redrawn).toMatchObject({ totalRows: 30, firstRow: 21 });
-      expect(redrawn.rows[0]).toEqual(["u-41"]);
     });
 
-    it("refuses rows and a file together, a count with a file, and neither", async () => {
-      const file = { text: "a\n1", name: "a.csv" };
-      await expect(handleMcpRequest(ctx, "insert_table", { file, rows: [["x"]] })).rejects.toThrow(
-        /`rows` or `file`, not both/,
-      );
-      await expect(handleMcpRequest(ctx, "insert_table", { file, totalRows: 9 })).rejects.toThrow(
-        /leave totalRows out/,
-      );
+    it("refuses a table with neither rows nor a file", async () => {
       await expect(handleMcpRequest(ctx, "insert_table", { title: "x" })).rejects.toThrow(
         /`columns` and `rows`, or a `file`/,
       );
