@@ -112,3 +112,41 @@ describe("useVideos: clicks on a video", () => {
     expect(togglePlayback).not.toHaveBeenCalled();
   });
 });
+
+describe("useVideos: back from full screen", () => {
+  const fullscreen = (element) => {
+    Object.defineProperty(document, "fullscreenElement", { value: element, configurable: true });
+    document.dispatchEvent(new window.Event("fullscreenchange"));
+  };
+
+  it("keeps the video that was watched in use, and leaves other full screens alone", () => {
+    vi.useFakeTimers();
+    try {
+      render(<Pane />);
+      const player = document.createElement("video");
+      player.dataset.videoId = video.id;
+      fullscreen(player);
+      expect(api.updateScene).not.toHaveBeenCalled();
+      fullscreen(null);
+      vi.runAllTimers();
+      expect(api.updateScene).toHaveBeenCalledWith({
+        appState: { activeEmbeddable: { element: video, state: "active" } },
+        captureUpdate: "NEVER",
+      });
+
+      // something else went full screen (a web embed, a presentation), or the video was
+      // deleted meanwhile
+      api.updateScene.mockClear();
+      fullscreen(document.createElement("div"));
+      fullscreen(null);
+      fullscreen(player);
+      elements = [];
+      fullscreen(null);
+      vi.runAllTimers();
+      expect(api.updateScene).not.toHaveBeenCalled();
+    } finally {
+      fullscreen(null);
+      vi.useRealTimers();
+    }
+  });
+});

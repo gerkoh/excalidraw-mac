@@ -130,6 +130,35 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
     [api],
   );
 
+  // Back from full screen, the video is still in use: its controls take clicks as they did
+  // before. Excalidraw itself lets go of any embed when full screen ends, which left a video
+  // that had just been watched answering nothing but its play button.
+  useEffect(() => {
+    if (!api) return undefined;
+    let watched = null;
+    const onChange = () => {
+      const now = document.fullscreenElement;
+      if (now) {
+        watched = now.dataset?.videoId ?? null;
+        return;
+      }
+      const id = watched;
+      watched = null;
+      if (!id) return;
+      // after Excalidraw's own answer to the same event
+      setTimeout(() => {
+        const element = api.getSceneElements().find((each) => each.id === id);
+        if (!isVideo(element)) return;
+        api.updateScene({
+          appState: { activeEmbeddable: { element, state: "active" } },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }, 0);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [api]);
+
   // Not an edit the user made: no undo step. The save that follows keeps where the file is now.
   const relink = useCallback(
     (id, where, captureUpdate) => {

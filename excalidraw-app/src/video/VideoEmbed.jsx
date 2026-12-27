@@ -180,6 +180,7 @@ const VideoEmbed = memo(function VideoEmbed({
         key={look}
         ref={videoRef}
         className="video-embed"
+        data-video-id={id}
         src={found.url}
         controls
         playsInline
