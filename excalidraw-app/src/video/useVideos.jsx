@@ -5,7 +5,7 @@ import { displaySize } from "../assistant/imageInsert";
 import { probeVideo } from "./probeVideo";
 import { FALLBACK_VIDEO_SIZE, insertVideo, isVideo, relinkVideo, videoPath } from "./videoScene";
 import VideoEmbed, { VIDEO_PROBLEMS } from "./VideoEmbed";
-import { isOnPlayButton, togglePlayback } from "./videoPlayback";
+import { isOnPlayButton, showFullScreen, togglePlayback } from "./videoPlayback";
 
 // Excalidraw embeds only the sites it knows; a link to a video file is this app's to draw.
 // Anything else is left to Excalidraw's own rules.
@@ -159,6 +159,33 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, [api]);
 
+  // A double-click anywhere on a video shows it full screen, as on any player, whether or not
+  // it has been clicked before. (One already in use takes the double-click itself.)
+  const onDoubleClickCapture = useCallback(
+    (event) => {
+      if (!api || event.target?.tagName !== "CANVAS") return;
+      const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = api.getAppState();
+      const x = (event.clientX - offsetLeft) / zoom.value - scrollX;
+      const y = (event.clientY - offsetTop) / zoom.value - scrollY;
+      const elements = api.getSceneElements();
+      for (let i = elements.length - 1; i >= 0; i -= 1) {
+        const element = elements[i];
+        if (!isVideo(element) || element.angle) continue;
+        const inside =
+          x >= element.x &&
+          x <= element.x + element.width &&
+          y >= element.y &&
+          y <= element.y + element.height;
+        if (inside && showFullScreen(element.id)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
+    },
+    [api],
+  );
+
   // Not an edit the user made: no undo step. The save that follows keeps where the file is now.
   const relink = useCallback(
     (id, where, captureUpdate) => {
@@ -210,5 +237,6 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
     onDragOverCapture,
     onPointerDownCapture,
     onClickCapture,
+    onDoubleClickCapture,
   };
 }

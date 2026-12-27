@@ -5,6 +5,7 @@ import {
   playbackOf,
   playButtonSize,
   registerPlayer,
+  showFullScreen,
   togglePlayback,
 } from "./videoPlayback";
 
@@ -63,6 +64,16 @@ describe("togglePlayback", () => {
     expect(ended.play).toHaveBeenCalledTimes(1);
 
     expect(togglePlayback("nobody")).toBe(false);
+  });
+});
+
+describe("showFullScreen", () => {
+  it("asks the video's player to go full screen, and says no when there is none", () => {
+    const video = player({ requestFullscreen: vi.fn(async () => {}) });
+    registerPlayer("fs", video);
+    expect(showFullScreen("fs")).toBe(true);
+    expect(video.requestFullscreen).toHaveBeenCalledTimes(1);
+    expect(showFullScreen("nobody")).toBe(false);
   });
 });
 

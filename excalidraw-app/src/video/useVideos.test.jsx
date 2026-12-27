@@ -5,8 +5,9 @@ import "../test/excalidrawTextStubs";
 vi.mock("./videoPlayback", async (original) => ({
   ...(await original()),
   togglePlayback: vi.fn(() => true),
+  showFullScreen: vi.fn((id) => id !== "no-player"),
 }));
-const { togglePlayback } = await import("./videoPlayback");
+const { showFullScreen, togglePlayback } = await import("./videoPlayback");
 const { default: useVideos } = await import("./useVideos");
 const { insertVideo } = await import("./videoScene");
 
@@ -39,6 +40,9 @@ const api = {
   setToast: vi.fn(),
 };
 
+// what is under the videos in the app: the formula editor's double-click
+const onPaneDoubleClick = vi.fn();
+
 function Pane() {
   const videos = useVideos({ api, active: true, shown: true, drawingPath: null, autoplay: false });
   return (
@@ -46,6 +50,8 @@ function Pane() {
       data-testid="pane"
       onPointerDownCapture={videos.onPointerDownCapture}
       onClickCapture={videos.onClickCapture}
+      onDoubleClickCapture={videos.onDoubleClickCapture}
+      onDoubleClick={onPaneDoubleClick}
     >
       <canvas />
       <div className="video-embed__actions">
@@ -110,6 +116,31 @@ describe("useVideos: clicks on a video", () => {
     press(container.querySelector("canvas"), middle);
     expect(clicked).toHaveBeenCalledTimes(1);
     expect(togglePlayback).not.toHaveBeenCalled();
+  });
+});
+
+describe("useVideos: a double-click on a video", () => {
+  it("shows the video full screen from anywhere on it, and nothing else gets the double-click", () => {
+    const { container } = render(<Pane />);
+    const canvas = container.querySelector("canvas");
+    // its bottom-left corner: not the play button
+    fireEvent.doubleClick(canvas, { clientX: 130, clientY: 440 });
+    expect(showFullScreen).toHaveBeenCalledWith(video.id);
+    expect(onPaneDoubleClick).not.toHaveBeenCalled();
+  });
+
+  it("leaves a double-click off the video, or on one with no player, to whatever else wants it", () => {
+    const { container } = render(<Pane />);
+    const canvas = container.querySelector("canvas");
+    fireEvent.doubleClick(canvas, { clientX: 105, clientY: 60 });
+    expect(showFullScreen).not.toHaveBeenCalled();
+    expect(onPaneDoubleClick).toHaveBeenCalledTimes(1);
+
+    // its file is missing: there is nothing to show
+    elements = [{ ...video, id: "no-player" }];
+    fireEvent.doubleClick(canvas, middle);
+    expect(showFullScreen).toHaveBeenCalledWith("no-player");
+    expect(onPaneDoubleClick).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -305,7 +305,11 @@ const TabCanvas = memo(function TabCanvas({
         className="canvas-pane"
         style={fill}
         data-presenting={presenting || undefined}
-        onDoubleClickCapture={formulas.onDoubleClickCapture}
+        onDoubleClickCapture={(event) => {
+          // a video takes its double-click (full screen); anything else is a formula's to open
+          videos.onDoubleClickCapture(event);
+          if (!event.isPropagationStopped()) formulas.onDoubleClickCapture(event);
+        }}
         onDropCapture={videos.onDropCapture}
         onDragOverCapture={videos.onDragOverCapture}
         onPointerDownCapture={videos.onPointerDownCapture}

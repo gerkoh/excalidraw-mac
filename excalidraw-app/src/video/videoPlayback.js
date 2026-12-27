@@ -33,6 +33,15 @@ export const togglePlayback = (id) => {
   return true;
 };
 
+// Shows a video full screen, as a double-click on a player does. False when there is no such
+// player (the file is missing, or can't be played).
+export const showFullScreen = (id) => {
+  const video = players.get(id);
+  if (!video?.requestFullscreen) return false;
+  video.requestFullscreen()?.catch?.(() => {});
+  return true;
+};
+
 // The play button's size on a video's box, in the box's own units, and whether a point (from
 // the box's top-left) is on it.
 export const playButtonSize = ({ width, height }) =>
