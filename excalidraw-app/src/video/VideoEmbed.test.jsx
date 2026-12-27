@@ -84,6 +84,7 @@ describe("VideoEmbed", () => {
 
     const { container, rerender } = await show({ autoplay: true });
     const video = container.querySelector("video");
+    playable(video);
     expect(video.muted).toBe(true);
     expect(video.loop).toBe(true);
     // not yet on screen
@@ -151,12 +152,79 @@ describe("VideoEmbed", () => {
     expect(flash()).toBeNull();
   });
 
-  it("stops a video the user started when it goes off screen", async () => {
-    await show();
+  // the player as the browser would report it, driven by the mocked play() and pause()
+  const playable = (video) => {
+    let paused = true;
+    Object.defineProperty(video, "paused", { get: () => paused, configurable: true });
+    play.mockImplementation(async () => {
+      paused = false;
+    });
+    pause.mockImplementation(() => {
+      paused = true;
+    });
+    return {
+      start: () => {
+        paused = false;
+      },
+      stop: () => {
+        paused = true;
+      },
+    };
+  };
+  const setVisibility = (state) => {
+    Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    act(() => document.dispatchEvent(new window.Event("visibilitychange")));
+  };
+  const setFullscreen = (element) => {
+    Object.defineProperty(document, "fullscreenElement", { value: element, configurable: true });
+    act(() => document.dispatchEvent(new window.Event("fullscreenchange")));
+  };
+
+  it("stops a video the user started when it can't be seen, and goes on when it can", async () => {
+    const { container } = await show();
+    const user = playable(container.querySelector("video"));
     onScreen(true);
-    pause.mockClear();
+    user.start();
     onScreen(false);
     expect(pause).toHaveBeenCalledTimes(1);
+    onScreen(true);
+    expect(play).toHaveBeenCalledTimes(1);
+
+    // one the user paused themselves stays paused
+    user.stop();
+    play.mockClear();
+    pause.mockClear();
+    onScreen(false);
+    onScreen(true);
+    expect(pause).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("keeps playing into full screen, though the page counts as hidden on the way there", async () => {
+    const { container } = await show();
+    const video = container.querySelector("video");
+    const user = playable(video);
+    onScreen(true);
+    user.start();
+    try {
+      setFullscreen(video);
+      setVisibility("hidden");
+      onScreen(false);
+      setVisibility("visible");
+      expect(pause).not.toHaveBeenCalled();
+      // back in the window, where it can be seen: still nothing to stop
+      onScreen(true);
+      setFullscreen(null);
+      expect(pause).not.toHaveBeenCalled();
+      // the window hidden for a moment outside full screen: stopped, then on again
+      setVisibility("hidden");
+      expect(pause).toHaveBeenCalledTimes(1);
+      setVisibility("visible");
+      expect(play).toHaveBeenCalledTimes(1);
+    } finally {
+      setFullscreen(null);
+      setVisibility("visible");
+    }
   });
 
   it("names a video that has gone, offers to find it, and looks again when the user comes back", async () => {

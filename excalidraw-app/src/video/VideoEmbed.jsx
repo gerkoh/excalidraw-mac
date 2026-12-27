@@ -15,8 +15,8 @@ const fileName = (filePath) => (filePath ?? "").split("/").pop() || "Video";
 
 // One video on the canvas, drawn inside its element's box by Excalidraw (renderEmbeddable).
 // It asks main where the file is, plays it from there, and says so when it can't.
-// With `autoplay` it plays, silent and looping, while it is on screen in the shown tab; it
-// never plays where it can't be seen.
+// With `autoplay` it plays, silent and looping, while it is on screen in the shown tab. A video
+// never plays where it can't be seen: it stops there, and goes on when it is seen again.
 const VideoEmbed = memo(function VideoEmbed({
   id,
   link,
@@ -86,10 +86,22 @@ const VideoEmbed = memo(function VideoEmbed({
     const video = videoRef.current;
     if (!playing || !video) return undefined;
     let onScreen = false;
+    // true while the video is stopped only because it couldn't be seen: it goes on when it can
+    let held = false;
     const sync = () => {
+      // Full screen is being watched, whatever the page says about itself: going into it the
+      // window changes, and for a moment the page counts as hidden.
+      if (document.fullscreenElement) return;
       const seen = shown && onScreen && document.visibilityState === "visible";
-      if (!seen) video.pause();
-      else if (autoplay) video.play()?.catch(() => {});
+      if (!seen) {
+        if (!video.paused && !video.ended) {
+          held = true;
+          video.pause();
+        }
+      } else if (autoplay || held) {
+        held = false;
+        video.play()?.catch(() => {});
+      }
     };
     const observer = new window.IntersectionObserver(
       (entries) => {
@@ -100,10 +112,13 @@ const VideoEmbed = memo(function VideoEmbed({
     );
     observer.observe(video);
     document.addEventListener("visibilitychange", sync);
+    // leaving full screen: what was held back while it lasted is settled now
+    document.addEventListener("fullscreenchange", sync);
     sync();
     return () => {
       observer.disconnect();
       document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener("fullscreenchange", sync);
     };
   }, [playing, autoplay, shown, look]);
 
