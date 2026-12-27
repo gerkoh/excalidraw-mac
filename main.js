@@ -48,6 +48,7 @@ const {
   locateVideo,
   videoProblem,
 } = require("./electron/videoFile");
+const { createFrameGrabber } = require("./electron/videoFrames");
 const { VIDEO_EXTENSIONS, VIDEO_SCHEME, fileLink } = require("./shared/videoLink.mjs");
 const {
   APP_SCHEME,
@@ -136,6 +137,31 @@ registerAppScheme(protocol);
 const fileAccess = createFileAccess();
 const isOpenDrawing = (filePath) => isAllowedPath(filePath) && fileAccess.isGranted(filePath);
 
+// The app's own windows. A window that photographs a video for an assistant (below) is not one:
+// it has no tabs, takes no menu commands and answers no requests.
+const frameWindows = new WeakSet();
+const appWindows = () => BrowserWindow.getAllWindows().filter((win) => !frameWindows.has(win));
+
+// Still pictures of a video (electron/videoFrames.js), taken in a window that is never shown.
+const grabFrames = createFrameGrabber({
+  createWindow: ({ width, height }) => {
+    const win = new BrowserWindow({
+      show: false,
+      width,
+      height,
+      useContentSize: true,
+      skipTaskbar: true,
+      focusable: false,
+      webPreferences: { offscreen: true, backgroundThrottling: false },
+    });
+    frameWindows.add(win);
+    // it shows one video and goes nowhere else
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (event) => event.preventDefault());
+    return win;
+  },
+});
+
 // --- Window sessions (document state + close handshake), keyed by webContents id ---
 
 const sessions = new Map();
@@ -151,7 +177,7 @@ const sessionFor = (webContents) => sessions.get(webContents.id);
 // The app keeps one window. It may not be the focused one: while a sheet (like the popup
 // below) is up, macOS reports no focused window, and treating that as "no window" made ⌘T
 // open a second one.
-const theWindow = () => BrowserWindow.getAllWindows()[0] ?? null;
+const theWindow = () => appWindows()[0] ?? null;
 
 // "This window already has 8 tabs": shown instead of adding a tab to a full window.
 // Pressing ⌘T again while it is up doesn't stack a second one.
@@ -571,7 +597,7 @@ const slidesShown = () => store?.get("showSlides") === true;
 const setSlidesShown = (shown) => {
   store.set("showSlides", shown);
   buildMenu();
-  for (const win of BrowserWindow.getAllWindows()) {
+  for (const win of appWindows()) {
     win.webContents.send("slides-shown-changed", shown);
   }
 };
@@ -582,7 +608,7 @@ const slideLinksShown = () => store?.get("showSlideLinks") !== false;
 const setSlideLinksShown = (shown) => {
   store.set("showSlideLinks", shown);
   buildMenu();
-  for (const win of BrowserWindow.getAllWindows()) {
+  for (const win of appWindows()) {
     win.webContents.send("slide-links-shown-changed", shown);
   }
 };
@@ -694,6 +720,25 @@ const prepareVideo = async ({ path: source, drawingPath, copy }) => {
   );
 };
 
+// view_video_frames: the window says which video and which moments; main finds the file and
+// takes the pictures
+const grabVideoFrames = async ({ video, times }) => {
+  const located = await locateVideo(
+    {
+      link: video?.link,
+      relativePath: video?.relativePath,
+      drawingPath: isOpenDrawing(video?.drawingPath) ? video.drawingPath : undefined,
+    },
+    fs,
+  );
+  if (located.status !== "ok") {
+    throw new Error(
+      `The video's file is not at ${located.path}: ask the user to find it (Locate… on its box).`,
+    );
+  }
+  return { path: located.path, ...(await grabFrames({ url: located.url, times })) };
+};
+
 const pickMcpSavePath = async (fileName) => {
   const config = await readConfig();
   const target = await pickSavePath(fileName, {
@@ -736,7 +781,7 @@ const handleOpenFile = createOpenFileHandler({
   // store may not be ready if this fires before app.whenReady() completes
   isStoreReady: () => store != null,
   recordCurrentFile: (filePath) => recordCurrentFile(filePath),
-  getWindow: () => BrowserWindow.getAllWindows()[0] ?? null,
+  getWindow: () => appWindows()[0] ?? null,
   describeWindow: (win) => {
     const session = sessionFor(win.webContents);
     if (!session) return { tabCount: 0, hasPath: () => false };
@@ -769,7 +814,7 @@ app.on("open-url", (event, url) => {
   event.preventDefault();
   handleLibraryInstallUrl(url, {
     installQueue: libraryInstallQueue,
-    getWindow: () => BrowserWindow.getAllWindows()[0],
+    getWindow: () => appWindows()[0],
     isAppReady: () => app.isReady(),
     createWindow,
   });
@@ -811,7 +856,7 @@ app.whenReady().then(async () => {
   theme = createThemeController({
     store,
     nativeTheme,
-    getAllWindows: () => BrowserWindow.getAllWindows(),
+    getAllWindows: () => appWindows(),
     rebuildMenu: () => buildMenu(),
     isSystemDark: () => readMacSystemIsDark(systemPreferences),
     onSystemThemeChange: (listener) => watchMacSystemAppearance(systemPreferences, listener),
@@ -819,7 +864,7 @@ app.whenReady().then(async () => {
   theme.init();
 
   mcpRouter = createRendererRouter({
-    getWindows: () => BrowserWindow.getAllWindows(),
+    getWindows: () => appWindows(),
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     isAllowedPath,
     isReadableFile,
@@ -827,6 +872,7 @@ app.whenReady().then(async () => {
     writeExport: (request) => exportImage(request),
     pickSavePath: pickMcpSavePath,
     prepareVideo,
+    grabVideoFrames,
     // like a Save As from the dialog: Open Recent and the last-opened file
     onSaved: (filePath) => isOpenDrawing(filePath) && recordCurrentFile(filePath),
   });
@@ -845,7 +891,7 @@ app.whenReady().then(async () => {
   reportConfigProblems(launchConfig);
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (appWindows().length === 0) {
       createWindow();
     }
   });

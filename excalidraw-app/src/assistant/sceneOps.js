@@ -92,7 +92,7 @@ export const summarizeElements = (elements) => {
         if (typeof note?.source === "string") summary.source = note.source;
         // a video file the drawing links to, from insert_video or dropped in by the user
         if (isVideo(element)) {
-          summary.video = videoPath(element);
+          summary.video = { path: videoPath(element) };
           const video = element.customData?.video;
           if (typeof video?.description === "string") summary.description = video.description;
         }

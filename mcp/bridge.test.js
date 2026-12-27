@@ -427,6 +427,46 @@ describe("tools", () => {
     }
   });
 
+  it("view_video_frames needs the video, and gives each picture after the second it shows", () => {
+    const tool = TOOLS.find((candidate) => candidate.name === "view_video_frames");
+    expect(tool.annotations).toEqual({ readOnlyHint: true });
+    const schema = tool.inputSchema.strict();
+    expect(schema.safeParse({ at: 3 }).success).toBe(false);
+    expect(schema.safeParse({ id: "v1", count: 7 }).success).toBe(false);
+    expect(schema.safeParse({ id: "v1", at: -1 }).success).toBe(false);
+    const full = { tabId: "w1:tab-1", id: "v1", at: 12.4, count: 3, step: 0.5 };
+    expect(schema.parse(full)).toEqual(full);
+
+    const result = toToolResult(tool, {
+      tabId: "w1:tab-1",
+      id: "v1",
+      userAt: 12.4,
+      path: "/d/take.mov",
+      length: 41.5,
+      frames: [
+        { seconds: 11.9, data: "AAAA" },
+        { seconds: 12.4, data: "BBBB" },
+      ],
+    });
+    expect(result.content).toEqual([
+      {
+        type: "text",
+        text: JSON.stringify({
+          tabId: "w1:tab-1",
+          id: "v1",
+          userAt: 12.4,
+          path: "/d/take.mov",
+          length: 41.5,
+          frames: [11.9, 12.4],
+        }),
+      },
+      { type: "text", text: "11.9 s" },
+      { type: "image", data: "AAAA", mimeType: "image/jpeg" },
+      { type: "text", text: "12.4 s" },
+      { type: "image", data: "BBBB", mimeType: "image/jpeg" },
+    ]);
+  });
+
   it("update_elements takes a picture's description and source", () => {
     const update = TOOLS.find((tool) => tool.name === "update_elements").inputSchema;
     const updates = [{ id: "img", description: "Login page", source: "https://example.com" }];

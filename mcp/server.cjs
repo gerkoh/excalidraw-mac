@@ -68,7 +68,8 @@ const createServer = ({
         "ticks, marked rows and totals, redrawn with replace; draw_table is only for a few " +
         "cells that must each be a box of its own, for arrows to point at; insert_image, " +
         "insert_math, insert_code and plot_graph put in a picture, a formula, code or a " +
-        "graph; insert_video puts a recording on the canvas for the user to watch; add_elements and update_elements place " +
+        "graph; insert_video puts a recording on the canvas for the user to watch, and " +
+        "view_video_frames shows you stills of one, by default where the user paused it; add_elements and update_elements place " +
         "things where you say; update_slides sets sections, skipping and order; " +
         "arrange_slides lays the slides out in rows. Show: no write moves the user's view, " +
         "so they may not be looking at what you changed (`inView` in a reply says). Call " +

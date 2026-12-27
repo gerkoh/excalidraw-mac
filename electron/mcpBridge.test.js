@@ -362,6 +362,47 @@ describe("createRendererRouter", () => {
     expect(sent).toEqual(["list_tabs", "list_tabs"]);
   });
 
+  it("takes a video's pictures in main, from what the window says to look at", async () => {
+    const grabVideoFrames = vi.fn(async () => ({
+      path: "/d/take.mov",
+      length: 41.5,
+      pixels: { width: 1920, height: 1080 },
+      frames: [{ seconds: 12.4, data: "AAAA" }],
+    }));
+    const video = { link: "file:///d/take.mov", drawingPath: "/d/plan.excalidraw" };
+    windows = [
+      fakeWindow(4, (_method, params) => ({
+        tabId: "tab-2",
+        id: params.id,
+        userAt: 12.4,
+        times: [12.4],
+        video,
+      })),
+    ];
+    router = createRendererRouter({
+      getWindows: () => windows,
+      getFocusedWindow: () => windows[0],
+      isAllowedPath: () => true,
+      isReadableFile: () => true,
+      grabVideoFrames,
+      timeoutMs: 50,
+    });
+    router.markReady(4);
+    expect(await router.route("view_video_frames", { id: "v1" })).toEqual({
+      tabId: "w4:tab-2",
+      id: "v1",
+      userAt: 12.4,
+      path: "/d/take.mov",
+      length: 41.5,
+      pixels: { width: 1920, height: 1080 },
+      frames: [{ seconds: 12.4, data: "AAAA" }],
+    });
+    expect(grabVideoFrames).toHaveBeenCalledWith({ video, times: [12.4] });
+
+    grabVideoFrames.mockRejectedValueOnce(new Error("The video's file is not at /d/take.mov"));
+    await expect(router.route("view_video_frames", { id: "v1" })).rejects.toThrow(/not at/);
+  });
+
   it("refuses unknown methods, bad tab ids and files it may not open", async () => {
     await expect(router.route("rm_rf")).rejects.toThrow(/Unknown method/);
     await expect(router.route("read_drawing_json", { tabId: "tab-1" })).rejects.toThrow(

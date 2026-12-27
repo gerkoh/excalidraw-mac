@@ -45,7 +45,8 @@ import {
 import { displaySize, imageNote, loadImage } from "./imageInsert";
 import { fileLink } from "../../../shared/videoLink.mjs";
 import { probeVideo } from "../video/probeVideo";
-import { FALLBACK_VIDEO_SIZE, insertVideo } from "../video/videoScene";
+import { FALLBACK_VIDEO_SIZE, insertVideo, isVideo } from "../video/videoScene";
+import { playbackOf } from "../video/videoPlayback";
 import { describeSelection, describeView, idsInView, selectionScopeIds } from "./selection";
 
 // Runs one request from an assistant (relayed by main over IPC) against this window's tabs.
@@ -126,23 +127,36 @@ const inViewOf = (api, ids) => {
   return { inView: ids.some((id) => seen.has(id)) };
 };
 
-// A video whose file has gone says so, so an assistant doesn't point the user at an empty box.
-const markMissingVideos = async (ctx, elements, summaries, drawingFile) => {
+// What only the running app knows about each video: where the user is in it (they pause on what
+// they mean, and say "this"), and whether its file has gone, so an assistant doesn't point the
+// user at an empty box.
+const describeVideos = async (ctx, elements, summaries, drawingFile) => {
   const locate = ctx.locateVideo ?? window.electronAPI?.locateVideo;
-  if (!locate) return;
   await Promise.all(
     summaries
       .filter((summary) => summary.video)
       .map(async (summary) => {
+        Object.assign(summary.video, (ctx.playbackOf ?? playbackOf)(summary.id));
+        if (!locate) return;
         const located = await locate({
-          link: fileLink(summary.video),
+          link: fileLink(summary.video.path),
           relativePath: elements.find((element) => element.id === summary.id)?.customData?.video
             ?.relativePath,
           drawingPath: drawingFile ?? undefined,
         }).catch(() => null);
-        if (located && located.status !== "ok") summary.videoMissing = true;
+        if (located && located.status !== "ok") summary.video.missing = true;
       }),
   );
+};
+
+// The moments view_video_frames shows: `count` of them, `step` seconds apart, around `at`.
+const MAX_VIDEO_FRAMES = 6;
+const momentsAround = (at, count, step) => {
+  const first = at - Math.floor((count - 1) / 2) * step;
+  const moments = Array.from({ length: count }, (_, index) =>
+    Math.max(0, Math.round((first + index * step) * 10) / 10),
+  );
+  return [...new Set(moments)];
 };
 
 const resolveTab = (ctx, tabId) => {
@@ -494,7 +508,7 @@ const handlers = {
     const elements = api.getSceneElementsIncludingDeleted();
     const appState = api.getAppState();
     const summaries = summarizeElements(elements);
-    await markMissingVideos(ctx, elements, summaries, drawingPath(tab.filePath ?? null));
+    await describeVideos(ctx, elements, summaries, drawingPath(tab.filePath ?? null));
     // The slide on screen while presenting, or picked in the Slides panel: "this slide", when
     // nothing on the canvas is selected.
     const panelSlide = summaries.find(
@@ -950,6 +964,37 @@ const handlers = {
             note: "The app could not read this video, so it may not play for the user. H.264 in an MP4 or MOV always plays: convert it and insert that.",
           }),
       ...(description && { description }),
+    };
+  },
+
+  // Which video and which moments; main takes the pictures (electron/videoFrames.js), since
+  // the page can play a video but not read it. Without `at`, where the user is in it.
+  view_video_frames: async (ctx, { tabId, id, at, count = 1, step = 1 } = {}) => {
+    const { tab } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    const element = api.getSceneElements().find((candidate) => candidate.id === id);
+    if (!isVideo(element)) {
+      throw new Error(
+        `"${id}" is not a video in this drawing. read_drawing_json lists videos, each with a \`video\` field.`,
+      );
+    }
+    if (!Number.isInteger(count) || count < 1 || count > MAX_VIDEO_FRAMES) {
+      throw new Error(`count must be from 1 to ${MAX_VIDEO_FRAMES}.`);
+    }
+    if (!(step > 0)) throw new Error("step must be more than 0 seconds.");
+    const playback = (ctx.playbackOf ?? playbackOf)(id);
+    const from = at ?? playback?.at ?? 0;
+    return {
+      tabId: tab.id,
+      id,
+      // where the user is, when the pictures are of somewhere else
+      ...(playback && { userAt: playback.at }),
+      times: momentsAround(from, count, step),
+      video: {
+        link: element.link,
+        relativePath: element.customData?.video?.relativePath,
+        drawingPath: drawingPath(tab.filePath ?? null) ?? undefined,
+      },
     };
   },
 

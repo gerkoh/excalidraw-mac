@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../test/excalidrawTextStubs";
+import { cases } from "../../../test/cases.js";
 
 const { handleMcpRequest } = await import("./handleMcpRequest");
 
@@ -943,15 +944,26 @@ describe("handleMcpRequest", () => {
       expect(read.elements[0]).toMatchObject({
         id: result.id,
         type: "embeddable",
-        video: "/d/excalidraw-videos/plan/take.mov",
+        video: { path: "/d/excalidraw-videos/plan/take.mov" },
         description: "Checkout after the fix",
       });
-      expect(read.elements[0].videoMissing).toBeUndefined();
+      // not yet played, and its file is there
+      expect(read.elements[0].video).toEqual({ path: "/d/excalidraw-videos/plan/take.mov" });
+
+      // the user watches to 12.4 s and pauses: a read says where they are
+      ctx.playbackOf = (id) => id === result.id && { at: 12.4, length: 41.5, playing: false };
+      const paused = await handleMcpRequest(ctx, "read_drawing_json");
+      expect(paused.elements[0].video).toEqual({
+        path: "/d/excalidraw-videos/plan/take.mov",
+        at: 12.4,
+        length: 41.5,
+        playing: false,
+      });
 
       // the file is deleted afterwards: the next read says so
       ctx.locateVideo.mockResolvedValue({ status: "missing", path: "/d/x.mov" });
       const later = await handleMcpRequest(ctx, "read_drawing_json");
-      expect(later.elements[0].videoMissing).toBe(true);
+      expect(later.elements[0].video.missing).toBe(true);
       expect(ctx.locateVideo).toHaveBeenLastCalledWith({
         link: "file:///d/excalidraw-videos/plan/take.mov",
         relativePath: "excalidraw-videos/plan/take.mov",
@@ -983,6 +995,78 @@ describe("handleMcpRequest", () => {
       );
       await expect(handleMcpRequest(ctx, "insert_video", {})).rejects.toThrow(/No video path/);
       expect(apis["tab-1"].updates).toHaveLength(0);
+    });
+  });
+
+  describe("view_video_frames", () => {
+    let id;
+
+    beforeEach(async () => {
+      ctx.locateVideo = vi.fn(async ({ link }) => ({
+        status: "ok",
+        path: link.slice("file://".length),
+        link,
+        url: "excalidraw-video://local/d/take.mov",
+        relativePath: "take.mov",
+      }));
+      ctx.probeVideo = vi.fn(async () => ({ width: 1920, height: 1080, seconds: 41.5 }));
+      ({ id } = await handleMcpRequest(ctx, "insert_video", { path: "/d/take.mov" }));
+      apis["tab-1"].updates.length = 0;
+    });
+
+    it("names the video and the moment the user is at, for main to photograph", async () => {
+      ctx.playbackOf = () => ({ at: 12.4, length: 41.5, playing: false });
+      expect(await handleMcpRequest(ctx, "view_video_frames", { id })).toEqual({
+        tabId: "tab-1",
+        id,
+        userAt: 12.4,
+        times: [12.4],
+        video: {
+          link: "file:///d/take.mov",
+          relativePath: "take.mov",
+          drawingPath: "/d/plan.excalidraw",
+        },
+      });
+      // looking changes nothing
+      expect(apis["tab-1"].updates).toHaveLength(0);
+    });
+
+    cases([
+      [{ count: 3 }, [11.4, 12.4, 13.4], "one before, one after"],
+      [{ count: 4, step: 0.5 }, [11.9, 12.4, 12.9, 13.4], "an even count leans forward"],
+      [{ at: 30 }, [30], "a moment the assistant names"],
+      [{ at: 0.5, count: 3, step: 1 }, [0, 0.5, 1.5], "never before the start"],
+      [{ at: 0, count: 3, step: 0.1 }, [0, 0.1], "no moment twice"],
+    ])("takes frames around a moment: %j", async (args, times) => {
+      ctx.playbackOf = () => ({ at: 12.4, length: 41.5, playing: true });
+      expect((await handleMcpRequest(ctx, "view_video_frames", { id, ...args })).times).toEqual(
+        times,
+      );
+    });
+
+    it("starts at the beginning of a video the user hasn't played", async () => {
+      ctx.playbackOf = () => null;
+      const result = await handleMcpRequest(ctx, "view_video_frames", { id });
+      expect(result.times).toEqual([0]);
+      expect(result.userAt).toBeUndefined();
+    });
+
+    it("refuses what isn't a video, and counts and steps it can't use", async () => {
+      await handleMcpRequest(ctx, "add_elements", {
+        elements: [{ id: "box", type: "rectangle", x: 0, y: 0 }],
+      });
+      await expect(handleMcpRequest(ctx, "view_video_frames", { id: "box" })).rejects.toThrow(
+        /"box" is not a video/,
+      );
+      await expect(handleMcpRequest(ctx, "view_video_frames", { id: "gone" })).rejects.toThrow(
+        /not a video/,
+      );
+      await expect(handleMcpRequest(ctx, "view_video_frames", { id, count: 7 })).rejects.toThrow(
+        /from 1 to 6/,
+      );
+      await expect(handleMcpRequest(ctx, "view_video_frames", { id, step: 0 })).rejects.toThrow(
+        /more than 0/,
+      );
     });
   });
 

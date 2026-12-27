@@ -24,6 +24,7 @@ const MCP_METHODS = [
   "insert_code",
   "insert_image",
   "insert_video",
+  "view_video_frames",
   "insert_table",
   "new_tab",
   "close_tab",
@@ -55,6 +56,7 @@ const createRendererRouter = ({
   writeExport,
   pickSavePath,
   prepareVideo,
+  grabVideoFrames,
   onSaved = () => {},
   timeoutMs = RENDERER_TIMEOUT_MS,
 }) => {
@@ -215,6 +217,12 @@ const createRendererRouter = ({
     }
     const result = await ask(win, method, forwarded, client);
     if (video) return globalize(win, { ...result, copied: video.copied });
+    // The window says which video and which moments; only main can read the file, so the
+    // pictures are taken here (electron/videoFrames.js).
+    if (method === "view_video_frames") {
+      const { video: which, times, ...rest } = result;
+      return globalize(win, { ...rest, ...(await grabVideoFrames({ video: which, times })) });
+    }
 
     // The window renders the image; only main writes files (see electron/mcpExport.js).
     if (method === "export_image") {

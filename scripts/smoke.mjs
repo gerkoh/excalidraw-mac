@@ -734,6 +734,31 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
       assert(placed.width === 480, JSON.stringify(placed));
 
       await ask("fit_view", { tabId, ids: [placed.id] });
+      // one click on the play button drawn over the video plays it, in the window as it is
+      const button = await until("the video's play button", () =>
+        evaluate(`
+        const video = document.querySelector("video.video-embed");
+        if (!video || video.readyState < 1 || !document.querySelector(".video-embed__play")) return null;
+        // fit_view glides: wait until the video has stopped moving, on screen
+        const where = () => video.getBoundingClientRect();
+        const first = where();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const box = where();
+        const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        if (first.x !== box.x || first.y !== box.y || first.width !== box.width) return null;
+        return document.elementFromPoint(at.x, at.y) ? at : null;
+      `),
+      );
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await send("Input.dispatchMouseEvent", { type, ...button, button: "left", clickCount: 1 });
+      }
+      await until("one click to play the video", () =>
+        evaluate(`
+        const video = document.querySelector("video.video-embed");
+        return !video.paused && video.currentTime > 0 && !document.querySelector(".video-embed__play");
+      `),
+      );
+      await evaluate(`document.querySelector("video.video-embed").pause(); return 1;`);
       const played = await until("the video to play", () =>
         evaluate(`
         const video = document.querySelector("video.video-embed");
@@ -762,6 +787,27 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
       assert(played.width === placed.pixels.width, JSON.stringify(played));
       // config.json has no videoAutoplay here: a video waits to be played
       assert(played.autoplay === false, "the video was set to play by itself");
+      // where the user stopped is in a read, and a still of that moment can be had: taken by
+      // main in a window of its own, which is not one of the app's
+      const [watched] = (await ask("read_drawing_json", { tabId, ids: [placed.id] })).elements;
+      assert(
+        watched.video.path === copy && watched.video.at > 0 && watched.video.playing === false,
+        JSON.stringify(watched),
+      );
+      const stills = await ask("view_video_frames", { tabId, id: placed.id, count: 2, step: 5 });
+      assert(stills.userAt === watched.video.at, `userAt ${stills.userAt}`);
+      assert(stills.frames.length === 2, `${stills.frames.length} frames`);
+      assert(
+        stills.frames.every((frame) => frame.data.startsWith("/9j/") && frame.data.length > 5000),
+        "a frame is not a JPEG picture",
+      );
+      assert(stills.frames[0].data !== stills.frames[1].data, "two moments gave the same picture");
+      assert((await ask("list_tabs")).tabs.length > 0, "the app lost its tabs");
+      const after = await evaluate(
+        `return document.querySelector("video.video-embed").currentTime;`,
+      );
+      assert(Math.abs(after - watched.video.at) < 0.2, "looking at stills moved the user's player");
+
       // only the link is saved, with where the video is beside... nothing: it is outside the
       // drawing's folder here, so its full path is all there is
       await until(
@@ -795,7 +841,7 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
       assert(problem === "missing", problem);
       const { elements } = await ask("read_drawing_json", { tabId, ids: [placed.id] });
       assert(
-        elements[0].video === copy && elements[0].videoMissing === true,
+        elements[0].video.path === copy && elements[0].video.missing === true,
         JSON.stringify(elements[0]),
       );
       await ask("delete_elements", { tabId, ids: [placed.id] });

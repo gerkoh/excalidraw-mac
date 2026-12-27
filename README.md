@@ -108,6 +108,7 @@ the app isn't running when an assistant calls a tool, it is started.
 | `insert_table`       | Draws a general-purpose table as one picture (typed columns, marked rows, a footer), from rows given or a page of a CSV/JSON file; double-click to edit it in a grid |
 | `insert_image`       | Copies an image file (a screenshot, a photo) into the drawing, with a note of what it shows                                                                          |
 | `insert_video`       | Puts a video file (a screen recording, a demo) on the canvas. The drawing links to it; the file is copied into `excalidraw-videos/` in your drawings folder first    |
+| `view_video_frames`  | Still pictures of a video at given seconds, by default where you paused it. It is how an assistant sees a video                                                      |
 | `export_image`       | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README                                                                          |
 | `new_tab`            | Shows a blank Untitled tab: one that is already open, or a new one                                                                                                   |
 | `close_tab`          | Closes an empty Untitled tab; refuses one with a file or any content                                                                                                 |
@@ -292,6 +293,7 @@ sequenceDiagram
 | `electron/appProtocol.js`                    | main     | Serves the page from its own scheme, with the Content Security Policy (see #6)                            |
 | `electron/fileAccess.js`                     | main     | Which drawings the page may read and write (see #6)                                                       |
 | `electron/videoFile.js`                      | main     | Videos in a drawing: finds the file, streams it to the page, copies an assistant's into the videos folder |
+| `electron/videoFrames.js`                    | main     | Still pictures of a video for an assistant, taken in a window that is never shown                         |
 | `electron/permissions.js`                    | main     | Which browser permissions the page gets (see #6)                                                          |
 | `electron/presentation.js`                   | main     | Full screen and an awake display while presenting; the right-click menu of a slide                        |
 | `electron/libraryStore.js`                   | main     | Reads and writes the shape library at a fixed path in the app's data folder                               |
@@ -461,8 +463,10 @@ A drawing can show video files: screen recordings, demos, a take of each version
 - **If the file moves**, its box says "Video not found" with the path it expected and a **Locate…** button. Nothing else in the drawing is affected, and the box fills in again when the file is back (it is checked each time you return to the app). A video kept in the drawing's own folder, or a folder inside it, is also remembered by its place beside the drawing, so moving the whole folder keeps it playing.
 - **Videos an assistant adds** are copied to `excalidraw-videos/<drawing name>/` in your drawings folder (`defaultOpenDir`; the drawing's own folder if that is unset) and the drawing links to the copy. Nothing is overwritten: a different video with a taken name gets `-1`, `-2`, … Videos you add yourself are linked where they are.
 - **Formats:** MP4, MOV, M4V and WebM, with H.264, HEVC, VP8, VP9 or AV1 inside. A file the app can't play (ProRes, for one) says so in its box, with **Open in Player**.
+- **Playing:** click the round play button on a video and it plays, in the window as it is. After that its own controls (pause, the timeline, sound, full screen) take clicks too.
+- **Showing an assistant what you mean:** pause on the moment and say "this part". An assistant reading the drawing is told where you are in each video (`at`, in seconds), and `view_video_frames` gives it a still of that moment, or a few around it. The stills are taken by the main process; the page itself still can't read a video.
 - **Autoplay** is `videoAutoplay` in `config.json`, off by default. On, a video plays silent and on a loop while it is on screen in the tab you are looking at. Either way a video stops when it leaves the screen, its tab is hidden or the window is minimised.
-- **Exports and excalidraw.com:** a PNG or SVG export shows the video's box, not a frame of it, and excalidraw.com shows an empty embed. The file stays a valid `.excalidraw`.
+- **Exports and excalidraw.com:** a PNG or SVG export (and an assistant's `view_drawing_image`) shows the video's box, not a frame of it, and excalidraw.com shows an empty embed. The file stays a valid `.excalidraw`.
 
 ### Scripts
 

@@ -1044,8 +1044,8 @@ const TOOLS = [
       "`copy: false` the link is to the file where it is, which then must stay there. The " +
       "user plays it in the app (it starts by itself if they turned that on). Always give " +
       "`description`: read_drawing_json lists it with the path, which is how you or another " +
-      "agent later know what the video shows; you cannot watch it, and view_drawing_image " +
-      "shows only its box. To compare versions, insert each recording and label it with " +
+      "agent later know what the video shows; view_video_frames shows you stills of it, and " +
+      "view_drawing_image shows only its box. To compare versions, insert each recording and label it with " +
       "add_elements. Without x/y it goes in the middle of the user's view, or with `frameId` " +
       "under what that slide holds. Move, resize or delete it afterwards like any element " +
       "(deleting it leaves the file). Each call is one undo step.",
@@ -1083,6 +1083,44 @@ const TOOLS = [
             "size, shrunk to fit 720 by 720.",
         ),
       frameId: onSlideId,
+    }),
+  },
+  {
+    name: "view_video_frames",
+    annotations: { readOnlyHint: true },
+    description:
+      "Look at a video on the canvas: still pictures of it at the moments you name. You cannot " +
+      "watch a video, so this is how you see one. The user pauses on what they mean and says " +
+      '"this", "here", "this part is wrong": call it with only the video\'s id and you ' +
+      "get the frame they are on (read_drawing_json gives each video's `video.at`, the second " +
+      "they are at, and `video.length`). To see what leads up to it or follows, ask for " +
+      "`count` frames `step` seconds apart; they are centred on `at`. To look through a whole " +
+      "video, take a few spread over its length, then closer ones where something happens. " +
+      "Each picture is labelled with its second. It never moves the user's player. Only for " +
+      "videos: view_drawing_image is for the drawing, and shows a video as an empty box.",
+    inputSchema: z.object({
+      tabId,
+      id: z.string().describe("The video's element id, from read_drawing_json or insert_video."),
+      at: z
+        .number()
+        .min(0)
+        .optional()
+        .describe(
+          "The second to look at. Default: where the user is in the video (0 if unplayed).",
+        ),
+      count: z
+        .number()
+        .int()
+        .min(1)
+        .max(6)
+        .optional()
+        .describe("How many frames, centred on `at`. Default 1."),
+      step: z
+        .number()
+        .min(0.1)
+        .max(600)
+        .optional()
+        .describe("Seconds between frames when count is more than 1. Default 1."),
     }),
   },
   {
@@ -1141,6 +1179,19 @@ const toToolResult = (tool, result) => {
       content: [
         { type: "text", text: JSON.stringify(saved) },
         ...(image ? [{ type: "image", data: image, mimeType: "image/png" }] : []),
+      ],
+    };
+  }
+  // a video's frames: each picture after a line saying which second it is
+  if (Array.isArray(result.frames)) {
+    const { frames, ...rest } = result;
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ ...rest, frames: frames.map((f) => f.seconds) }) },
+        ...frames.flatMap((frame) => [
+          { type: "text", text: `${frame.seconds} s` },
+          { type: "image", data: frame.data, mimeType: "image/jpeg" },
+        ]),
       ],
     };
   }
