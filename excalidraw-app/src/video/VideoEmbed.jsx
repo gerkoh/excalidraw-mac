@@ -37,6 +37,9 @@ const VideoEmbed = memo(function VideoEmbed({
   const videoRef = useRef(null);
   // drawn over a video that isn't playing: a click on it plays (see useVideos)
   const [paused, setPaused] = useState(true);
+  // A mark that swells and fades in the middle of the video each time it is played or paused,
+  // so a click visibly did something. { kind: "play" | "pause", count }, or null.
+  const [flash, setFlash] = useState(null);
 
   useEffect(() => {
     let current = true;
@@ -109,14 +112,28 @@ const VideoEmbed = memo(function VideoEmbed({
     if (!playing || !video) return undefined;
     const unregister = registerPlayer(id, video);
     const sync = () => setPaused(video.paused || video.ended);
+    const mark = (event) => {
+      sync();
+      // the end of the video is not something the user did
+      if (event.type !== "ended") {
+        setFlash((last) => ({ kind: event.type, count: (last?.count ?? 0) + 1 }));
+      }
+    };
     const events = ["play", "pause", "ended"];
-    for (const event of events) video.addEventListener(event, sync);
+    for (const event of events) video.addEventListener(event, mark);
     sync();
     return () => {
       unregister();
-      for (const event of events) video.removeEventListener(event, sync);
+      for (const event of events) video.removeEventListener(event, mark);
     };
   }, [id, playing, look]);
+
+  // the mark is taken away once it has faded (a little after the animation in VideoEmbed.css)
+  useEffect(() => {
+    if (!flash) return undefined;
+    const timer = setTimeout(() => setFlash(null), 600);
+    return () => clearTimeout(timer);
+  }, [flash]);
 
   if (!found) return <div className="video-embed video-embed--note" />;
 
@@ -156,6 +173,22 @@ const VideoEmbed = memo(function VideoEmbed({
         loop={autoplay}
         onError={() => setUnplayable(true)}
       />
+      {flash && (
+        <span
+          key={flash.count}
+          className="video-embed__flash"
+          data-kind={flash.kind}
+          style={{ width: button, height: button }}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 24 24" width="55%" height="55%">
+            <path
+              d={flash.kind === "play" ? "M8 5v14l11-7z" : "M6 5h4v14H6zM14 5h4v14h-4z"}
+              fill="currentColor"
+            />
+          </svg>
+        </span>
+      )}
       {paused && (
         <span
           className="video-embed__play"

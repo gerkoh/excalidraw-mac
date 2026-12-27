@@ -127,6 +127,30 @@ describe("VideoEmbed", () => {
     expect(playbackOf("v1")).toBeNull();
   });
 
+  it("answers a play or a pause with a mark that swells and goes, and not the video's own end", async () => {
+    const { container } = await show({ width: 720, height: 405 });
+    const video = container.querySelector("video");
+    const flash = () => container.querySelector(".video-embed__flash");
+    // nothing until the user does something
+    expect(flash()).toBeNull();
+
+    fireEvent.play(video);
+    expect(flash().dataset.kind).toBe("play");
+    const first = flash();
+    fireEvent.pause(video);
+    expect(flash().dataset.kind).toBe("pause");
+    // a new mark each time, so it runs again from the start
+    expect(flash()).not.toBe(first);
+    vi.useFakeTimers();
+    fireEvent.play(video);
+    act(() => vi.advanceTimersByTime(600));
+    vi.useRealTimers();
+    expect(flash()).toBeNull();
+
+    fireEvent.ended(video);
+    expect(flash()).toBeNull();
+  });
+
   it("stops a video the user started when it goes off screen", async () => {
     await show();
     onScreen(true);
