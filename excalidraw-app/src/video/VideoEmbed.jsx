@@ -4,6 +4,9 @@ import { playButtonSize, registerPlayer } from "./videoPlayback";
 import "./VideoEmbed.css";
 
 // Why a video's box shows words instead of the video.
+// how long a pause waits to see whether it was the start of a seek
+const SCRUB_MS = 120;
+
 export const VIDEO_PROBLEMS = {
   missing: "Video not found",
   unreadable: "The app isn't allowed to read this video",
@@ -127,18 +130,39 @@ const VideoEmbed = memo(function VideoEmbed({
     if (!playing || !video) return undefined;
     const unregister = registerPlayer(id, video);
     const sync = () => setPaused(video.paused || video.ended);
+    const show = (kind) => setFlash((last) => ({ kind, count: (last?.count ?? 0) + 1 }));
+    // Dragging or clicking the timeline of a playing video pauses it, seeks, and plays it again:
+    // that is the player moving, not the user pausing and playing. A pause is held back for a
+    // moment, and dropped with the play that follows it if a seek comes first.
+    let heldPause = null;
+    let scrubbing = false;
     const mark = (event) => {
       sync();
-      // the end of the video is not something the user did
-      if (event.type !== "ended") {
-        setFlash((last) => ({ kind: event.type, count: (last?.count ?? 0) + 1 }));
+      if (event.type === "seeking") {
+        if (heldPause === null) return;
+        clearTimeout(heldPause);
+        heldPause = null;
+        scrubbing = true;
+      } else if (event.type === "pause") {
+        clearTimeout(heldPause);
+        heldPause = setTimeout(() => {
+          heldPause = null;
+          // the end of the video is not something the user did
+          if (!video.ended) show("pause");
+        }, SCRUB_MS);
+      } else if (event.type === "play") {
+        if (!scrubbing) show("play");
+        scrubbing = false;
+      } else {
+        scrubbing = false;
       }
     };
-    const events = ["play", "pause", "ended"];
+    const events = ["play", "pause", "ended", "seeking"];
     for (const event of events) video.addEventListener(event, mark);
     sync();
     return () => {
       unregister();
+      clearTimeout(heldPause);
       for (const event of events) video.removeEventListener(event, mark);
     };
   }, [id, playing, look]);

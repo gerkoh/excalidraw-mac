@@ -135,21 +135,56 @@ describe("VideoEmbed", () => {
     // nothing until the user does something
     expect(flash()).toBeNull();
 
-    fireEvent.play(video);
-    expect(flash().dataset.kind).toBe("play");
-    const first = flash();
-    fireEvent.pause(video);
-    expect(flash().dataset.kind).toBe("pause");
-    // a new mark each time, so it runs again from the start
-    expect(flash()).not.toBe(first);
     vi.useFakeTimers();
-    fireEvent.play(video);
-    act(() => vi.advanceTimersByTime(600));
-    vi.useRealTimers();
-    expect(flash()).toBeNull();
+    try {
+      fireEvent.play(video);
+      expect(flash().dataset.kind).toBe("play");
+      const first = flash();
+      fireEvent.pause(video);
+      act(() => vi.advanceTimersByTime(150));
+      expect(flash().dataset.kind).toBe("pause");
+      // a new mark each time, so it runs again from the start
+      expect(flash()).not.toBe(first);
+      fireEvent.play(video);
+      act(() => vi.advanceTimersByTime(600));
+      expect(flash()).toBeNull();
 
-    fireEvent.ended(video);
-    expect(flash()).toBeNull();
+      fireEvent.ended(video);
+      act(() => vi.advanceTimersByTime(150));
+      expect(flash()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows no mark for the pause and play the player makes around a seek", async () => {
+    const { container } = await show({ width: 720, height: 405 });
+    const video = container.querySelector("video");
+    const flash = () => container.querySelector(".video-embed__flash");
+    vi.useFakeTimers();
+    try {
+      fireEvent.play(video);
+      act(() => vi.advanceTimersByTime(700));
+      expect(flash()).toBeNull();
+      // the timeline of a playing video is dragged: paused, moved, played again
+      fireEvent.pause(video);
+      fireEvent.seeking(video);
+      act(() => vi.advanceTimersByTime(400));
+      fireEvent.seeking(video);
+      fireEvent.play(video);
+      act(() => vi.advanceTimersByTime(150));
+      expect(flash()).toBeNull();
+      // a pause the user makes after that is marked again
+      fireEvent.pause(video);
+      act(() => vi.advanceTimersByTime(150));
+      expect(flash().dataset.kind).toBe("pause");
+      // and so is the play after a seek made while paused
+      fireEvent.seeking(video);
+      fireEvent.play(video);
+      expect(flash().dataset.kind).toBe("play");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // the player as the browser would report it, driven by the mocked play() and pause()
