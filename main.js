@@ -45,6 +45,7 @@ const { attachNavigationGuard } = require("./electron/navigationGuard");
 const {
   copyVideoForDrawing,
   createVideoProtocolHandler,
+  existingFolderOf,
   locateVideo,
   videoProblem,
 } = require("./electron/videoFile");
@@ -261,11 +262,14 @@ const registerIpcHandlers = () => {
   );
 
   // Edit -> Insert Video…, and Locate… on a video whose file has gone
-  ipcMain.handle("pick-video", async (event) => {
+  ipcMain.handle("pick-video", async (event, near) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const config = await readConfig();
     const result = await dialog.showOpenDialog(win, {
-      defaultPath: expandHome(config?.defaultOpenDir, app.getPath("home")) ?? undefined,
+      defaultPath:
+        (await existingFolderOf(near, fs)) ??
+        expandHome(config?.defaultOpenDir, app.getPath("home")) ??
+        undefined,
       filters: [{ name: "Videos", extensions: VIDEO_EXTENSIONS }],
       properties: ["openFile"],
     });

@@ -738,7 +738,9 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
       const button = await until("the video's play button", () =>
         evaluate(`
         const video = document.querySelector("video.video-embed");
-        if (!video || video.readyState < 1 || !document.querySelector(".video-embed__play")) return null;
+        const round = document.querySelector(".video-embed__play");
+        if (!video || video.readyState < 1 || !round) return null;
+        if (getComputedStyle(round).borderRadius !== "50%") throw new Error("the play button is not round");
         // fit_view glides: wait until the video has stopped moving, on screen
         const where = () => video.getBoundingClientRect();
         const first = where();

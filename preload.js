@@ -29,8 +29,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // { link, relativePath?, drawingPath? } -> { status: "ok", path, link, url, relativePath } or
   // { status: "missing" | "unreadable" | "not-video", path }
   locateVideo: (video) => ipcRenderer.invoke("locate-video", video),
-  // a file dialog: { path, link } or null
-  pickVideo: () => ipcRenderer.invoke("pick-video"),
+  // a file dialog: { path, link } or null. `near` is a file whose folder it opens in (the
+  // place a missing video was), when that folder is still there
+  pickVideo: (near) => ipcRenderer.invoke("pick-video", near),
   // opens a video the app can't play in the Mac's own player
   openVideo: (filePath) => ipcRenderer.invoke("open-video", filePath),
   // where a file dropped on the canvas is on disk

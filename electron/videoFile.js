@@ -85,6 +85,15 @@ const locateVideo = async ({ link, relativePath, drawingPath } = {}, fs) => {
   return { status: problem, path: candidates.at(-1) ?? null };
 };
 
+// The folder a file is (or was) in, when that folder is still there: where a file dialog opens
+// to find a video that has gone. Null otherwise.
+const existingFolderOf = async (filePath, fs) => {
+  if (typeof filePath !== "string" || !path.isAbsolute(filePath)) return null;
+  const folder = path.dirname(filePath);
+  const stat = await fs.promises.stat(folder).catch(() => null);
+  return stat?.isDirectory() ? folder : null;
+};
+
 // --- Serving ---
 
 // { start, end } of the bytes asked for, null for the whole file, or "bad" for a range the
@@ -190,6 +199,7 @@ const copyVideoForDrawing = async ({ source, drawingPath, baseDir }, fs) => {
 module.exports = {
   copyVideoForDrawing,
   createVideoProtocolHandler,
+  existingFolderOf,
   locateVideo,
   parseRange,
   relativeToDrawing,

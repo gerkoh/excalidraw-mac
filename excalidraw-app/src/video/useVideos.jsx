@@ -3,7 +3,7 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { fileLink, isVideoLink, isVideoName } from "../../../shared/videoLink.mjs";
 import { displaySize } from "../assistant/imageInsert";
 import { probeVideo } from "./probeVideo";
-import { FALLBACK_VIDEO_SIZE, insertVideo, isVideo, relinkVideo } from "./videoScene";
+import { FALLBACK_VIDEO_SIZE, insertVideo, isVideo, relinkVideo, videoPath } from "./videoScene";
 import VideoEmbed, { VIDEO_PROBLEMS } from "./VideoEmbed";
 import { isOnPlayButton, togglePlayback } from "./videoPlayback";
 
@@ -145,10 +145,12 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
   );
   const onLocate = useCallback(
     async (id) => {
-      const picked = await window.electronAPI.pickVideo();
+      // the dialog opens where the video was
+      const missing = api.getSceneElements().find((element) => element.id === id);
+      const picked = await window.electronAPI.pickVideo(videoPath(missing) ?? undefined);
       if (picked) relink(id, picked, CaptureUpdateAction.IMMEDIATELY);
     },
-    [relink],
+    [api, relink],
   );
 
   const renderEmbeddable = useMemo(

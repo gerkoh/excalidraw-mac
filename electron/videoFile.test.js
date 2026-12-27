@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const {
   copyVideoForDrawing,
   createVideoProtocolHandler,
+  existingFolderOf,
   locateVideo,
   videoProblem,
 } = require("./videoFile");
@@ -51,6 +52,20 @@ describe("videoProblem", () => {
     const locked = put("locked.mov");
     fs.chmodSync(locked, 0o000);
     expect(await videoProblem(locked, fs)).toBe("unreadable");
+  });
+});
+
+describe("existingFolderOf", () => {
+  it("is the folder a missing video was in, when that folder is still there", async () => {
+    put("takes/other.mov");
+    expect(await existingFolderOf(path.join(dir, "takes/gone.mov"), fs)).toBe(
+      path.join(dir, "takes"),
+    );
+    expect(await existingFolderOf(path.join(dir, "no-folder/gone.mov"), fs)).toBeNull();
+    // a file where the folder should be, and what isn't a full path
+    expect(await existingFolderOf(path.join(dir, "takes/other.mov/x.mov"), fs)).toBeNull();
+    expect(await existingFolderOf("takes/gone.mov", fs)).toBeNull();
+    expect(await existingFolderOf(undefined, fs)).toBeNull();
   });
 });
 
