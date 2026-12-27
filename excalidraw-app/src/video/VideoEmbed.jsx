@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { pathFromFileLink } from "../../../shared/videoLink.mjs";
+import { playButtonSize, registerPlayer } from "./videoPlayback";
 import "./VideoEmbed.css";
 
 // Why a video's box shows words instead of the video.
@@ -21,6 +22,8 @@ const VideoEmbed = memo(function VideoEmbed({
   link,
   relativePath,
   drawingPath,
+  width,
+  height,
   autoplay = false,
   shown = true,
   onLocated,
@@ -32,6 +35,8 @@ const VideoEmbed = memo(function VideoEmbed({
   // counts the looks: a new one also starts the video afresh
   const [look, setLook] = useState(0);
   const videoRef = useRef(null);
+  // drawn over a video that isn't playing: a click on it plays (see useVideos)
+  const [paused, setPaused] = useState(true);
 
   useEffect(() => {
     let current = true;
@@ -99,6 +104,20 @@ const VideoEmbed = memo(function VideoEmbed({
     };
   }, [playing, autoplay, shown, look]);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!playing || !video) return undefined;
+    const unregister = registerPlayer(id, video);
+    const sync = () => setPaused(video.paused || video.ended);
+    const events = ["play", "pause", "ended"];
+    for (const event of events) video.addEventListener(event, sync);
+    sync();
+    return () => {
+      unregister();
+      for (const event of events) video.removeEventListener(event, sync);
+    };
+  }, [id, playing, look]);
+
   if (!found) return <div className="video-embed video-embed--note" />;
 
   if (!playing) {
@@ -122,19 +141,33 @@ const VideoEmbed = memo(function VideoEmbed({
     );
   }
 
+  const button = playButtonSize({ width: width ?? 0, height: height ?? 0 });
   return (
-    <video
-      key={look}
-      ref={videoRef}
-      className="video-embed"
-      src={found.url}
-      controls
-      playsInline
-      preload="metadata"
-      muted={autoplay}
-      loop={autoplay}
-      onError={() => setUnplayable(true)}
-    />
+    <>
+      <video
+        key={look}
+        ref={videoRef}
+        className="video-embed"
+        src={found.url}
+        controls
+        playsInline
+        preload="metadata"
+        muted={autoplay}
+        loop={autoplay}
+        onError={() => setUnplayable(true)}
+      />
+      {paused && (
+        <span
+          className="video-embed__play"
+          style={{ width: button, height: button }}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 24 24" width="55%" height="55%">
+            <path d="M8 5v14l11-7z" fill="currentColor" />
+          </svg>
+        </span>
+      )}
+    </>
   );
 });
 

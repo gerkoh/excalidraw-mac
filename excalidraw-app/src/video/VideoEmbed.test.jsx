@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import VideoEmbed from "./VideoEmbed";
+import { playbackOf } from "./videoPlayback";
 
 const link = "file:///Users/me/take.mov";
 const found = {
@@ -100,6 +101,30 @@ describe("VideoEmbed", () => {
     expect(pause).toHaveBeenCalled();
     onScreen(true);
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it("shows a play button over a video that isn't playing, and where the user is can be read", async () => {
+    const { container } = await show({ width: 720, height: 405 });
+    const video = container.querySelector("video");
+    const button = () => container.querySelector(".video-embed__play");
+    expect(button().style.width).toBe("88px");
+
+    Object.defineProperties(video, {
+      readyState: { value: 4, configurable: true },
+      paused: { value: false, configurable: true },
+      currentTime: { value: 7.26, configurable: true },
+      duration: { value: 30, configurable: true },
+    });
+    fireEvent.play(video);
+    expect(button()).toBeNull();
+    expect(playbackOf("v1")).toEqual({ at: 7.3, length: 30, playing: true });
+
+    Object.defineProperty(video, "paused", { value: true, configurable: true });
+    fireEvent.pause(video);
+    expect(button()).not.toBeNull();
+
+    cleanup();
+    expect(playbackOf("v1")).toBeNull();
   });
 
   it("stops a video the user started when it goes off screen", async () => {

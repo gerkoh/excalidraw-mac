@@ -308,6 +308,8 @@ const TabCanvas = memo(function TabCanvas({
         onDoubleClickCapture={formulas.onDoubleClickCapture}
         onDropCapture={videos.onDropCapture}
         onDragOverCapture={videos.onDragOverCapture}
+        onPointerDownCapture={videos.onPointerDownCapture}
+        onClickCapture={videos.onClickCapture}
       >
         <Excalidraw
           tabKey={tabId}

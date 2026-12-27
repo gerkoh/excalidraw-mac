@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { fileLink, isVideoLink, isVideoName } from "../../../shared/videoLink.mjs";
 import { displaySize } from "../assistant/imageInsert";
 import { probeVideo } from "./probeVideo";
 import { FALLBACK_VIDEO_SIZE, insertVideo, isVideo, relinkVideo } from "./videoScene";
 import VideoEmbed, { VIDEO_PROBLEMS } from "./VideoEmbed";
+import { isOnPlayButton, togglePlayback } from "./videoPlayback";
 
 // Excalidraw embeds only the sites it knows; a link to a video file is this app's to draw.
 // Anything else is left to Excalidraw's own rules.
@@ -84,6 +85,35 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
     if (hasFiles(event)) event.preventDefault();
   }, []);
 
+  // A click on the play button drawn over a video plays it, first time. Excalidraw on its own
+  // wants one click in the middle of an embed to make it usable and a second to use it, and
+  // shows nothing in between. A press that became a drag is a move, not a click.
+  const pressRef = useRef(null);
+  const onPointerDownCapture = useCallback((event) => {
+    pressRef.current = { x: event.clientX, y: event.clientY };
+  }, []);
+  const onClickCapture = useCallback(
+    (event) => {
+      const press = pressRef.current;
+      // only on the drawing itself: a video already in use takes its own clicks
+      if (!api || !press || event.target?.tagName !== "CANVAS") return;
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4) return;
+      const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = api.getAppState();
+      const x = (event.clientX - offsetLeft) / zoom.value - scrollX;
+      const y = (event.clientY - offsetTop) / zoom.value - scrollY;
+      const elements = api.getSceneElements();
+      for (let i = elements.length - 1; i >= 0; i -= 1) {
+        const element = elements[i];
+        if (!isVideo(element) || element.angle) continue;
+        if (isOnPlayButton(element, x - element.x, y - element.y)) {
+          togglePlayback(element.id);
+          return;
+        }
+      }
+    },
+    [api],
+  );
+
   // Not an edit the user made: no undo step. The save that follows keeps where the file is now.
   const relink = useCallback(
     (id, where, captureUpdate) => {
@@ -113,6 +143,8 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
           <VideoEmbed
             id={element.id}
             link={element.link}
+            width={element.width}
+            height={element.height}
             relativePath={element.customData?.video?.relativePath}
             drawingPath={drawingPath ?? undefined}
             autoplay={autoplay}
@@ -124,5 +156,12 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
     [api, drawingPath, autoplay, shown, onLocated, onLocate],
   );
 
-  return { validateEmbeddable, renderEmbeddable, onDropCapture, onDragOverCapture };
+  return {
+    validateEmbeddable,
+    renderEmbeddable,
+    onDropCapture,
+    onDragOverCapture,
+    onPointerDownCapture,
+    onClickCapture,
+  };
 }

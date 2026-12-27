@@ -54,3 +54,23 @@
 .video-embed__actions button:hover {
   background: #495057;
 }
+
+/* The play button over a paused video. It takes no clicks itself: the canvas under it does,
+   and plays the video (useVideos). */
+.video-embed__play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  pointer-events: none;
+}
+
+.excalidraw__embeddable__outer {
+  position: relative;
+}
