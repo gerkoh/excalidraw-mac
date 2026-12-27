@@ -4,7 +4,12 @@
 
 [![Demo: Claude builds a four-slide deck about a feature from a results file and a screen recording, the deck is presented and the recording played and paused on its slide, then Claude writes a speaker note for the paused moment](docs/demo-deck.webp)](docs/demo-deck.mp4)
 
-A desktop application for [Excalidraw](https://excalidraw.com/), which auto-saves your drawings to local files.
+A desktop application for [Excalidraw](https://excalidraw.com/), which auto-saves your drawings to local files, and does a lot more:
+
+- **Draw with an AI assistant.** Claude, or any assistant that speaks MCP, reads and draws in your open drawing as you watch: see [Drawing with an AI assistant](#drawing-with-an-ai-assistant).
+- **Present from the canvas.** Frames are slides, with sections, links between slides and a laser pointer: see [Presenting](#presenting).
+- **More than shapes.** Tables you edit in a grid or fill from a CSV, formulas, code, graphs, and [videos](#videos) that play in the drawing.
+- **Your files stay yours.** Tabs, and plain `.excalidraw` files on your own disk, saved as you draw.
 
 ## Getting Started
 
