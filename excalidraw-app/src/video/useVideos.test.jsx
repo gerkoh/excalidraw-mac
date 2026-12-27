@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import "../test/excalidrawTextStubs";
+
+vi.mock("./videoPlayback", async (original) => ({
+  ...(await original()),
+  togglePlayback: vi.fn(() => true),
+}));
+const { togglePlayback } = await import("./videoPlayback");
+const { default: useVideos } = await import("./useVideos");
+const { insertVideo } = await import("./videoScene");
+
+const view = {
+  scrollX: 0,
+  scrollY: 0,
+  zoom: { value: 2 },
+  offsetLeft: 100,
+  offsetTop: 50,
+  width: 1000,
+  height: 600,
+};
+// a video 400 by 200 with its top-left at (10, 20) in the drawing
+const { element: video } = insertVideo(
+  [],
+  view,
+  { link: "file:///d/a.mov" },
+  { width: 400, height: 200 },
+  { x: 10, y: 20 },
+);
+// its middle on screen: (10 + 200) * 2 + 100, (20 + 100) * 2 + 50
+const middle = { clientX: 520, clientY: 290 };
+
+let elements;
+const api = {
+  getAppState: () => view,
+  getSceneElements: () => elements,
+  getSceneElementsIncludingDeleted: () => elements,
+  updateScene: vi.fn(),
+  setToast: vi.fn(),
+};
+
+function Pane() {
+  const videos = useVideos({ api, active: true, shown: true, drawingPath: null, autoplay: false });
+  return (
+    <div
+      data-testid="pane"
+      onPointerDownCapture={videos.onPointerDownCapture}
+      onClickCapture={videos.onClickCapture}
+    >
+      <canvas />
+      <div className="video-embed__actions">
+        <button type="button">Locate…</button>
+      </div>
+    </div>
+  );
+}
+
+const press = (target, down, up = down) => {
+  fireEvent.pointerDown(target, down);
+  fireEvent.click(target, up);
+};
+
+beforeEach(() => {
+  elements = [video];
+  window.electronAPI = { onMenuInsertVideo: () => () => {} };
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("useVideos: clicks on a video", () => {
+  it("plays a video on one click on its play button, at any zoom", () => {
+    const { container } = render(<Pane />);
+    press(container.querySelector("canvas"), middle);
+    expect(togglePlayback).toHaveBeenCalledWith(video.id);
+  });
+
+  it("leaves alone a click elsewhere on the video, a drag, and a video that takes its own clicks", () => {
+    const { container, getByTestId } = render(<Pane />);
+    const canvas = container.querySelector("canvas");
+    // its bottom-left corner, where a click selects it
+    press(canvas, { clientX: 130, clientY: 440 });
+    // pressed on the button and let go somewhere else: it was moved
+    press(canvas, middle, { clientX: 560, clientY: 290 });
+    // not the canvas: the video is in use and has the click itself
+    press(getByTestId("pane"), middle);
+    expect(togglePlayback).not.toHaveBeenCalled();
+  });
+
+  it("plays the top video where two overlap, and skips one that is turned", () => {
+    const above = { ...video, id: "above" };
+    elements = [video, above];
+    const { container } = render(<Pane />);
+    press(container.querySelector("canvas"), middle);
+    expect(togglePlayback).toHaveBeenCalledWith("above");
+
+    togglePlayback.mockClear();
+    elements = [video, { ...above, angle: 1 }];
+    press(container.querySelector("canvas"), middle);
+    expect(togglePlayback).toHaveBeenCalledWith(video.id);
+  });
+
+  it("passes a click on to the button it is over in the note of a video that can't be shown", () => {
+    const { container, getByText } = render(<Pane />);
+    const button = getByText("Locate…");
+    button.getBoundingClientRect = () => ({ left: 500, right: 560, top: 280, bottom: 300 });
+    const clicked = vi.fn();
+    button.addEventListener("click", clicked);
+    press(container.querySelector("canvas"), middle);
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(togglePlayback).not.toHaveBeenCalled();
+  });
+});

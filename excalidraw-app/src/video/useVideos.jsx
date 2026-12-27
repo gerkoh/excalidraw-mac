@@ -85,7 +85,8 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
     if (hasFiles(event)) event.preventDefault();
   }, []);
 
-  // A click on the play button drawn over a video plays it, first time. Excalidraw on its own
+  // A click on the play button drawn over a video plays it, first time, and so does a click on
+  // a button in the note of a video that can't be shown. Excalidraw on its own
   // wants one click in the middle of an embed to make it usable and a second to use it, and
   // shows nothing in between. A press that became a drag is a move, not a click.
   const pressRef = useRef(null);
@@ -98,6 +99,21 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
       // only on the drawing itself: a video already in use takes its own clicks
       if (!api || !press || event.target?.tagName !== "CANVAS") return;
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4) return;
+      // Locate… and Open in Player, on a video that can't be shown: they lie under the canvas
+      // until Excalidraw makes the embed usable, so the click is passed on to the one it is over
+      const pane = event.currentTarget;
+      for (const button of pane?.querySelectorAll?.(".video-embed__actions button") ?? []) {
+        const box = button.getBoundingClientRect();
+        if (
+          event.clientX >= box.left &&
+          event.clientX <= box.right &&
+          event.clientY >= box.top &&
+          event.clientY <= box.bottom
+        ) {
+          button.click();
+          return;
+        }
+      }
       const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = api.getAppState();
       const x = (event.clientX - offsetLeft) / zoom.value - scrollX;
       const y = (event.clientY - offsetTop) / zoom.value - scrollY;
