@@ -4,9 +4,6 @@ import { playButtonSize, registerPlayer } from "./videoPlayback";
 import "./VideoEmbed.css";
 
 // Why a video's box shows words instead of the video.
-// how long a pause waits to see whether it was the start of a seek
-const SCRUB_MS = 120;
-
 export const VIDEO_PROBLEMS = {
   missing: "Video not found",
   unreadable: "The app isn't allowed to read this video",
@@ -40,6 +37,9 @@ const VideoEmbed = memo(function VideoEmbed({
   const videoRef = useRef(null);
   // drawn over a video that isn't playing: a click on it plays (see useVideos)
   const [paused, setPaused] = useState(true);
+  // Not played yet, or played to its end: the only times the play button sits over the picture.
+  // A video paused part-way shows its frame clear, as the timeline is dragged over it too.
+  const [unstarted, setUnstarted] = useState(true);
   // A mark that swells and fades in the middle of the video each time it is played or paused,
   // so a click visibly did something. { kind: "play" | "pause", count }, or null.
   const [flash, setFlash] = useState(null);
@@ -130,39 +130,25 @@ const VideoEmbed = memo(function VideoEmbed({
     if (!playing || !video) return undefined;
     const unregister = registerPlayer(id, video);
     const sync = () => setPaused(video.paused || video.ended);
-    const show = (kind) => setFlash((last) => ({ kind, count: (last?.count ?? 0) + 1 }));
-    // Dragging or clicking the timeline of a playing video pauses it, seeks, and plays it again:
-    // that is the player moving, not the user pausing and playing. A pause is held back for a
-    // moment, and dropped with the play that follows it if a seek comes first.
-    let heldPause = null;
-    let scrubbing = false;
+    // The play button is answered once, as it is pressed: a mark swells and fades where it was.
+    // After that the picture is left clear, however the video is paused, played or moved along.
+    let fresh = true;
     const mark = (event) => {
       sync();
-      if (event.type === "seeking") {
-        if (heldPause === null) return;
-        clearTimeout(heldPause);
-        heldPause = null;
-        scrubbing = true;
-      } else if (event.type === "pause") {
-        clearTimeout(heldPause);
-        heldPause = setTimeout(() => {
-          heldPause = null;
-          // the end of the video is not something the user did
-          if (!video.ended) show("pause");
-        }, SCRUB_MS);
-      } else if (event.type === "play") {
-        if (!scrubbing) show("play");
-        scrubbing = false;
-      } else {
-        scrubbing = false;
+      if (event.type === "play") {
+        if (fresh) setFlash((last) => ({ kind: "play", count: (last?.count ?? 0) + 1 }));
+        fresh = false;
+        setUnstarted(false);
+      } else if (event.type === "ended") {
+        fresh = true;
+        setUnstarted(true);
       }
     };
-    const events = ["play", "pause", "ended", "seeking"];
+    const events = ["play", "pause", "ended"];
     for (const event of events) video.addEventListener(event, mark);
     sync();
     return () => {
       unregister();
-      clearTimeout(heldPause);
       for (const event of events) video.removeEventListener(event, mark);
     };
   }, [id, playing, look]);
@@ -224,14 +210,11 @@ const VideoEmbed = memo(function VideoEmbed({
           aria-hidden="true"
         >
           <svg viewBox="0 0 24 24" width="55%" height="55%">
-            <path
-              d={flash.kind === "play" ? "M8 5v14l11-7z" : "M6 5h4v14H6zM14 5h4v14h-4z"}
-              fill="currentColor"
-            />
+            <path d="M8 5v14l11-7z" fill="currentColor" />
           </svg>
         </span>
       )}
-      {paused && (
+      {paused && unstarted && (
         <span
           className="video-embed__play"
           style={{ width: button, height: button }}

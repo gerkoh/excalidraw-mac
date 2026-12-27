@@ -121,67 +121,39 @@ describe("VideoEmbed", () => {
     expect(playbackOf("v1")).toEqual({ at: 7.3, length: 30, playing: true });
 
     Object.defineProperty(video, "paused", { value: true, configurable: true });
+    // paused part-way, the picture is left clear
     fireEvent.pause(video);
+    expect(button()).toBeNull();
+    // played to its end, the button is back
+    fireEvent.ended(video);
     expect(button()).not.toBeNull();
 
     cleanup();
     expect(playbackOf("v1")).toBeNull();
   });
 
-  it("answers a play or a pause with a mark that swells and goes, and not the video's own end", async () => {
+  it("answers the first play with a mark that swells and goes, and nothing after it", async () => {
     const { container } = await show({ width: 720, height: 405 });
     const video = container.querySelector("video");
     const flash = () => container.querySelector(".video-embed__flash");
-    // nothing until the user does something
     expect(flash()).toBeNull();
-
     vi.useFakeTimers();
     try {
       fireEvent.play(video);
-      expect(flash().dataset.kind).toBe("play");
-      const first = flash();
-      fireEvent.pause(video);
-      act(() => vi.advanceTimersByTime(150));
-      expect(flash().dataset.kind).toBe("pause");
-      // a new mark each time, so it runs again from the start
-      expect(flash()).not.toBe(first);
-      fireEvent.play(video);
+      expect(flash()).not.toBeNull();
       act(() => vi.advanceTimersByTime(600));
       expect(flash()).toBeNull();
-
+      // paused, moved along the timeline and played again: the picture stays clear
+      fireEvent.pause(video);
+      expect(flash()).toBeNull();
+      fireEvent.seeking(video);
+      fireEvent.play(video);
+      expect(flash()).toBeNull();
+      // from its end, the play button is pressed again
       fireEvent.ended(video);
-      act(() => vi.advanceTimersByTime(150));
       expect(flash()).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("shows no mark for the pause and play the player makes around a seek", async () => {
-    const { container } = await show({ width: 720, height: 405 });
-    const video = container.querySelector("video");
-    const flash = () => container.querySelector(".video-embed__flash");
-    vi.useFakeTimers();
-    try {
       fireEvent.play(video);
-      act(() => vi.advanceTimersByTime(700));
-      expect(flash()).toBeNull();
-      // the timeline of a playing video is dragged: paused, moved, played again
-      fireEvent.pause(video);
-      fireEvent.seeking(video);
-      act(() => vi.advanceTimersByTime(400));
-      fireEvent.seeking(video);
-      fireEvent.play(video);
-      act(() => vi.advanceTimersByTime(150));
-      expect(flash()).toBeNull();
-      // a pause the user makes after that is marked again
-      fireEvent.pause(video);
-      act(() => vi.advanceTimersByTime(150));
-      expect(flash().dataset.kind).toBe("pause");
-      // and so is the play after a seek made while paused
-      fireEvent.seeking(video);
-      fireEvent.play(video);
-      expect(flash().dataset.kind).toBe("play");
+      expect(flash()).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }
