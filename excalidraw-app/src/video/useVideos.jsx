@@ -155,8 +155,20 @@ export default function useVideos({ api, active, shown, drawingPath, autoplay })
         });
       }, 0);
     };
+    // Escape leaves full screen, as on any player. The app does not do that by itself: the key
+    // goes to the page, where without this only the drawing would hear it.
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape" || !document.fullscreenElement?.dataset?.videoId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      document.exitFullscreen()?.catch?.(() => {});
+    };
     document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
   }, [api]);
 
   // A double-click anywhere on a video shows it full screen, as on any player, whether or not

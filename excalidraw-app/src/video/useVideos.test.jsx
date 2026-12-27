@@ -180,4 +180,34 @@ describe("useVideos: back from full screen", () => {
       vi.useRealTimers();
     }
   });
+
+  it("leaves full screen on Escape, and only when it is a video that is full screen", () => {
+    document.exitFullscreen = vi.fn(async () => {});
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    try {
+      render(<Pane />);
+      const player = document.createElement("video");
+      player.dataset.videoId = video.id;
+      fullscreen(player);
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(document.exitFullscreen).toHaveBeenCalledTimes(1);
+      // the drawing doesn't also take it, to drop its selection
+      expect(heard).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: "a" });
+      expect(document.exitFullscreen).toHaveBeenCalledTimes(1);
+
+      // nothing full screen, or something that isn't a video: Escape is the drawing's
+      fullscreen(null);
+      fireEvent.keyDown(window, { key: "Escape" });
+      fullscreen(document.createElement("div"));
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(document.exitFullscreen).toHaveBeenCalledTimes(1);
+      expect(heard).toHaveBeenCalledTimes(3);
+    } finally {
+      fullscreen(null);
+      window.removeEventListener("keydown", heard);
+      delete document.exitFullscreen;
+    }
+  });
 });
