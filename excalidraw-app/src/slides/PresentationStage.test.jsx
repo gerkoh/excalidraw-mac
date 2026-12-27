@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { linkToElement } from "./links";
 import PresentationStage from "./PresentationStage";
+import { registerPlayer } from "../video/videoPlayback";
 
 const frame = (id, x, extra = {}) => ({
   id,
@@ -162,6 +163,44 @@ describe("PresentationStage", () => {
     expect(count()).toBe("1 / 3");
     fireEvent.click(stage);
     expect(count()).toBe("2 / 3");
+  });
+
+  it("plays or pauses a video on a click over it, instead of going on to the next slide", () => {
+    const video = {
+      id: "clip",
+      type: "embeddable",
+      frameId: "a",
+      x: 100,
+      y: 100,
+      width: 400,
+      height: 200,
+      link: "file:///d/take.mov",
+    };
+    const { api } = setup([frame("a", 0), video, frame("b", 1000)]);
+    const stage = document.querySelector(".stage");
+    const at = (x, y) => ({
+      clientX: (x + api.state.scrollX) * api.state.zoom.value,
+      clientY: (y + api.state.scrollY) * api.state.zoom.value,
+    });
+    const count = () => document.querySelector(".stage-count").textContent;
+    const player = { paused: true, ended: false, play: vi.fn(async () => {}), pause: vi.fn() };
+    const unregister = registerPlayer("clip", player);
+    try {
+      // a hand over the video, and a click there plays it: the show stays where it is
+      fireEvent.pointerMove(stage, at(300, 200));
+      expect(stage.hasAttribute("data-link")).toBe(true);
+      fireEvent.click(stage, at(300, 200));
+      expect(player.play).toHaveBeenCalledTimes(1);
+      expect(count()).toBe("1 / 2");
+      // beside the video a click goes on as usual
+      fireEvent.pointerMove(stage, at(700, 400));
+      expect(stage.hasAttribute("data-link")).toBe(false);
+      fireEvent.click(stage, at(700, 400));
+      expect(player.play).toHaveBeenCalledTimes(1);
+      expect(count()).toBe("2 / 2");
+    } finally {
+      unregister();
+    }
   });
 
   it("follows a link on a click, also to a slide left out of the show", () => {

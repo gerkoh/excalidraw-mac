@@ -181,7 +181,9 @@ const VideoEmbed = memo(function VideoEmbed({
         ref={videoRef}
         className="video-embed"
         data-video-id={id}
-        src={found.url}
+        // a new address each look: a file that was unfinished or replaced is read afresh,
+        // not answered from what was fetched before
+        src={look ? `${found.url}?look=${look}` : found.url}
         controls
         playsInline
         preload="metadata"

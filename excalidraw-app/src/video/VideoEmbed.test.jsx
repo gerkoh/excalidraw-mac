@@ -243,12 +243,12 @@ describe("VideoEmbed", () => {
     fireEvent.click(screen.getByText("Locate…"));
     expect(onLocate).toHaveBeenCalledWith("v1");
 
-    // the file was put back while the user was in Finder
+    // the file was put back while the user was in Finder: read afresh, not from before
     window.electronAPI.locateVideo.mockResolvedValue(found);
     await act(async () => {
       window.dispatchEvent(new window.Event("focus"));
     });
-    expect(container.querySelector("video").src).toBe(found.url);
+    expect(container.querySelector("video").src).toBe(`${found.url}?look=1`);
   });
 
   it("notices a playing video's file was deleted when the user comes back, and leaves one that wasn't", async () => {

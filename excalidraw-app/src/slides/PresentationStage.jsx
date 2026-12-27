@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { CaptureUpdateAction, hashElementsVersion } from "@excalidraw/excalidraw";
 import { playableSlides, slidesOf, startIndex } from "./slideModel";
 import { linkAt, linkedSlideId } from "./links";
+import { isVideo } from "../video/videoScene";
+import { togglePlayback } from "../video/videoPlayback";
 import { drawTransition, planTransition, playTransition } from "./transition";
 import {
   GLIDE_MS,
@@ -226,6 +228,31 @@ export default function PresentationStage({
       return true;
     },
     [moveTo],
+  );
+
+  // The video under the pointer, if any: its id. A click on one plays or pauses it, where a
+  // click anywhere else goes on to the next slide.
+  const videoUnder = useCallback(
+    (pointer) => {
+      const { camera } = live.current;
+      if (!camera || !pointer) return null;
+      const { x, y } = pointAt(camera, size(), pointer);
+      const elements = api.getSceneElements();
+      for (let i = elements.length - 1; i >= 0; i -= 1) {
+        const element = elements[i];
+        if (
+          isVideo(element) &&
+          x >= element.x &&
+          x <= element.x + element.width &&
+          y >= element.y &&
+          y <= element.y + element.height
+        ) {
+          return element.id;
+        }
+      }
+      return null;
+    },
+    [api, size],
   );
 
   // What the element under the pointer links to, if anything: its id.
@@ -557,7 +584,10 @@ export default function PresentationStage({
     const held = drag.current;
     // a hand over what can be clicked to go somewhere
     if (!held)
-      rootRef.current.toggleAttribute("data-link", linkUnder(live.current.pointer) !== null);
+      rootRef.current.toggleAttribute(
+        "data-link",
+        linkUnder(live.current.pointer) !== null || videoUnder(live.current.pointer) !== null,
+      );
     if (!held) return;
     const dx = event.clientX - held.x;
     const dy = event.clientY - held.y;
@@ -603,6 +633,7 @@ export default function PresentationStage({
         if (blank) setBlank(false);
         else if (barRef.current.contains(event.target) || wasDrag) return;
         else if (!event.altKey && follow(linkUnder(live.current.pointer) ?? "")) return;
+        else if (!event.altKey && togglePlayback(videoUnder(live.current.pointer) ?? "")) return;
         else if (zoomedIn()) resetZoom();
         else if (event.altKey) {
           const box = rootRef.current.getBoundingClientRect();
