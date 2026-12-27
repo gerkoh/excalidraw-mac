@@ -18,6 +18,7 @@ const {
 const { TOOLS, toToolResult, toToolError } = require("./tools.cjs");
 const { createServer, preferencesGiver, readPreferences } = require("./server.cjs");
 const { MAX_IMAGE_FILE_BYTES, readImageFile, sniffImageType } = require("./imageFile.cjs");
+const { resolveVideoFile } = require("./videoFile.cjs");
 const {
   MAX_TABLE_FILE_BYTES,
   makeTablePager,
@@ -385,6 +386,45 @@ describe("tools", () => {
       mimeType: "image/png",
     });
     expect(read).toHaveBeenCalledWith("/s/a.png");
+  });
+
+  it("insert_video needs a path, and sends the app the full path of a file that is a video", () => {
+    const tool = TOOLS.find((candidate) => candidate.name === "insert_video");
+    const schema = tool.inputSchema.strict();
+    expect(schema.safeParse({ description: "a run" }).success).toBe(false);
+    // a video is linked, never sent
+    expect(schema.safeParse({ path: "/s/a.mov", data: "AAAA" }).success).toBe(false);
+    const full = {
+      path: "out/a.mov",
+      description: "Checkout after the fix",
+      copy: false,
+      x: 1,
+      y: 2,
+      width: 640,
+      frameId: "slide-1",
+    };
+    expect(schema.parse(full)).toEqual(full);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcpv-"));
+    try {
+      fs.mkdirSync(path.join(dir, "out"));
+      const video = path.join(dir, "out", "a.mov");
+      fs.writeFileSync(video, Buffer.from("\0\0\0\x14ftypqt  and the rest", "latin1"));
+      const notes = path.join(dir, "notes.mov");
+      fs.writeFileSync(notes, "words");
+      fs.writeFileSync(path.join(dir, "a.txt"), "words");
+      const resolve = (given) => resolveVideoFile(given, { cwd: dir, home: dir });
+      // the agent's own folder, and its home
+      expect(tool.prepare({ path: "out/a.mov", x: 5 }, resolve)).toEqual({ path: video, x: 5 });
+      expect(resolve("~/out/a.mov")).toEqual({ path: video });
+      expect(() => resolve("")).toThrow(/path is needed/);
+      expect(() => resolve("out/none.mov")).toThrow(`No file at ${dir}/out/none.mov.`);
+      expect(() => resolve("out")).toThrow(/is not a file/);
+      expect(() => resolve("a.txt")).toThrow(/is not an MP4, MOV, M4V or WebM video\./);
+      expect(() => resolve("notes.mov")).toThrow(/may still be recording/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("update_elements takes a picture's description and source", () => {

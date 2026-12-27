@@ -1,5 +1,6 @@
 import dagre from "@dagrejs/dagre";
 import { linkedId, linkToElement } from "../slides/links";
+import { isVideo, videoPath } from "../video/videoScene";
 import {
   FONT_FAMILY,
   convertToExcalidrawElements,
@@ -89,6 +90,12 @@ export const summarizeElements = (elements) => {
         const note = element.type === "image" ? element.customData?.image : undefined;
         if (typeof note?.description === "string") summary.description = note.description;
         if (typeof note?.source === "string") summary.source = note.source;
+        // a video file the drawing links to, from insert_video or dropped in by the user
+        if (isVideo(element)) {
+          summary.video = videoPath(element);
+          const video = element.customData?.video;
+          if (typeof video?.description === "string") summary.description = video.description;
+        }
         const label = labelOf(element);
         if (label !== undefined) summary.label = label;
         // a frame's title, which add_elements also takes as its label

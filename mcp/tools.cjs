@@ -1,6 +1,7 @@
 const z = require("zod/v4");
 const { readImageFile } = require("./imageFile.cjs");
 const { prepareTable } = require("./tableFile.cjs");
+const { resolveVideoFile } = require("./videoFile.cjs");
 
 // The tools an assistant sees. Each one forwards to the running app; the app checks everything
 // again, so these schemas are for an assistant's benefit (clear inputs) as much as for safety.
@@ -1026,6 +1027,59 @@ const TOOLS = [
         .optional()
         .describe(
           "Width on the canvas; the height follows the picture's shape. By default its own " +
+            "size, shrunk to fit 720 by 720.",
+        ),
+      frameId: onSlideId,
+    }),
+  },
+  {
+    name: "insert_video",
+    description:
+      "Put a video file on the canvas for the user to watch: a screen recording of what you " +
+      "built, a test run, a demo. Pass the path of an MP4, MOV, M4V or WebM file of any size. " +
+      "The drawing only links to the video. By default the file is first copied into the " +
+      "user's drawings folder, under excalidraw-videos/<drawing name>/, and the link is to that " +
+      "copy, so your own file can be deleted afterwards; `path` in the reply is where it is. " +
+      "Nothing is overwritten: a different video with a taken name gets -1, -2, ... With " +
+      "`copy: false` the link is to the file where it is, which then must stay there. The " +
+      "user plays it in the app (it starts by itself if they turned that on). Always give " +
+      "`description`: read_drawing_json lists it with the path, which is how you or another " +
+      "agent later know what the video shows; you cannot watch it, and view_drawing_image " +
+      "shows only its box. To compare versions, insert each recording and label it with " +
+      "add_elements. Without x/y it goes in the middle of the user's view, or with `frameId` " +
+      "under what that slide holds. Move, resize or delete it afterwards like any element " +
+      "(deleting it leaves the file). Each call is one undo step.",
+    // the bridge works out which file is meant; the app is sent its full path
+    prepare: ({ path, ...rest }, resolve = resolveVideoFile) => ({ ...rest, ...resolve(path) }),
+    inputSchema: z.object({
+      tabId,
+      path: z
+        .string()
+        .min(1)
+        .describe(
+          "Path of the video file: absolute, starting with ~/, or relative to your folder.",
+        ),
+      description: z
+        .string()
+        .max(500)
+        .optional()
+        .describe('What the video shows, e.g. "Checkout flow after the fix, 40 s".'),
+      copy: z
+        .boolean()
+        .optional()
+        .describe(
+          "false links to the file where it is instead of copying it into the user's " +
+            "drawings folder. Default true.",
+        ),
+      x: z.number().optional().describe("Left edge."),
+      y: z.number().optional().describe("Top edge."),
+      width: z
+        .number()
+        .min(64)
+        .max(4000)
+        .optional()
+        .describe(
+          "Width on the canvas; the height follows the video's shape. By default its own " +
             "size, shrunk to fit 720 by 720.",
         ),
       frameId: onSlideId,

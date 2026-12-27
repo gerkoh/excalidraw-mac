@@ -23,6 +23,7 @@ const MCP_METHODS = [
   "plot_graph",
   "insert_code",
   "insert_image",
+  "insert_video",
   "insert_table",
   "new_tab",
   "close_tab",
@@ -53,6 +54,7 @@ const createRendererRouter = ({
   grantAccess = () => {},
   writeExport,
   pickSavePath,
+  prepareVideo,
   onSaved = () => {},
   timeoutMs = RENDERER_TIMEOUT_MS,
 }) => {
@@ -195,7 +197,24 @@ const createRendererRouter = ({
       const { fileName, ...rest } = forwarded;
       forwarded = { ...rest, filePath: await pickSavePath(fileName) };
     }
+    // Main checks the file and copies it next to the user's drawings (electron/videoFile.js);
+    // the window is given where it ended up, and links to that.
+    let video;
+    if (method === "insert_video") {
+      const { tabs } = await ask(win, "list_tabs", {}, client);
+      const tab = tabs.find((each) =>
+        forwarded.tabId === undefined || forwarded.tabId === null
+          ? each.active
+          : each.tabId === forwarded.tabId,
+      );
+      if (!tab) throw new Error(`No tab with id "${params.tabId}". Call list_tabs first.`);
+      const { copy = true, ...rest } = forwarded;
+      video = await prepareVideo({ path: rest.path, drawingPath: tab.filePath, copy });
+      // the tab that was looked up, whichever one is active by the time the window answers
+      forwarded = { ...rest, tabId: tab.tabId, path: video.path };
+    }
     const result = await ask(win, method, forwarded, client);
+    if (video) return globalize(win, { ...result, copied: video.copied });
 
     // The window renders the image; only main writes files (see electron/mcpExport.js).
     if (method === "export_image") {

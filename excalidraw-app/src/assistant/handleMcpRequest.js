@@ -43,6 +43,9 @@ import {
   updateElements,
 } from "./sceneOps";
 import { displaySize, imageNote, loadImage } from "./imageInsert";
+import { fileLink } from "../../../shared/videoLink.mjs";
+import { probeVideo } from "../video/probeVideo";
+import { FALLBACK_VIDEO_SIZE, insertVideo } from "../video/videoScene";
 import { describeSelection, describeView, idsInView, selectionScopeIds } from "./selection";
 
 // Runs one request from an assistant (relayed by main over IPC) against this window's tabs.
@@ -94,7 +97,7 @@ const onSlide = ({ frameId, replace, x, y }) =>
 // Puts a new or redrawn formula, graph or code block into the scene as one undo step.
 // With `on`, a new one goes on that slide: where x/y say, or else under what the slide holds.
 const placeMathImage = (ctx, api, tab, result, on) => {
-  api.addFiles([result.file]);
+  if (result.file) api.addFiles([result.file]);
   const placed =
     on?.frameId === undefined
       ? result.elements
@@ -121,6 +124,25 @@ const placeMathImage = (ctx, api, tab, result, on) => {
 const inViewOf = (api, ids) => {
   const seen = new Set(idsInView(api.getSceneElements(), api.getAppState()));
   return { inView: ids.some((id) => seen.has(id)) };
+};
+
+// A video whose file has gone says so, so an assistant doesn't point the user at an empty box.
+const markMissingVideos = async (ctx, elements, summaries, drawingFile) => {
+  const locate = ctx.locateVideo ?? window.electronAPI?.locateVideo;
+  if (!locate) return;
+  await Promise.all(
+    summaries
+      .filter((summary) => summary.video)
+      .map(async (summary) => {
+        const located = await locate({
+          link: fileLink(summary.video),
+          relativePath: elements.find((element) => element.id === summary.id)?.customData?.video
+            ?.relativePath,
+          drawingPath: drawingFile ?? undefined,
+        }).catch(() => null);
+        if (located && located.status !== "ok") summary.videoMissing = true;
+      }),
+  );
 };
 
 const resolveTab = (ctx, tabId) => {
@@ -472,6 +494,7 @@ const handlers = {
     const elements = api.getSceneElementsIncludingDeleted();
     const appState = api.getAppState();
     const summaries = summarizeElements(elements);
+    await markMissingVideos(ctx, elements, summaries, drawingPath(tab.filePath ?? null));
     // The slide on screen while presenting, or picked in the Slides panel: "this slide", when
     // nothing on the canvas is selected.
     const panelSlide = summaries.find(
@@ -893,6 +916,40 @@ const handlers = {
       // the picture's own size in pixels, which says how far it can be enlarged and stay sharp
       pixels: stored,
       ...note,
+    };
+  },
+
+  // Main has checked the file and copied it next to the user's drawings (electron/videoFile.js);
+  // `path` is where it now is. The drawing links to it and never holds the video.
+  insert_video: async (ctx, { tabId, path, description, x, y, width, frameId } = {}) => {
+    const { tab } = resolveTab(ctx, tabId);
+    const api = await ctx.waitForApi(tab.id);
+    if (typeof path !== "string" || path === "") throw new Error("No video path given.");
+    const located = await (ctx.locateVideo ?? window.electronAPI.locateVideo)({
+      link: fileLink(path),
+      drawingPath: drawingPath(tab.filePath ?? null) ?? undefined,
+    });
+    if (located.status !== "ok") throw new Error(`${path} is not a video the app can read.`);
+    // null for a format the app can't play: it is still put in, and the reply says so
+    const own = await (ctx.probeVideo ?? probeVideo)(located.url);
+    if (frameId !== undefined) await makeRoomForSlideData(ctx, tab.id);
+    const result = insertVideo(
+      api.getSceneElementsIncludingDeleted(),
+      api.getAppState(),
+      { link: located.link, relativePath: located.relativePath, description },
+      displaySize(own ?? FALLBACK_VIDEO_SIZE, width),
+      { x, y },
+    );
+    return {
+      ...placeMathImage(ctx, api, tab, result, onSlide({ frameId, x, y })),
+      path: located.path,
+      ...(own
+        ? { pixels: { width: own.width, height: own.height }, seconds: own.seconds }
+        : {
+            playable: false,
+            note: "The app could not read this video, so it may not play for the user. H.264 in an MP4 or MOV always plays: convert it and insert that.",
+          }),
+      ...(description && { description }),
     };
   },
 

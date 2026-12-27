@@ -677,6 +677,131 @@ const checkFeatures = async (tabId, { evaluate, send }) => {
     assert(saved.dataURL.startsWith("data:image/png;base64,"), saved.dataURL.slice(0, 40));
     return `${Math.round(saved.dataURL.length / 1024)} KB kept`;
   });
+  await check(
+    "links a video file through the bridge: copied, played, sought, and missed when gone",
+    async () => {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-video-"));
+      const file = path.join(folder, "run 1.mp4");
+      fs.copyFileSync(path.join(repoRoot, "docs/demo.mp4"), file);
+      const notVideo = path.join(folder, "notes.mov");
+      fs.writeFileSync(notVideo, "words, not a video");
+      const call = (id, name, args) => ({
+        id,
+        method: "tools/call",
+        params: { name, arguments: args },
+      });
+      const replies = await askBridge(
+        [
+          {
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2025-06-18",
+              capabilities: {},
+              clientInfo: { name: "smoke", version: "1" },
+            },
+          },
+          { method: "notifications/initialized" },
+          call(2, "insert_video", { tabId, path: notVideo }),
+          call(3, "insert_video", {
+            tabId,
+            path: file,
+            description: "Smoke recording",
+            x: 0,
+            y: 2400,
+            width: 480,
+          }),
+        ],
+        3,
+      );
+      fs.rmSync(folder, { recursive: true });
+      assert(replies.get(2).result.isError, "a file that isn't a video was not refused");
+      const reply = replies.get(3).result;
+      assert(reply && !reply.isError, JSON.stringify(replies.get(3)));
+      const placed = JSON.parse(reply.content[0].text);
+      // the agent's file is gone; the drawing links to the copy in the drawings folder, in a
+      // folder named after the drawing
+      const { filePath } = (await ask("list_tabs")).tabs.find((tab) => tab.tabId === tabId);
+      const copy = path.join(
+        saves,
+        "excalidraw-videos",
+        path.basename(filePath, ".excalidraw"),
+        "run 1.mp4",
+      );
+      assert(placed.path === copy && placed.copied === true, JSON.stringify(placed));
+      assert(fs.statSync(copy).size === fs.statSync(path.join(repoRoot, "docs/demo.mp4")).size);
+      assert(placed.pixels?.width > 0 && placed.seconds > 0, JSON.stringify(placed));
+      assert(placed.width === 480, JSON.stringify(placed));
+
+      await ask("fit_view", { tabId, ids: [placed.id] });
+      const played = await until("the video to play", () =>
+        evaluate(`
+        const video = document.querySelector("video.video-embed");
+        if (!video || video.readyState < 1) return null;
+        // a place late in the file, which only a range request reaches
+        const target = video.duration * 0.8;
+        if (Math.abs(video.currentTime - target) > 0.5) {
+          await new Promise((resolve) => {
+            video.addEventListener("seeked", resolve, { once: true });
+            video.currentTime = target;
+          });
+        }
+        video.muted = true;
+        await video.play();
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const moved = video.currentTime > target;
+        video.pause();
+        return moved && {
+          src: video.src,
+          width: video.videoWidth,
+          autoplay: video.loop,
+        };
+      `),
+      );
+      assert(played.src.startsWith("excalidraw-video://local/"), played.src);
+      assert(played.width === placed.pixels.width, JSON.stringify(played));
+      // config.json has no videoAutoplay here: a video waits to be played
+      assert(played.autoplay === false, "the video was set to play by itself");
+      // only the link is saved, with where the video is beside... nothing: it is outside the
+      // drawing's folder here, so its full path is all there is
+      await until(
+        "the autosave",
+        () => {
+          const scene = JSON.parse(textOf(filePath));
+          const element = scene.elements.find((candidate) => candidate.id === placed.id);
+          assert(element, `${filePath} doesn't have the video yet`);
+          assert(
+            element.type === "embeddable" && element.link.startsWith("file:///"),
+            element.link,
+          );
+          assert(element.customData.video.description === "Smoke recording");
+          assert(
+            !Object.values(scene.files).some((kept) => kept.mimeType.startsWith("video")),
+            "the video's bytes are in the drawing",
+          );
+          return true;
+        },
+        45000,
+      );
+
+      // the file is deleted: the box says so once the user is back, and a read says so too
+      fs.rmSync(copy);
+      const problem = await until("the missing video's note", () =>
+        evaluate(`
+        window.dispatchEvent(new Event("focus"));
+        return document.querySelector("[data-video-problem]")?.dataset.videoProblem ?? null;
+      `),
+      );
+      assert(problem === "missing", problem);
+      const { elements } = await ask("read_drawing_json", { tabId, ids: [placed.id] });
+      assert(
+        elements[0].video === copy && elements[0].videoMissing === true,
+        JSON.stringify(elements[0]),
+      );
+      await ask("delete_elements", { tabId, ids: [placed.id] });
+      return `${placed.pixels.width}×${placed.pixels.height}, ${placed.seconds} s`;
+    },
+  );
   await check("draws a page of a file's rows, through the bridge", async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-rows-"));
     const file = path.join(folder, "accounts.csv");

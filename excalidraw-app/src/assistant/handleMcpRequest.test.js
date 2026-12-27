@@ -879,6 +879,113 @@ describe("handleMcpRequest", () => {
     });
   });
 
+  describe("insert_video", () => {
+    const located = (filePath, relativePath = null) => ({
+      status: "ok",
+      path: filePath,
+      link: `file://${filePath}`,
+      url: `excalidraw-video://local${filePath}`,
+      relativePath,
+    });
+
+    beforeEach(() => {
+      ctx.locateVideo = vi.fn(async ({ link }) =>
+        located(link.slice("file://".length), "excalidraw-videos/plan/take.mov"),
+      );
+      ctx.probeVideo = vi.fn(async () => ({ width: 1920, height: 1080, seconds: 41.5 }));
+    });
+
+    it("links the video at the given spot as one undo step, and a read lists it", async () => {
+      const result = await handleMcpRequest(ctx, "insert_video", {
+        path: "/d/excalidraw-videos/plan/take.mov",
+        description: "Checkout after the fix",
+        x: 30,
+        y: 40,
+      });
+      expect(ctx.locateVideo).toHaveBeenCalledWith({
+        link: "file:///d/excalidraw-videos/plan/take.mov",
+        drawingPath: "/d/plan.excalidraw",
+      });
+      const api = apis["tab-1"];
+      expect(api.updates).toHaveLength(1);
+      expect(api.updates[0].captureUpdate).toBe("IMMEDIATELY");
+      const [video] = api.updates[0].elements;
+      // its own shape, shrunk to fit 720 by 720
+      expect(video).toMatchObject({
+        id: result.id,
+        type: "embeddable",
+        link: "file:///d/excalidraw-videos/plan/take.mov",
+        x: 30,
+        y: 40,
+        width: 720,
+        height: 405,
+        customData: {
+          video: {
+            relativePath: "excalidraw-videos/plan/take.mov",
+            description: "Checkout after the fix",
+          },
+        },
+      });
+      // nothing of the video is put in the drawing
+      expect(api.addFiles).not.toHaveBeenCalled();
+      expect(ctx.markAssistantEdit).toHaveBeenCalledWith("tab-1", [result.id]);
+      expect(result).toMatchObject({
+        tabId: "tab-1",
+        path: "/d/excalidraw-videos/plan/take.mov",
+        width: 720,
+        height: 405,
+        pixels: { width: 1920, height: 1080 },
+        seconds: 41.5,
+        description: "Checkout after the fix",
+      });
+
+      const read = await handleMcpRequest(ctx, "read_drawing_json");
+      expect(read.elements[0]).toMatchObject({
+        id: result.id,
+        type: "embeddable",
+        video: "/d/excalidraw-videos/plan/take.mov",
+        description: "Checkout after the fix",
+      });
+      expect(read.elements[0].videoMissing).toBeUndefined();
+
+      // the file is deleted afterwards: the next read says so
+      ctx.locateVideo.mockResolvedValue({ status: "missing", path: "/d/x.mov" });
+      const later = await handleMcpRequest(ctx, "read_drawing_json");
+      expect(later.elements[0].videoMissing).toBe(true);
+      expect(ctx.locateVideo).toHaveBeenLastCalledWith({
+        link: "file:///d/excalidraw-videos/plan/take.mov",
+        relativePath: "excalidraw-videos/plan/take.mov",
+        drawingPath: "/d/plan.excalidraw",
+      });
+    });
+
+    it("still inserts a video the app can't read the format of, and warns it may not play", async () => {
+      ctx.probeVideo = vi.fn(async () => null);
+      const result = await handleMcpRequest(ctx, "insert_video", {
+        tabId: "tab-2",
+        path: "/out/prores.mov",
+        width: 320,
+      });
+      expect(result).toMatchObject({ width: 320, height: 180, playable: false });
+      expect(result.note).toMatch(/H\.264/);
+      expect(result.pixels).toBeUndefined();
+      // an Untitled drawing has no folder to look beside
+      expect(ctx.locateVideo).toHaveBeenCalledWith({
+        link: "file:///out/prores.mov",
+        drawingPath: undefined,
+      });
+    });
+
+    it("changes nothing for a file that has gone by the time it is linked", async () => {
+      ctx.locateVideo = vi.fn(async () => ({ status: "missing", path: "/out/a.mov" }));
+      await expect(handleMcpRequest(ctx, "insert_video", { path: "/out/a.mov" })).rejects.toThrow(
+        "/out/a.mov is not a video the app can read.",
+      );
+      await expect(handleMcpRequest(ctx, "insert_video", {})).rejects.toThrow(/No video path/);
+      expect(apis["tab-1"].updates).toHaveLength(0);
+    });
+  });
+
   describe("plot_graph", () => {
     it("plots functions as one undo step, and read_drawing_json shows the graph's source", async () => {
       const result = await handleMcpRequest(ctx, "plot_graph", {

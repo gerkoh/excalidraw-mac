@@ -301,6 +301,67 @@ describe("createRendererRouter", () => {
     expect(windows[0].webContents.send).not.toHaveBeenCalled();
   });
 
+  it("has main check and copy an inserted video, and tells the window where it ended up", async () => {
+    const prepareVideo = vi.fn(async ({ path: source }) => ({
+      path: source.replace("/agent/", "/drawings/excalidraw-videos/plan/"),
+      copied: true,
+    }));
+    const tabs = [
+      { tabId: "tab-1", filePath: null, active: false },
+      { tabId: "tab-2", filePath: "/drawings/plan.excalidraw", active: true },
+    ];
+    windows = [
+      fakeWindow(4, (method, params) =>
+        method === "list_tabs" ? { tabs } : { tabId: params.tabId, id: "v1", path: params.path },
+      ),
+    ];
+    router = createRendererRouter({
+      getWindows: () => windows,
+      getFocusedWindow: () => windows[0],
+      isAllowedPath: () => true,
+      isReadableFile: () => true,
+      prepareVideo,
+      timeoutMs: 50,
+    });
+    router.markReady(4);
+
+    // no tab named: the one the user is looking at, whose file names the folder
+    expect(await router.route("insert_video", { path: "/agent/take.mov", x: 5 })).toEqual({
+      tabId: "w4:tab-2",
+      id: "v1",
+      path: "/drawings/excalidraw-videos/plan/take.mov",
+      copied: true,
+    });
+    expect(prepareVideo).toHaveBeenLastCalledWith({
+      path: "/agent/take.mov",
+      drawingPath: "/drawings/plan.excalidraw",
+      copy: true,
+    });
+    expect(windows[0].webContents.send).toHaveBeenLastCalledWith("mcp-request", {
+      requestId: expect.any(Number),
+      method: "insert_video",
+      params: { tabId: "tab-2", path: "/drawings/excalidraw-videos/plan/take.mov", x: 5 },
+    });
+
+    // an Untitled tab, and a link to the file where it is
+    await router.route("insert_video", { tabId: "w4:tab-1", path: "/agent/b.mov", copy: false });
+    expect(prepareVideo).toHaveBeenLastCalledWith({
+      path: "/agent/b.mov",
+      drawingPath: null,
+      copy: false,
+    });
+
+    // a file main refuses, or a tab that has gone, never reaches the drawing
+    windows[0].webContents.send.mockClear();
+    prepareVideo.mockRejectedValueOnce(new Error("/agent/x.mov is not an MP4"));
+    await expect(router.route("insert_video", { path: "/agent/x.mov" })).rejects.toThrow(/MP4/);
+    await expect(
+      router.route("insert_video", { tabId: "w4:tab-9", path: "/agent/take.mov" }),
+    ).rejects.toThrow(/No tab with id "w4:tab-9"/);
+    const sent = windows[0].webContents.send.mock.calls.map(([, request]) => request.method);
+    expect(sent).toEqual(["list_tabs", "list_tabs"]);
+  });
+
   it("refuses unknown methods, bad tab ids and files it may not open", async () => {
     await expect(router.route("rm_rf")).rejects.toThrow(/Unknown method/);
     await expect(router.route("read_drawing_json", { tabId: "tab-1" })).rejects.toThrow(
