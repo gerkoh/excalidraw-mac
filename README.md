@@ -457,13 +457,13 @@ If no file is open (an untitled drawing), nothing is auto-saved. Use ⌘S to pic
 
 ### Videos
 
-A drawing can show video files: screen recordings, demos, a take of each version of a design. Drag one in from Finder, use **Edit → Insert Video…**, or have an assistant add it (`insert_video`). Click the middle of a video to use its controls, as with any Excalidraw embed.
+A drawing can show video files: screen recordings, demos, a take of each version of a design. Drag one in from Finder, use **Edit → Insert Video…**, or have an assistant add it (`insert_video`).
 
 - **The drawing links to the video; it never holds it.** The `.excalidraw` file stays small and a video can be any size. The element is a normal Excalidraw embed whose link is the file's `file://` path, so it moves, resizes, copies and undoes like anything else.
 - **If the file moves**, its box says "Video not found" with the path it expected and a **Locate…** button. Nothing else in the drawing is affected, and the box fills in again when the file is back (it is checked each time you return to the app). A video kept in the drawing's own folder, or a folder inside it, is also remembered by its place beside the drawing, so moving the whole folder keeps it playing.
 - **Videos an assistant adds** are copied to `excalidraw-videos/<drawing name>/` in your drawings folder (`defaultOpenDir`; the drawing's own folder if that is unset) and the drawing links to the copy. Nothing is overwritten: a different video with a taken name gets `-1`, `-2`, … Videos you add yourself are linked where they are.
 - **Formats:** MP4, MOV, M4V and WebM, with H.264, HEVC, VP8, VP9 or AV1 inside. A file the app can't play (ProRes, for one) says so in its box, with **Open in Player**.
-- **Playing:** click the round play button on a video and it plays, in the window as it is. After that its own controls (pause, the timeline, sound, full screen) take clicks too.
+- **Playing:** click the round play button on a video and it plays, in the window as it is; a mark swells and fades to show the click was taken. After that its own controls (pause, the timeline, sound, full screen) take clicks too. A double-click anywhere on a video shows it full screen, Escape comes back, and it keeps playing both ways. While presenting, a click on a slide's video plays or pauses it instead of going to the next slide.
 - **Showing an assistant what you mean:** pause on the moment and say "this part". An assistant reading the drawing is told where you are in each video (`at`, in seconds), and `view_video_frames` gives it a still of that moment, or a few around it. The stills are taken by the main process; the page itself still can't read a video.
 - **Autoplay** is `videoAutoplay` in `config.json`, off by default. On, a video plays silent and on a loop while it is on screen in the tab you are looking at. Either way a video stops when it leaves the screen, its tab is hidden or the window is minimised.
 - **Exports and excalidraw.com:** a PNG or SVG export (and an assistant's `view_drawing_image`) shows the video's box, not a frame of it, and excalidraw.com shows an empty embed. The file stays a valid `.excalidraw`.
