@@ -2,6 +2,8 @@
 
 [![Demo: in Claude Desktop, Claude draws a web platform's architecture in excalidraw-mac, then explains the selected upload path with a note beside it](docs/demo.webp)](docs/demo.mp4)
 
+[![Demo: Claude builds a four-slide deck about a feature from a results file and a screen recording, the deck is presented and the recording played and paused on its slide, then Claude writes a speaker note for the paused moment](docs/demo-deck.webp)](docs/demo-deck.mp4)
+
 A desktop application for [Excalidraw](https://excalidraw.com/), which auto-saves your drawings to local files.
 
 ## Getting Started
@@ -54,6 +56,17 @@ The demo at the top is a real Claude Desktop session ([full 68 s video](docs/dem
 2. Part of the drawing is selected, and Claude is asked to explain it. Claude reads the selection,
    outlines it, and adds a numbered note beside it.
 3. ⌘Z removes Claude's note and ⇧⌘Z brings it back.
+
+The second demo is also a real Claude Desktop session, cut down to 40 s with the waiting taken
+out and captions added ([video](docs/demo-deck.mp4)). The aim is to present a feature at a review:
+
+1. One prompt asks for a short deck, naming a CSV of test results and a screen recording. Claude
+   watches the recording, then builds four slides: what the feature is for, how it works, the
+   results as a table, and the recording as the demo slide.
+2. The deck is presented in the window. A click on the recording plays it on its slide, and
+   another pauses it.
+3. Claude is asked for a speaker note about the paused moment. It reads where the video is paused,
+   looks at that frame, and writes the note under the slide.
 
 How it fits together, drawn by Claude in the app:
 
