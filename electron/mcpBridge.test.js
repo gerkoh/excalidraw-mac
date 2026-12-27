@@ -335,7 +335,6 @@ describe("createRendererRouter", () => {
     expect(prepareVideo).toHaveBeenLastCalledWith({
       path: "/agent/take.mov",
       drawingPath: "/drawings/plan.excalidraw",
-      copy: true,
     });
     expect(windows[0].webContents.send).toHaveBeenLastCalledWith("mcp-request", {
       requestId: expect.any(Number),
@@ -343,13 +342,9 @@ describe("createRendererRouter", () => {
       params: { tabId: "tab-2", path: "/drawings/excalidraw-videos/plan/take.mov", x: 5 },
     });
 
-    // an Untitled tab, and a link to the file where it is
-    await router.route("insert_video", { tabId: "w4:tab-1", path: "/agent/b.mov", copy: false });
-    expect(prepareVideo).toHaveBeenLastCalledWith({
-      path: "/agent/b.mov",
-      drawingPath: null,
-      copy: false,
-    });
+    // an Untitled tab has no file to name the folder after
+    await router.route("insert_video", { tabId: "w4:tab-1", path: "/agent/b.mov" });
+    expect(prepareVideo).toHaveBeenLastCalledWith({ path: "/agent/b.mov", drawingPath: null });
 
     // a file main refuses, or a tab that has gone, never reaches the drawing
     windows[0].webContents.send.mockClear();

@@ -210,10 +210,9 @@ const createRendererRouter = ({
           : each.tabId === forwarded.tabId,
       );
       if (!tab) throw new Error(`No tab with id "${params.tabId}". Call list_tabs first.`);
-      const { copy = true, ...rest } = forwarded;
-      video = await prepareVideo({ path: rest.path, drawingPath: tab.filePath, copy });
+      video = await prepareVideo({ path: forwarded.path, drawingPath: tab.filePath });
       // the tab that was looked up, whichever one is active by the time the window answers
-      forwarded = { ...rest, tabId: tab.tabId, path: video.path };
+      forwarded = { ...forwarded, tabId: tab.tabId, path: video.path };
     }
     const result = await ask(win, method, forwarded, client);
     if (video) return globalize(win, { ...result, copied: video.copied });

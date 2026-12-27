@@ -705,14 +705,12 @@ const exportImage = async (request) => {
   });
 };
 
-// save_as: an Untitled drawing gets a free name in config defaultOpenDir (read per save).
-// insert_video: the file is checked, and copied next to the user's drawings unless told not to
-const prepareVideo = async ({ path: source, drawingPath, copy }) => {
+// insert_video: the file is checked, and always copied next to the user's drawings
+const prepareVideo = async ({ path: source, drawingPath }) => {
   const problem = await videoProblem(source, fs);
   if (problem === "missing") throw new Error(`No file at ${source}.`);
   if (problem === "unreadable") throw new Error(`The app is not allowed to read ${source}.`);
   if (problem) throw new Error(`${source} is not an MP4, MOV, M4V or WebM video.`);
-  if (!copy) return { path: source, copied: false };
   const config = await readConfig();
   return copyVideoForDrawing(
     {
@@ -743,6 +741,7 @@ const grabVideoFrames = async ({ video, times }) => {
   return { path: located.path, ...(await grabFrames({ url: located.url, times })) };
 };
 
+// save_as: an Untitled drawing gets a free name in config defaultOpenDir (read per save).
 const pickMcpSavePath = async (fileName) => {
   const config = await readConfig();
   const target = await pickSavePath(fileName, {

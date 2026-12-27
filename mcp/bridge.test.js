@@ -392,12 +392,12 @@ describe("tools", () => {
     const tool = TOOLS.find((candidate) => candidate.name === "insert_video");
     const schema = tool.inputSchema.strict();
     expect(schema.safeParse({ description: "a run" }).success).toBe(false);
-    // a video is linked, never sent
+    // a video is linked, never sent, and always copied: there is no way to ask otherwise
     expect(schema.safeParse({ path: "/s/a.mov", data: "AAAA" }).success).toBe(false);
+    expect(schema.safeParse({ path: "/s/a.mov", copy: false }).success).toBe(false);
     const full = {
       path: "out/a.mov",
       description: "Checkout after the fix",
-      copy: false,
       x: 1,
       y: 2,
       width: 640,

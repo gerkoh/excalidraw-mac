@@ -1040,8 +1040,7 @@ const TOOLS = [
       "The drawing only links to the video. By default the file is first copied into the " +
       "user's drawings folder, under excalidraw-videos/<drawing name>/, and the link is to that " +
       "copy, so your own file can be deleted afterwards; `path` in the reply is where it is. " +
-      "Nothing is overwritten: a different video with a taken name gets -1, -2, ... With " +
-      "`copy: false` the link is to the file where it is, which then must stay there. The " +
+      "Nothing is overwritten: a different video with a taken name gets -1, -2, ... The " +
       "user plays it in the app (it starts by itself if they turned that on). Always give " +
       "`description`: read_drawing_json lists it with the path, which is how you or another " +
       "agent later know what the video shows; view_video_frames shows you stills of it, and " +
@@ -1064,13 +1063,6 @@ const TOOLS = [
         .max(500)
         .optional()
         .describe('What the video shows, e.g. "Checkout flow after the fix, 40 s".'),
-      copy: z
-        .boolean()
-        .optional()
-        .describe(
-          "false links to the file where it is instead of copying it into the user's " +
-            "drawings folder. Default true.",
-        ),
       x: z.number().optional().describe("Left edge."),
       y: z.number().optional().describe("Top edge."),
       width: z
