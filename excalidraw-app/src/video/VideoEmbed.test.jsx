@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import VideoEmbed from "./VideoEmbed";
+
+const link = "file:///Users/me/take.mov";
+const found = {
+  status: "ok",
+  path: "/Users/me/take.mov",
+  link,
+  url: "excalidraw-video://local/Users/me/take.mov",
+  relativePath: null,
+};
+
+let observers;
+let play;
+let pause;
+
+beforeEach(() => {
+  observers = [];
+  window.IntersectionObserver = class {
+    constructor(callback) {
+      this.callback = callback;
+      observers.push(this);
+    }
+    observe() {}
+    disconnect() {
+      this.gone = true;
+    }
+  };
+  play = vi.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue();
+  pause = vi.spyOn(window.HTMLMediaElement.prototype, "pause").mockReturnValue();
+  window.electronAPI = {
+    locateVideo: vi.fn(async () => found),
+    openVideo: vi.fn(),
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const show = async (props = {}) => {
+  const view = render(<VideoEmbed id="v1" link={link} {...props} />);
+  await act(async () => {});
+  return view;
+};
+// the video comes on or goes off the screen
+const onScreen = (isIntersecting) =>
+  act(() =>
+    observers
+      .filter((each) => !each.gone)
+      .at(-1)
+      .callback([{ isIntersecting }]),
+  );
+
+describe("VideoEmbed", () => {
+  it("plays the video main found, with its controls, and reports where it is", async () => {
+    const onLocated = vi.fn();
+    const { container } = await show({
+      relativePath: "take.mov",
+      drawingPath: "/Users/me/plan.excalidraw",
+      onLocated,
+    });
+    expect(window.electronAPI.locateVideo).toHaveBeenCalledWith({
+      link,
+      relativePath: "take.mov",
+      drawingPath: "/Users/me/plan.excalidraw",
+    });
+    const video = container.querySelector("video");
+    expect(video.src).toBe(found.url);
+    expect(video.controls).toBe(true);
+    expect(video.preload).toBe("metadata");
+    expect(onLocated).toHaveBeenCalledWith("v1", found);
+  });
+
+  it("waits to be played unless autoplay is on, and then plays silent, on a loop, only while seen", async () => {
+    const still = await show();
+    onScreen(true);
+    expect(play).not.toHaveBeenCalled();
+    expect(still.container.querySelector("video").muted).toBe(false);
+    still.unmount();
+
+    const { container, rerender } = await show({ autoplay: true });
+    const video = container.querySelector("video");
+    expect(video.muted).toBe(true);
+    expect(video.loop).toBe(true);
+    // not yet on screen
+    expect(play).not.toHaveBeenCalled();
+    onScreen(true);
+    expect(play).toHaveBeenCalledTimes(1);
+    onScreen(false);
+    expect(pause).toHaveBeenCalled();
+
+    // another tab is shown: it stops, and doesn't start there
+    onScreen(true);
+    play.mockClear();
+    pause.mockClear();
+    rerender(<VideoEmbed id="v1" link={link} autoplay shown={false} />);
+    expect(pause).toHaveBeenCalled();
+    onScreen(true);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("stops a video the user started when it goes off screen", async () => {
+    await show();
+    onScreen(true);
+    pause.mockClear();
+    onScreen(false);
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it("names a video that has gone, offers to find it, and looks again when the user comes back", async () => {
+    window.electronAPI.locateVideo.mockResolvedValue({
+      status: "missing",
+      path: "/Users/me/take.mov",
+    });
+    const onLocate = vi.fn();
+    const onLocated = vi.fn();
+    const { container } = await show({ onLocate, onLocated });
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByText("take.mov")).toBeTruthy();
+    expect(screen.getByText("Video not found")).toBeTruthy();
+    expect(screen.getByText("/Users/me/take.mov")).toBeTruthy();
+    expect(onLocated).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Locate…"));
+    expect(onLocate).toHaveBeenCalledWith("v1");
+
+    // the file was put back while the user was in Finder
+    window.electronAPI.locateVideo.mockResolvedValue(found);
+    await act(async () => {
+      window.dispatchEvent(new window.Event("focus"));
+    });
+    expect(container.querySelector("video").src).toBe(found.url);
+  });
+
+  it("notices a playing video's file was deleted when the user comes back, and leaves one that wasn't", async () => {
+    const { container } = await show();
+    const video = container.querySelector("video");
+    await act(async () => {
+      window.dispatchEvent(new window.Event("focus"));
+    });
+    // the same player, not a new one starting from the beginning
+    expect(container.querySelector("video")).toBe(video);
+
+    window.electronAPI.locateVideo.mockResolvedValue({ status: "missing", path: found.path });
+    await act(async () => {
+      window.dispatchEvent(new window.Event("focus"));
+    });
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByText("Video not found")).toBeTruthy();
+  });
+
+  it("says when the file is there but can't be played, and opens it in the Mac's player", async () => {
+    const { container } = await show();
+    fireEvent.error(container.querySelector("video"));
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByText("The app can't play this video's format")).toBeTruthy();
+    fireEvent.click(screen.getByText("Open in Player"));
+    expect(window.electronAPI.openVideo).toHaveBeenCalledWith("/Users/me/take.mov");
+    // a video that is only missing has nothing to open
+    cleanup();
+    window.electronAPI.locateVideo.mockResolvedValue({ status: "unreadable", path: "/x/a.mov" });
+    await show();
+    expect(screen.getByText("The app isn't allowed to read this video")).toBeTruthy();
+    expect(screen.queryByText("Open in Player")).toBeNull();
+  });
+
+  it("treats a failed look as a missing video", async () => {
+    window.electronAPI.locateVideo.mockRejectedValue(new Error("no reply"));
+    await show();
+    expect(screen.getByText("Video not found")).toBeTruthy();
+  });
+});

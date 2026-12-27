@@ -167,6 +167,14 @@ describe("buildMenuTemplate", () => {
     expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-graph");
   });
 
+  it("Edit → Insert Video… asks the focused window to pick a video", () => {
+    const { findMenu, focusedWindow } = setup();
+    findMenu("Edit")
+      .submenu.find((entry) => entry.label === "Insert Video…")
+      .click();
+    expect(focusedWindow.webContents.send).toHaveBeenCalledWith("menu-insert-video");
+  });
+
   it("Edit → Insert General Table… asks the focused window to open the table dialog", () => {
     const { findMenu, focusedWindow } = setup();
     const item = findMenu("Edit").submenu.find((entry) => entry.label === "Insert General Table…");

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 // sandboxed preload can't require local modules, so this helper stays inline
 const subscribe = (channel) => (callback) => {
@@ -25,6 +25,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
   openFileDialog: () => ipcRenderer.invoke("open-file-dialog"),
   saveFileDialog: (content) => ipcRenderer.invoke("save-file-dialog", content),
 
+  // Videos in a drawing: the drawing links to the file, which main streams to the page.
+  // { link, relativePath?, drawingPath? } -> { status: "ok", path, link, url, relativePath } or
+  // { status: "missing" | "unreadable" | "not-video", path }
+  locateVideo: (video) => ipcRenderer.invoke("locate-video", video),
+  // a file dialog: { path, link } or null
+  pickVideo: () => ipcRenderer.invoke("pick-video"),
+  // opens a video the app can't play in the Mac's own player
+  openVideo: (filePath) => ipcRenderer.invoke("open-video", filePath),
+  // where a file dropped on the canvas is on disk
+  pathForFile: (file) => webUtils.getPathForFile(file),
+
   // Menu event listeners (main process → renderer)
   // Each returns an unsubscribe function for cleanup
   onMenuNewTab: subscribe("menu-new-tab"),
@@ -40,6 +51,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onMenuInsertCode: subscribe("menu-insert-code"),
   // Edit -> Insert General Table…
   onMenuInsertTable: subscribe("menu-insert-table"),
+  // Edit -> Insert Video…
+  onMenuInsertVideo: subscribe("menu-insert-video"),
   // View -> Present Slides (⌥⌘P), Present from Beginning (⌥⇧⌘P) and Present in Full Screen
   // (⌃⌥⌘P): { fromStart, fullScreen }
   onMenuPresent: subscribe("menu-present"),

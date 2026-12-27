@@ -43,6 +43,13 @@ const {
 } = require("./electron/theme");
 const { attachNavigationGuard } = require("./electron/navigationGuard");
 const {
+  copyVideoForDrawing,
+  createVideoProtocolHandler,
+  locateVideo,
+  videoProblem,
+} = require("./electron/videoFile");
+const { VIDEO_EXTENSIONS, VIDEO_SCHEME, fileLink } = require("./shared/videoLink.mjs");
+const {
   APP_SCHEME,
   APP_URL,
   createAppProtocolHandler,
@@ -212,6 +219,48 @@ const registerIpcHandlers = () => {
     }
     recordCurrentFile(filePath);
     return { path: filePath, content };
+  });
+
+  // A drawing's video: where it is now, and the URL the page plays it from. The page names the
+  // drawing only to look beside it; a file is served only if it is a video (electron/videoFile.js).
+  ipcMain.handle("locate-video", (_event, video) =>
+    locateVideo(
+      {
+        link: video?.link,
+        relativePath: video?.relativePath,
+        drawingPath: isOpenDrawing(video?.drawingPath) ? video.drawingPath : undefined,
+      },
+      fs,
+    ),
+  );
+
+  // Edit -> Insert Video…, and Locate… on a video whose file has gone
+  ipcMain.handle("pick-video", async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const config = await readConfig();
+    const result = await dialog.showOpenDialog(win, {
+      defaultPath: expandHome(config?.defaultOpenDir, app.getPath("home")) ?? undefined,
+      filters: [{ name: "Videos", extensions: VIDEO_EXTENSIONS }],
+      properties: ["openFile"],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const [filePath] = result.filePaths;
+    const problem = await videoProblem(filePath, fs);
+    if (problem) {
+      await dialog.showMessageBox(win, {
+        type: "info",
+        message: "That file isn't a video the app can show",
+        detail: `${filePath}\n\nMP4, MOV, M4V and WebM videos can be added.`,
+      });
+      return null;
+    }
+    return { path: filePath, link: fileLink(filePath) };
+  });
+
+  // a video the app can't play (a codec Chromium lacks) opens in the Mac's own player
+  ipcMain.handle("open-video", async (_event, filePath) => {
+    if ((await videoProblem(filePath, fs)) !== null) return false;
+    return (await shell.openPath(filePath)) === "";
   });
 
   ipcMain.handle("save-file-dialog", async (event, content) => {
@@ -627,6 +676,24 @@ const exportImage = async (request) => {
 };
 
 // save_as: an Untitled drawing gets a free name in config defaultOpenDir (read per save).
+// insert_video: the file is checked, and copied next to the user's drawings unless told not to
+const prepareVideo = async ({ path: source, drawingPath, copy }) => {
+  const problem = await videoProblem(source, fs);
+  if (problem === "missing") throw new Error(`No file at ${source}.`);
+  if (problem === "unreadable") throw new Error(`The app is not allowed to read ${source}.`);
+  if (problem) throw new Error(`${source} is not an MP4, MOV, M4V or WebM video.`);
+  if (!copy) return { path: source, copied: false };
+  const config = await readConfig();
+  return copyVideoForDrawing(
+    {
+      source,
+      drawingPath: isAllowedPath(drawingPath) ? drawingPath : null,
+      baseDir: expandHome(config?.defaultOpenDir, app.getPath("home")),
+    },
+    fs,
+  );
+};
+
 const pickMcpSavePath = async (fileName) => {
   const config = await readConfig();
   const target = await pickSavePath(fileName, {
@@ -728,6 +795,7 @@ app.whenReady().then(async () => {
       fetchFile: (url) => electronNet.fetch(url),
     }),
   );
+  protocol.handle(VIDEO_SCHEME, createVideoProtocolHandler({ fs }));
   restrictPermissions(electronSession.defaultSession, APP_URL);
 
   // loaded before the store so that, once `store` is set, createWindow has its config
@@ -758,6 +826,7 @@ app.whenReady().then(async () => {
     grantAccess: (filePath) => fileAccess.grant(filePath),
     writeExport: (request) => exportImage(request),
     pickSavePath: pickMcpSavePath,
+    prepareVideo,
     // like a Save As from the dialog: Open Recent and the last-opened file
     onSaved: (filePath) => isOpenDrawing(filePath) && recordCurrentFile(filePath),
   });

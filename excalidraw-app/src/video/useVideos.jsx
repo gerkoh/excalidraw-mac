@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useMemo } from "react";
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { fileLink, isVideoLink, isVideoName } from "../../../shared/videoLink.mjs";
+import { displaySize } from "../assistant/imageInsert";
+import { probeVideo } from "./probeVideo";
+import { FALLBACK_VIDEO_SIZE, insertVideo, isVideo, relinkVideo } from "./videoScene";
+import VideoEmbed, { VIDEO_PROBLEMS } from "./VideoEmbed";
+
+// Excalidraw embeds only the sites it knows; a link to a video file is this app's to draw.
+// Anything else is left to Excalidraw's own rules.
+const validateEmbeddable = (link) => (isVideoLink(link) ? true : undefined);
+
+const hasFiles = (event) => [...(event.dataTransfer?.types ?? [])].includes("Files");
+
+// Videos for one tab: Edit → Insert Video…, a video file dropped on the canvas, and drawing each
+// video in its box. `drawingPath` is the tab's file (null while Untitled), `autoplay` config.json's
+// videoAutoplay, `shown` whether this tab is the one on screen.
+export default function useVideos({ api, active, shown, drawingPath, autoplay }) {
+  // Puts videos on the canvas, the first centred on `centre` (drawing coordinates; the middle
+  // of the view without one) and each next one a step down and right. One undo step.
+  const addVideos = useCallback(
+    async (paths, centre) => {
+      if (!api) return;
+      let step = 0;
+      for (const filePath of paths) {
+        const located = await window.electronAPI.locateVideo({
+          link: fileLink(filePath),
+          drawingPath: drawingPath ?? undefined,
+        });
+        if (located.status !== "ok") {
+          api.setToast({ message: `${VIDEO_PROBLEMS[located.status]}: ${filePath}` });
+          continue;
+        }
+        const size = displaySize((await probeVideo(located.url)) ?? FALLBACK_VIDEO_SIZE);
+        const at = centre && {
+          x: centre.x - size.width / 2 + step * 32,
+          y: centre.y - size.height / 2 + step * 32,
+        };
+        const { elements, selectedElementIds } = insertVideo(
+          api.getSceneElementsIncludingDeleted(),
+          api.getAppState(),
+          located,
+          size,
+          at,
+        );
+        api.updateScene({
+          elements,
+          appState: { selectedElementIds },
+          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+        });
+        step += 1;
+      }
+    },
+    [api, drawingPath],
+  );
+
+  useEffect(() => {
+    if (!active || !api) return undefined;
+    return window.electronAPI.onMenuInsertVideo(async () => {
+      const picked = await window.electronAPI.pickVideo();
+      if (picked) addVideos([picked.path]);
+    });
+  }, [active, api, addVideos]);
+
+  // Capture phase, so a dropped video comes here and not to Excalidraw, which takes only images.
+  const onDropCapture = useCallback(
+    (event) => {
+      const videos = [...(event.dataTransfer?.files ?? [])].filter((file) =>
+        isVideoName(file.name),
+      );
+      if (!api || videos.length === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = api.getAppState();
+      addVideos(videos.map((file) => window.electronAPI.pathForFile(file)).filter(Boolean), {
+        x: (event.clientX - offsetLeft) / zoom.value - scrollX,
+        y: (event.clientY - offsetTop) / zoom.value - scrollY,
+      });
+    },
+    [api, addVideos],
+  );
+  // without this the drop never arrives
+  const onDragOverCapture = useCallback((event) => {
+    if (hasFiles(event)) event.preventDefault();
+  }, []);
+
+  // Not an edit the user made: no undo step. The save that follows keeps where the file is now.
+  const relink = useCallback(
+    (id, where, captureUpdate) => {
+      const elements = relinkVideo(api.getSceneElementsIncludingDeleted(), id, where);
+      if (elements) api.updateScene({ elements, captureUpdate });
+    },
+    [api],
+  );
+  // found beside the drawing after a move, or the drawing was saved somewhere new
+  const onLocated = useCallback(
+    (id, located) => relink(id, located, CaptureUpdateAction.NEVER),
+    [relink],
+  );
+  const onLocate = useCallback(
+    async (id) => {
+      const picked = await window.electronAPI.pickVideo();
+      if (picked) relink(id, picked, CaptureUpdateAction.IMMEDIATELY);
+    },
+    [relink],
+  );
+
+  const renderEmbeddable = useMemo(
+    () =>
+      api &&
+      ((element) =>
+        isVideo(element) ? (
+          <VideoEmbed
+            id={element.id}
+            link={element.link}
+            relativePath={element.customData?.video?.relativePath}
+            drawingPath={drawingPath ?? undefined}
+            autoplay={autoplay}
+            shown={shown}
+            onLocated={onLocated}
+            onLocate={onLocate}
+          />
+        ) : null),
+    [api, drawingPath, autoplay, shown, onLocated, onLocate],
+  );
+
+  return { validateEmbeddable, renderEmbeddable, onDropCapture, onDragOverCapture };
+}

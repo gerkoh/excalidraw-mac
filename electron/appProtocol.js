@@ -1,6 +1,7 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { LIBRARY_HOST } = require("../shared/libraryUrl.mjs");
+const { VIDEO_SCHEME } = require("../shared/videoLink.mjs");
 
 // The app's page is served from its own scheme, not file://. A file:// page gets extra powers in
 // Electron (such as fetching other local files), and can't be given a security policy by header.
@@ -37,6 +38,8 @@ const CONTENT_SECURITY_POLICY = Object.entries({
   "style-src": ["'self'", "'unsafe-inline'"],
   "img-src": ["'self'", "data:", "blob:"],
   "font-src": ["'self'", "data:"],
+  // videos in a drawing, streamed from their files by main (electron/videoFile.js)
+  "media-src": [`${VIDEO_SCHEME}:`],
   // data: and blob: are the page's own images and fonts; the host is for shape libraries
   "connect-src": ["'self'", "data:", "blob:", `https://${LIBRARY_HOST}`],
   "frame-src": EMBED_HOSTS.flatMap((host) => [`https://${host}`, `https://*.${host}`]),
@@ -54,6 +57,8 @@ const registerAppScheme = (protocol) =>
       scheme: APP_SCHEME,
       privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
     },
+    // stream: a <video> asks for its file a range at a time
+    { scheme: VIDEO_SCHEME, privileges: { standard: true, secure: true, stream: true } },
   ]);
 
 // The file in the bundle a URL asks for, or null if it points anywhere else.

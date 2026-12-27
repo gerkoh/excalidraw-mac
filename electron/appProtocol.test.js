@@ -7,6 +7,7 @@ const {
   APP_URL,
   CONTENT_SECURITY_POLICY,
   createAppProtocolHandler,
+  registerAppScheme,
   resolveBundleFile,
 } = require("./appProtocol");
 
@@ -77,5 +78,23 @@ describe("CONTENT_SECURITY_POLICY", () => {
     expect(sourcesOf("connect-src").filter((source) => source.startsWith("http"))).toEqual([
       "https://libraries.excalidraw.com",
     ]);
+  });
+
+  it("plays media only from the app's own video scheme", () => {
+    expect(sourcesOf("media-src")).toEqual(["excalidraw-video:"]);
+    // a video is played, never fetched: the page can't read a file through the scheme
+    expect(sourcesOf("connect-src").join(" ")).not.toContain("excalidraw-video");
+  });
+});
+
+describe("registerAppScheme", () => {
+  it("registers the page's scheme and a streaming one for videos, in one call", () => {
+    const protocol = { registerSchemesAsPrivileged: vi.fn() };
+    registerAppScheme(protocol);
+    // Electron takes the list once: a second call would drop the first
+    expect(protocol.registerSchemesAsPrivileged).toHaveBeenCalledTimes(1);
+    const [schemes] = protocol.registerSchemesAsPrivileged.mock.calls[0];
+    expect(schemes.map((each) => each.scheme)).toEqual(["excalidraw-app", "excalidraw-video"]);
+    expect(schemes[1].privileges).toEqual({ standard: true, secure: true, stream: true });
   });
 });

@@ -33,6 +33,7 @@ describe("validateConfig", () => {
       exportDir: "/Users/me/Exports",
       keepTextEditingOnAppSwitch: false,
       imageMaxSide: 2560,
+      videoAutoplay: true,
       newDrawingDefaults: { font: "Nunito", grid: true },
     };
     expect(validateConfig(valid)).toEqual({ config: valid, problems: [] });

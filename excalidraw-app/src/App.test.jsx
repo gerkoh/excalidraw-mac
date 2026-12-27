@@ -98,6 +98,7 @@ const createElectronAPI = ({ theme = "light", lastPath = null, openTabs, files =
     onMenuInsertGraph: noopSubscribe,
     onMenuInsertCode: noopSubscribe,
     onMenuInsertTable: noopSubscribe,
+    onMenuInsertVideo: noopSubscribe,
     onMenuPresent: noopSubscribe,
     onMenuCarryToNextSlide: noopSubscribe,
     getSlidesShown: vi.fn(() => Promise.resolve(false)),

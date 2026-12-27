@@ -168,6 +168,7 @@ const buildMenuTemplate = ({
           click: () => sendToFocusedWindow("menu-insert-code"),
         },
         { label: "Insert General Table…", click: () => sendToFocusedWindow("menu-insert-table") },
+        { label: "Insert Video…", click: () => sendToFocusedWindow("menu-insert-video") },
         { type: "separator" },
         // ⌘D is Excalidraw's Duplicate
         {

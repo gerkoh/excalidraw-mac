@@ -18,6 +18,7 @@ import { playableSlides, selectedSlideId } from "../slides/slideModel";
 import { linkedId, linkedSlideId } from "../slides/links";
 import { reducedMotion } from "../slides/camera";
 import useElbowSides from "../assistant/useElbowSides";
+import useVideos from "../video/useVideos";
 
 // The dialogs, and the renderers they preview with (MathJax, highlight.js, the plotter), load
 // the first time one opens rather than at launch.
@@ -61,7 +62,15 @@ const TabCanvas = memo(function TabCanvas({
   const [imageFileCache] = useState(createImageFileCache);
 
   const handleReady = useCallback((actions) => onReady(tabId, actions), [onReady, tabId]);
-  const handleState = useCallback((state) => onState(tabId, state), [onState, tabId]);
+  // this drawing's file, which a video is looked for beside; null while Untitled
+  const [drawingPath, setDrawingPath] = useState(null);
+  const handleState = useCallback(
+    (state) => {
+      setDrawingPath(state.filePath ?? null);
+      onState(tabId, state);
+    },
+    [onState, tabId],
+  );
 
   const getSerializedScene = useCallback(
     () => serializeScene(sceneElementsRef, appStateRef, excalidrawAPI, imageFileCache),
@@ -84,6 +93,13 @@ const TabCanvas = memo(function TabCanvas({
 
   useLibraryBinding({ excalidrawAPI });
   const formulas = useFormulaEditor({ api: excalidrawAPI, active: active && !presenting });
+  const videos = useVideos({
+    api: excalidrawAPI,
+    active: active && !presenting,
+    shown: active,
+    drawingPath,
+    autoplay: config?.videoAutoplay === true,
+  });
   const containerRef = useRef(null);
   // A link to something in this drawing shows it: its slide when it is on one, or else the
   // thing itself. Without this Excalidraw would try to load the link as a page; a web link
@@ -290,6 +306,8 @@ const TabCanvas = memo(function TabCanvas({
         style={fill}
         data-presenting={presenting || undefined}
         onDoubleClickCapture={formulas.onDoubleClickCapture}
+        onDropCapture={videos.onDropCapture}
+        onDragOverCapture={videos.onDragOverCapture}
       >
         <Excalidraw
           tabKey={tabId}
@@ -299,6 +317,8 @@ const TabCanvas = memo(function TabCanvas({
           theme={theme}
           libraryReturnUrl={LIBRARY_RETURN_URL}
           onLinkOpen={openLink}
+          validateEmbeddable={videos.validateEmbeddable}
+          renderEmbeddable={videos.renderEmbeddable ?? undefined}
           UIOptions={{
             canvasActions: {
               toggleTheme: true,

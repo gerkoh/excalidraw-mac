@@ -107,6 +107,7 @@ the app isn't running when an assistant calls a tool, it is started.
 | `insert_code`        | Adds a syntax-highlighted code block (C++, Markdown, …) that the user can double-click to edit                                                                       |
 | `insert_table`       | Draws a general-purpose table as one picture (typed columns, marked rows, a footer), from rows given or a page of a CSV/JSON file; double-click to edit it in a grid |
 | `insert_image`       | Copies an image file (a screenshot, a photo) into the drawing, with a note of what it shows                                                                          |
+| `insert_video`       | Puts a video file (a screen recording, a demo) on the canvas. The drawing links to it; the file is copied into `excalidraw-videos/` in your drawings folder first    |
 | `export_image`       | Saves the drawing as PNG or SVG into the export folder (see `exportDir`), e.g. for a README                                                                          |
 | `new_tab`            | Shows a blank Untitled tab: one that is already open, or a new one                                                                                                   |
 | `close_tab`          | Closes an empty Untitled tab; refuses one with a file or any content                                                                                                 |
@@ -276,43 +277,46 @@ sequenceDiagram
 
 ### Module Layout
 
-| Path                                         | Process  | Role                                                                                                     |
-| -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
-| `main.js`                                    | main     | Wiring only: IPC handlers, windows, menu, OS `open-file`                                                 |
-| `electron/fileService.js`                    | main     | Path validation, reading and writing `.excalidraw` files                                                 |
-| `electron/atomicWrite.js`                    | main     | Atomic file write (temp file, fsync, rename) used for every drawing write                                |
-| `electron/menu.js`                           | main     | Builds the application menu template (Electron calls are passed in)                                      |
-| `electron/document.js`                       | main     | Window title + proxy icon, "file became current" (lastOpenedPath + Open Recent), OS `open-file` handling |
-| `electron/theme.js`                          | main     | Appearance preference, effective theme, `nativeTheme.themeSource`, Appearance menu                       |
-| `electron/unsavedChanges.js`                 | main     | "Save changes?" prompt: when to ask, and what each answer means (pure, see #4)                           |
-| `electron/windowSession.js`                  | main     | Per-window document state, unsaved-changes guard and close handshake                                     |
-| `electron/windowBounds.js`                   | main     | Remembered window size/position: validation against connected displays, debounced saving                 |
-| `electron/navigationGuard.js`                | main     | Opens links in the system browser and keeps the window on the app (see #5)                               |
-| `electron/appProtocol.js`                    | main     | Serves the page from its own scheme, with the Content Security Policy (see #6)                           |
-| `electron/fileAccess.js`                     | main     | Which drawings the page may read and write (see #6)                                                      |
-| `electron/permissions.js`                    | main     | Which browser permissions the page gets (see #6)                                                         |
-| `electron/presentation.js`                   | main     | Full screen and an awake display while presenting; the right-click menu of a slide                       |
-| `electron/libraryStore.js`                   | main     | Reads and writes the shape library at a fixed path in the app's data folder                              |
-| `electron/libraryIpc.js`                     | main     | IPC for loading and saving the shape library                                                             |
-| `electron/libraryInstall.js`                 | main     | `excalidraw-mac://` install links: registration, queueing, delivery to the renderer                      |
-| `shared/libraryUrl.mjs`                      | both     | Library URL allowlist and install-link parsing, shared by main and the renderer                          |
-| `preload.js`                                 | preload  | Exposes `window.electronAPI`; self-contained since sandboxed preload can't `require` local files         |
-| `excalidraw-app/src/App.jsx`                 | renderer | Mounts Excalidraw and wires the hooks                                                                    |
-| `excalidraw-app/src/hooks/`                  | renderer | `useFileOperations`, `useAutoSave`, `useTheme` and `useLibrary`                                          |
-| `excalidraw-app/src/utils/saveController.js` | renderer | Current file, dirty state, debounced + coalesced saves; every renderer write goes through it             |
-| `excalidraw-app/src/utils/themeUtils.js`     | renderer | Tells Excalidraw's in-app theme toggle apart from prop-driven theme changes                              |
-| `excalidraw-app/src/utils/sceneUtils.js`     | renderer | Parse and serialize scenes (including the viewport, see #3 below)                                        |
-| `shared/newDrawingDefaults.mjs`              | both     | `newDrawingDefaults` rules: the launch check in main, the appState a blank tab starts with               |
-| `electron/config.js`                         | main     | Reads `config.json`: the schema, `~` expansion, and the launch check                                     |
-| `mcp/server.cjs`, `mcp/tools.cjs`            | MCP      | MCP server an assistant starts over stdio; tool definitions and schemas                                  |
-| `mcp/socketClient.cjs`                       | MCP      | Connects to the app's Unix socket, and starts the app if it isn't running                                |
-| `mcp/imageFile.cjs`                          | MCP      | Reads the file `insert_image` names, checks it is an image by its first bytes, and sends its bytes       |
-| `electron/mcpBridge.js`                      | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                    |
-| `electron/mcpConnect.js`                     | main     | The commands and config shown by Help → Connect an AI Assistant…                                         |
-| `electron/mcpExport.js`                      | main     | Where `export_image` files go (export folder, name collisions) and writing them                          |
-| `electron/mcpSave.js`                        | main     | Where `save_as` puts an Untitled drawing (`defaultOpenDir`, a free name)                                 |
-| `excalidraw-app/src/slides/`                 | renderer | Slides panel and presenting: slide order, thumbnails, the camera and the full-screen stage               |
-| `excalidraw-app/src/assistant/`              | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                |
+| Path                                         | Process  | Role                                                                                                      |
+| -------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
+| `main.js`                                    | main     | Wiring only: IPC handlers, windows, menu, OS `open-file`                                                  |
+| `electron/fileService.js`                    | main     | Path validation, reading and writing `.excalidraw` files                                                  |
+| `electron/atomicWrite.js`                    | main     | Atomic file write (temp file, fsync, rename) used for every drawing write                                 |
+| `electron/menu.js`                           | main     | Builds the application menu template (Electron calls are passed in)                                       |
+| `electron/document.js`                       | main     | Window title + proxy icon, "file became current" (lastOpenedPath + Open Recent), OS `open-file` handling  |
+| `electron/theme.js`                          | main     | Appearance preference, effective theme, `nativeTheme.themeSource`, Appearance menu                        |
+| `electron/unsavedChanges.js`                 | main     | "Save changes?" prompt: when to ask, and what each answer means (pure, see #4)                            |
+| `electron/windowSession.js`                  | main     | Per-window document state, unsaved-changes guard and close handshake                                      |
+| `electron/windowBounds.js`                   | main     | Remembered window size/position: validation against connected displays, debounced saving                  |
+| `electron/navigationGuard.js`                | main     | Opens links in the system browser and keeps the window on the app (see #5)                                |
+| `electron/appProtocol.js`                    | main     | Serves the page from its own scheme, with the Content Security Policy (see #6)                            |
+| `electron/fileAccess.js`                     | main     | Which drawings the page may read and write (see #6)                                                       |
+| `electron/videoFile.js`                      | main     | Videos in a drawing: finds the file, streams it to the page, copies an assistant's into the videos folder |
+| `electron/permissions.js`                    | main     | Which browser permissions the page gets (see #6)                                                          |
+| `electron/presentation.js`                   | main     | Full screen and an awake display while presenting; the right-click menu of a slide                        |
+| `electron/libraryStore.js`                   | main     | Reads and writes the shape library at a fixed path in the app's data folder                               |
+| `electron/libraryIpc.js`                     | main     | IPC for loading and saving the shape library                                                              |
+| `electron/libraryInstall.js`                 | main     | `excalidraw-mac://` install links: registration, queueing, delivery to the renderer                       |
+| `shared/libraryUrl.mjs`                      | both     | Library URL allowlist and install-link parsing, shared by main and the renderer                           |
+| `shared/videoLink.mjs`                       | all      | Video formats, the link a drawing keeps for a video, and the URL the page plays it from                   |
+| `preload.js`                                 | preload  | Exposes `window.electronAPI`; self-contained since sandboxed preload can't `require` local files          |
+| `excalidraw-app/src/App.jsx`                 | renderer | Mounts Excalidraw and wires the hooks                                                                     |
+| `excalidraw-app/src/hooks/`                  | renderer | `useFileOperations`, `useAutoSave`, `useTheme` and `useLibrary`                                           |
+| `excalidraw-app/src/utils/saveController.js` | renderer | Current file, dirty state, debounced + coalesced saves; every renderer write goes through it              |
+| `excalidraw-app/src/utils/themeUtils.js`     | renderer | Tells Excalidraw's in-app theme toggle apart from prop-driven theme changes                               |
+| `excalidraw-app/src/utils/sceneUtils.js`     | renderer | Parse and serialize scenes (including the viewport, see #3 below)                                         |
+| `shared/newDrawingDefaults.mjs`              | both     | `newDrawingDefaults` rules: the launch check in main, the appState a blank tab starts with                |
+| `electron/config.js`                         | main     | Reads `config.json`: the schema, `~` expansion, and the launch check                                      |
+| `mcp/server.cjs`, `mcp/tools.cjs`            | MCP      | MCP server an assistant starts over stdio; tool definitions and schemas                                   |
+| `mcp/socketClient.cjs`                       | MCP      | Connects to the app's Unix socket, and starts the app if it isn't running                                 |
+| `mcp/imageFile.cjs`                          | MCP      | Reads the file `insert_image` names, checks it is an image by its first bytes, and sends its bytes        |
+| `mcp/videoFile.cjs`                          | MCP      | Works out which file `insert_video` names and checks it is a video; the app is sent its path              |
+| `electron/mcpBridge.js`                      | main     | Socket server; routes each request to the window that owns the tab; the on/off switch                     |
+| `electron/mcpConnect.js`                     | main     | The commands and config shown by Help → Connect an AI Assistant…                                          |
+| `electron/mcpExport.js`                      | main     | Where `export_image` files go (export folder, name collisions) and writing them                           |
+| `electron/mcpSave.js`                        | main     | Where `save_as` puts an Untitled drawing (`defaultOpenDir`, a free name)                                  |
+| `excalidraw-app/src/slides/`                 | renderer | Slides panel and presenting: slide order, thumbnails, the camera and the full-screen stage                |
+| `excalidraw-app/src/assistant/`              | renderer | Carries out requests on the live scene: reading, selection, diagram layout, element edits                 |
 
 ## Design Considerations
 
@@ -360,6 +364,7 @@ A drawing can come from anyone, so the page that shows it gets as little power a
 
 - **Own scheme, with a Content Security Policy** (`electron/appProtocol.js`): the page is served from `excalidraw-app://bundle`, not `file://`. It runs only the app's own scripts (no inline scripts, no `eval`) and contacts only `libraries.excalidraw.com`. Embeds are limited to the sites Excalidraw supports. Tweets, Reddit posts and GitHub gists don't render, because they work by running those sites' scripts inside the page.
 - **Files** (`electron/fileAccess.js`): the page can read and write only drawings that were opened or saved through the app, Finder or an assistant's tools, not any path it names.
+- **Videos** (`electron/videoFile.js`): a video is streamed from its own scheme, `excalidraw-video://`. Only a file that really is a video (by its first bytes) is served, the page can play it but not read it, and the page still can't send anything anywhere.
 - **Permissions** (`electron/permissions.js`): the clipboard and full screen are allowed. Camera, microphone, location, notifications and devices are denied.
 - **Sandbox**: Electron's defaults (sandboxed, context-isolated, no Node in the page) are left on.
 - **Fuses** (`scripts/package.mjs`): the packaged app ignores `NODE_OPTIONS` and `--inspect`, and runs only its own, unmodified `app.asar`. `RunAsNode` stays on because the MCP bridge runs on the app's binary.
@@ -378,11 +383,12 @@ Excalidraw's font code uses `new Function` in three places, which the policy blo
 | `exportDir`                  | string  | (none)  | Folder for images from an assistant's `export_image` (`~/` allowed), see [Exported images](#exported-images)                                                         |
 | `keepTextEditingOnAppSwitch` | boolean | true    | Keep a text box open while you ⌘Tab to another app, so you can keep typing when you come back                                                                        |
 | `imageMaxSide`               | number  | 3840    | Longer side, in pixels, of an image an assistant inserts with `insert_image`; a larger one is shrunk to this. Images you paste are shrunk to 1440 by Excalidraw      |
+| `videoAutoplay`              | boolean | false   | Videos in a drawing start by themselves, silent and looping, while they are on screen. Off: each waits for its play button, see [Videos](#videos)                    |
 | `newDrawingDefaults`         | object  | (none)  | Starting style for new blank drawings, see [New drawing defaults](#new-drawing-defaults)                                                                             |
 
 `config.json` lives in the project folder. Set your options there before you build: `npm run compile` copies it into the app (`Contents/Resources/config.json`), so after changing it, rebuild and reinstall the DMG. With `npm start` the app reads the project file directly. The shipped file has no folder set (`"defaultOpenDir": ""`); put your own folder there.
 
-Window size, the auto-save options, `keepTextEditingOnAppSwitch`, `imageMaxSide` and `newDrawingDefaults` are read when the app starts; `defaultOpenDir` and `exportDir` are read each time they're used.
+Window size, the auto-save options, `keepTextEditingOnAppSwitch`, `imageMaxSide`, `videoAutoplay` and `newDrawingDefaults` are read when the app starts; `defaultOpenDir` and `exportDir` are read each time they're used.
 
 #### Launch check
 
@@ -446,6 +452,17 @@ For the auto-save feature: The app automatically saves your drawing to the last 
 Opening a file or starting a new drawing doesn't trigger a save by itself; only edits do.
 
 If no file is open (an untitled drawing), nothing is auto-saved. Use ⌘S to pick a file. If you try to close, quit, or switch drawings with unsaved edits, the app asks whether to save them first (see [#4](#4-unsaved-changes-and-closing)).
+
+### Videos
+
+A drawing can show video files: screen recordings, demos, a take of each version of a design. Drag one in from Finder, use **Edit → Insert Video…**, or have an assistant add it (`insert_video`). Click the middle of a video to use its controls, as with any Excalidraw embed.
+
+- **The drawing links to the video; it never holds it.** The `.excalidraw` file stays small and a video can be any size. The element is a normal Excalidraw embed whose link is the file's `file://` path, so it moves, resizes, copies and undoes like anything else.
+- **If the file moves**, its box says "Video not found" with the path it expected and a **Locate…** button. Nothing else in the drawing is affected, and the box fills in again when the file is back (it is checked each time you return to the app). A video kept in the drawing's own folder, or a folder inside it, is also remembered by its place beside the drawing, so moving the whole folder keeps it playing.
+- **Videos an assistant adds** are copied to `excalidraw-videos/<drawing name>/` in your drawings folder (`defaultOpenDir`; the drawing's own folder if that is unset) and the drawing links to the copy. Nothing is overwritten: a different video with a taken name gets `-1`, `-2`, … Videos you add yourself are linked where they are.
+- **Formats:** MP4, MOV, M4V and WebM, with H.264, HEVC, VP8, VP9 or AV1 inside. A file the app can't play (ProRes, for one) says so in its box, with **Open in Player**.
+- **Autoplay** is `videoAutoplay` in `config.json`, off by default. On, a video plays silent and on a loop while it is on screen in the tab you are looking at. Either way a video stops when it leaves the screen, its tab is hidden or the window is minimised.
+- **Exports and excalidraw.com:** a PNG or SVG export shows the video's box, not a frame of it, and excalidraw.com shows an empty embed. The file stays a valid `.excalidraw`.
 
 ### Scripts
 

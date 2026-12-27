@@ -47,6 +47,8 @@ const CONFIG_SCHEMA = {
   keepTextEditingOnAppSwitch: boolean,
   // the longer side, in pixels, of an image an assistant inserts (excalidraw-app/src/assistant/imageInsert.js)
   imageMaxSide: number(256, 8192),
+  // a video in a drawing starts by itself, silent, when it comes on screen
+  videoAutoplay: boolean,
   // checked key by key with the renderer's own rules (shared/newDrawingDefaults.mjs)
   newDrawingDefaults: {
     check: (value) => isPlainObject(value),

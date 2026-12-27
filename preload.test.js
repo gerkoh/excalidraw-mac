@@ -55,6 +55,11 @@ describe("preload", () => {
     expect(Object.keys(api).sort()).toEqual(
       [
         "getConfig",
+        "locateVideo",
+        "pickVideo",
+        "openVideo",
+        "pathForFile",
+        "onMenuInsertVideo",
         "getSlidesShown",
         "setSlidesShown",
         "onSlidesShownChanged",
