@@ -476,8 +476,9 @@ describe("TableDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Back" }));
       expect(field("Row 1, Account").value).toBe("u-typed");
       await pick("accounts.csv", csv);
-      // the choices have the keyboard as soon as they open, wherever it was in the grid
-      expect(document.activeElement.className).toBe("table-import");
+      // the choices take the keyboard once they are open, wherever it was in the grid (in an
+      // effect, which on a slow machine has not always run by the time the file's name shows)
+      await waitFor(() => expect(document.activeElement.className).toBe("table-import"));
       fireEvent.keyDown(document.activeElement, { key: "Escape" });
       expect(field("Row 1, Account").value).toBe("u-typed");
       expect(onCancel).not.toHaveBeenCalled();
