@@ -6,12 +6,9 @@ const { resolveVideoFile } = require("./videoFile.cjs");
 // The tools an assistant sees. Each one forwards to the running app; the app checks everything
 // again, so these schemas are for an assistant's benefit (clear inputs) as much as for safety.
 
-const tabId = z
-  .string()
-  .optional()
-  .describe("Tab id from list_tabs. Leave out to use the active tab of the focused window.");
+const tabId = z.string().optional().describe("From list_tabs. Default: the active tab.");
 
-const color = z.string().describe('A CSS hex color such as "#1971c2", or "transparent".');
+const color = z.string().describe('Hex such as "#1971c2", or "transparent".');
 
 const arrowhead = z.enum([
   "arrow",
@@ -33,15 +30,13 @@ const webLink = z
   .max(2000)
   .regex(/^(https?:\/\/|mailto:)\S+$/i, "A link starts with http://, https:// or mailto:.");
 const corners = z.enum(["round", "sharp"]);
-const fontFamily = z
-  .enum(["hand-drawn", "normal", "code"])
-  .describe('Font of text and labels: "hand-drawn" (default), "normal" or "code".');
+const fontFamily = z.enum(["hand-drawn", "normal", "code"]).describe('Default "hand-drawn".');
 const textAlign = z.enum(["left", "center", "right"]);
 
 const slideImage = z
   .boolean()
   .optional()
-  .describe("The reply includes a picture of the slide; false leaves it out.");
+  .describe("false leaves the slide's picture out of the reply.");
 
 // Where a drawn slide goes in the deck. Given any, the deck is arranged around it in the
 // same step, so no update_slides or arrange_slides call is needed after.
@@ -51,16 +46,13 @@ const slidePlace = {
     .nullable()
     .optional()
     .describe(
-      "Put the slide right after this slide in the deck (null: first) and arrange the deck. " +
-        "It joins that slide's section unless you give one. Left out, a new slide is last.",
+      "The slide to come right after (null: first), in that slide's section unless " +
+        "`section` is given. Default: last.",
     ),
   section: z
     .string()
     .optional()
-    .describe(
-      "The section to put the slide in: after its last slide unless `after` says where. The " +
-        "deck is then arranged.",
-    ),
+    .describe("The section to join, after its last slide unless `after` is given."),
   skip: z.boolean().optional().describe("true leaves the slide out when presenting."),
 };
 
@@ -69,8 +61,8 @@ const onSlideId = z
   .string()
   .optional()
   .describe(
-    "Id of the slide (frame) to put it on. Without x/y it goes under what the slide already " +
-      "holds, and the slide grows to hold it. New ones only.",
+    "Slide (frame) to put it on: under what it holds unless x/y are given, and the slide " +
+      "grows. Not with `replace`.",
   );
 
 const elementSpec = z.object({
@@ -81,33 +73,26 @@ const elementSpec = z.object({
   x: z
     .number()
     .optional()
-    .describe(
-      "Required, except for a frame with children (it is sized to fit them) and an arrow " +
-        "with both from and to.",
-    ),
-  y: z.number().optional().describe("Required, with the same exceptions as x."),
+    .describe("Needed, except for a frame with children and an arrow with both from and to."),
+  y: z.number().optional().describe("Needed as x is."),
   width: z.number().positive().optional(),
   height: z.number().optional(),
   text: z.string().optional().describe('Text content, for type "text".'),
   label: z
     .string()
     .optional()
-    .describe(
-      "Text centered inside a shape (a few words), written along an arrow, or a frame's title.",
-    ),
+    .describe("A few words inside a shape or along an arrow, or a frame's title."),
   children: z
     .array(z.string())
     .optional()
     .describe(
-      "For a frame: ids of elements to put inside it, from this call or already in the drawing " +
-        "(ids from read_drawing_json), which stay where they are. Arrows between them come along. The " +
-        "frame is sized around them and they move with it; give x, y, width and height as well " +
-        "to make it larger.",
+      "Frames: ids to put inside, from this call or already drawn. They stay where they are " +
+        "and the frame is sized around them; x, y, width and height make it larger.",
     ),
   frameId: z
     .string()
     .optional()
-    .describe("Id of a frame to put this element in; the frame grows if needed. Not for frames."),
+    .describe("Frame to put it in, which grows if needed. Not for frames."),
   group: z
     .string()
     .optional()
@@ -118,30 +103,28 @@ const elementSpec = z.object({
     .max(2000)
     .optional()
     .describe(
-      "For arrows and lines: waypoints relative to x/y, from first to last, so the line bends " +
-        "(e.g. [[0,0],[0,80],[200,80]]). With from/to, only the middle points are used as bends. " +
-        'For "draw": the stroke itself, many points close together (a circled word, an underline, a tick).',
+      "Arrows and lines: waypoints relative to x/y, e.g. [[0,0],[0,80],[200,80]]; with " +
+        'from/to only the middle ones count, as bends. "draw": the stroke itself, many close ' +
+        "points (a circled word, an underline, a tick).",
     ),
   elbowed: z
     .boolean()
     .optional()
     .describe(
-      "Arrows: true makes a right-angle (elbow) arrow, which runs along and down in straight " +
-        "steps and keeps doing so when its shapes move. Give from/to; points are not needed.",
+      "Arrows: right-angle (elbow) steps that stay so when the shapes move. Give from/to, " +
+        "no points.",
     ),
-  angle: z.number().optional().describe("Rotation in radians."),
-  corners: corners
-    .optional()
-    .describe("Rectangles (round unless said) and diamonds (sharp unless said)."),
+  angle: z.number().optional().describe("Radians."),
+  corners: corners.optional().describe("Default: rectangles round, diamonds sharp."),
   locked: z
     .boolean()
     .optional()
-    .describe("true: the user can't select or move it until it is unlocked (a backdrop, a grid)."),
+    .describe("true: the user can't select or move it (a backdrop, a grid)."),
   link: webLink.optional().describe("A web address the element opens when its link is clicked."),
   curved: z
     .boolean()
     .optional()
-    .describe("Arrows and lines: smooth curves (default) or sharp corners (default with points)."),
+    .describe("Arrows and lines: smooth (default) or sharp (default with points)."),
   startArrowhead: arrowhead.optional().describe('Arrowhead at the start (default "none").'),
   endArrowhead: arrowhead.optional().describe('Arrowhead at the end (default "arrow").'),
   fontFamily: fontFamily.optional(),
@@ -150,13 +133,10 @@ const elementSpec = z.object({
     .string()
     .optional()
     .describe(
-      "Arrow start: id of a shape in this call or already in the drawing. The arrow is attached " +
-        "to it and starts at its outline; x/y are then ignored for that end.",
+      "Arrows: id of the shape to start at, from this call or already drawn. The arrow " +
+        "stays attached to it.",
     ),
-  to: z
-    .string()
-    .optional()
-    .describe("Arrow end: id of a shape in this call or already in the drawing (see from)."),
+  to: z.string().optional().describe("Arrows: id of the shape to end at."),
   strokeColor: color.optional(),
   backgroundColor: color.optional(),
   fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
@@ -173,36 +153,36 @@ const elementUpdate = z.object({
   y: z.number().optional(),
   width: z.number().optional(),
   height: z.number().optional(),
-  angle: z.number().optional().describe("Rotation in radians."),
+  angle: z.number().optional().describe("Radians."),
   text: z.string().optional().describe('New text, for type "text" only.'),
   label: z
     .string()
     .optional()
-    .describe("New label text for a labelled shape, a frame's title, or a text element's text."),
+    .describe(
+      "New label of a shape, title of a frame, or text of a text element. The shape and its " +
+        "slide grow to fit it.",
+    ),
   frameId: z
     .string()
     .optional()
     .describe(
-      'Put the element in this frame, which grows if needed, or "none" to take it out of its ' +
-        "frame. It stays where it is; arrows between elements in the frame follow.",
+      'Frame to put it in (it grows if needed), or "none" to take it out. The element stays ' +
+        "where it is.",
     ),
   description: z
     .string()
     .max(500)
     .optional()
     .describe(
-      "Images only: what the picture shows, kept with it and listed by read_drawing_json. Set " +
-        "it on a picture the user pasted once you have looked at it (view_drawing_image with " +
-        'its id). "" removes it.',
+      "Images: what the picture shows, listed by read_drawing_json. Set it on a picture the " +
+        'user pasted once you have looked at it (view_drawing_image with its id). "" removes ' +
+        "it.",
     ),
   source: z
     .string()
     .max(2000)
     .optional()
-    .describe(
-      "Images only: where the picture came from, e.g. the URL of the page in a screenshot. " +
-        '"" removes it.',
-    ),
+    .describe('Images: where the picture came from, e.g. a page\'s URL. "" removes it.'),
   crop: z
     .union([
       z.object({
@@ -215,19 +195,16 @@ const elementUpdate = z.object({
     ])
     .optional()
     .describe(
-      "Images only: the part of the picture to show, in shares of the whole picture: x and y " +
-        "of its top-left corner, and its width and height, each 0 to 1 ({ x: 0, y: 0, width: " +
-        "0.5, height: 1 } is the left half). Always of the whole picture, also when it is " +
-        'already cropped. What is kept stays where it is, at the same scale. "none" shows the ' +
-        "whole picture again. Look at the picture first (view_drawing_image with its id).",
+      "Images: the part to show, as shares (0 to 1) of the whole uncropped picture: { x: 0, " +
+        'y: 0, width: 0.5, height: 1 } is the left half. What is kept stays in place. "none" ' +
+        "shows it all. Look at the picture first (view_drawing_image with its id).",
     ),
   linkTo: z
     .string()
     .optional()
     .describe(
-      "Make a click on this element go to the slide another element is on (its id, or a " +
-        'slide\'s id): while presenting, and from its link in the drawing; "none" removes the link. ' +
-        "Use it to tie a step to the detail it refers to on another slide.",
+      "A click on the element goes to the slide this id is on (an element's id or a " +
+        'slide\'s), in the drawing and while presenting; "none" removes it.',
     ),
   link: z
     .union([webLink, z.literal("none")])
@@ -238,20 +215,20 @@ const elementUpdate = z.object({
     .max(100)
     .optional()
     .describe(
-      'Any name: elements given the same group are selected and moved together; "none" ' +
-        "takes the element out of its group.",
+      'Elements with the same group are selected and moved together; "none" takes it out of ' +
+        "its group.",
     ),
   corners: corners.optional().describe("Rectangles and diamonds: round or sharp corners."),
   locked: z
     .boolean()
     .optional()
-    .describe("true: the user can't select or move it until it is unlocked; false unlocks it."),
+    .describe("true: the user can't select or move it; false unlocks it."),
   layer: z
     .enum(["front", "back", "forward", "backward"])
     .optional()
     .describe(
-      "What it is drawn over: to the front or back of everything on its slide (or of everything " +
-        "on no slide), or one step forward or backward. Its label, and a slide's contents, go with it.",
+      "To the front or back of everything on its slide (or on no slide), or one step. Its " +
+        "label, and a slide's contents, go with it.",
     ),
   strokeColor: color.optional(),
   backgroundColor: color.optional(),
@@ -272,42 +249,38 @@ const TOOLS = [
     name: "list_tabs",
     annotations: { readOnlyHint: true },
     description:
-      "List the drawings open in excalidraw-mac: tab id, name, file path, whether it has unsaved " +
-      "changes, which tab is active, and `empty: true` for an Untitled tab with nothing in it. " +
-      "Start here to find the drawing to work on. `preferences` is what the user wrote down " +
-      "about how they want drawings made (how much goes on a slide, wording, layout): follow it " +
-      "in everything you draw. It comes from excalidraw.preferences.md in the folder you are " +
-      "working in (`preferences.path`); when the user tells you a lasting preference, offer to " +
-      "write it there.",
+      "List the open drawings: tab id, name, file path, unsaved changes, which is active, " +
+      "and `empty: true` for a blank Untitled tab. Start here. `preferences` is the user's " +
+      "own notes on how drawings should be made, from excalidraw.preferences.md in your " +
+      "folder (`preferences.path`): follow them in everything you draw, and when the user " +
+      "tells you a lasting preference, offer to write it there.",
     inputSchema: z.object({}),
   },
   {
     name: "read_drawing_json",
     annotations: { readOnlyHint: true },
     description:
-      "Read a drawing as data: its elements (id, type, position, size, text or label, colors, " +
-      "arrow connections), what the user has selected, the slide they have picked and what part " +
-      "of the canvas they can see. Use it before editing an existing drawing: it is where ids " +
-      'come from. When the user says "this", "these" or "here", they mean `selection`; if ' +
-      'nothing is selected, what is in `view` (its inView is "all", the ids in view, or a ' +
-      "count). `slide` is the slide they have picked: the one on screen while presenting, or " +
-      'else the one chosen in the Slides panel (null when none is). It is what "this slide" ' +
-      'means, and scope "selection" lists its contents when nothing on the canvas is selected. ' +
-      "A large drawing comes back as an outline: its slides (frames) with their ids, titles, " +
-      "sections and how much each holds. It also says what looks wrong, so no picture is " +
-      "needed to check a deck: `overlaps` (pairs of slides lying over each other; " +
-      "`overflow` (shapes whose label sticks out) and `unframed.ids` (what is on no slide); " +
-      "one arrange_slides call puts all three right. Read one slide by passing its id in `ids`, or find " +
-      "elements by their words with `find`. For how something looks, use view_drawing_image.",
+      "Read a drawing as data: its elements (id, type, position, size, text or label, " +
+      "colors, arrow connections), the user's selection, the slide they have picked and " +
+      "what they can see. It is where ids come from: use it before editing what is there. " +
+      '"this", "these" or "here" mean `selection`, or with nothing selected what is in ' +
+      '`view`. "this slide" is `slide`: the one on screen while presenting, else the one ' +
+      'picked in the Slides panel; scope "selection" lists its contents when nothing is ' +
+      "selected. A large drawing comes back as an outline: its slides (frames) with ids, " +
+      "titles, sections and how much each holds. The outline also reports `overlaps` " +
+      "(slides lying over each other), `overflow` (labels sticking out of their shape) and " +
+      "`unframed.ids` (what is on no slide), so no picture is needed to check a deck; one " +
+      "arrange_slides call puts all three right. For how something looks, use " +
+      "view_drawing_image.",
     inputSchema: z.object({
       tabId,
       scope: z
         .enum(["all", "outline", "selection", "view"])
         .optional()
         .describe(
-          'Which elements to list: "all" (default; an outline when there are too many), ' +
-            '"outline" (just the slides), "selection" (selected elements and the contents of ' +
-            'selected frames) or "view" (elements visible in the window).',
+          '"all" (default; an outline when there is too much), "outline" (the slides), ' +
+            '"selection" (what is selected, with the contents of selected frames) or "view" (what ' +
+            "the window shows).",
         ),
       ids: z
         .array(z.string())
@@ -318,7 +291,7 @@ const TOOLS = [
         .optional()
         .describe(
           "Only elements whose text or label contains this (case ignored), in a drawing of any " +
-            "size; each one's frameId is the slide it is on.",
+            "size. Each hit's frameId is its slide, named in `slides`.",
         ),
     }),
   },
@@ -342,32 +315,28 @@ const TOOLS = [
     name: "fit_view",
     annotations: { readOnlyHint: true },
     description:
-      "Show the user part of the drawing: the only tool that moves their view. It zooms and " +
-      "scrolls so the given element or frame ids (or the whole drawing) fit in the window, " +
-      "never past 100%, and switches to that tab. No other tool moves the view, so call this " +
-      "when the user should look at something: what you changed, or what you are explaining. " +
-      "Give the ids that belong together, so related things are on screen at once. With " +
-      'highlight, those elements are also outlined for a moment, to point at them ("these three ' +
-      "boxes\"). Nothing in the drawing or the user's selection changes.",
+      "Show the user part of the drawing: zooms and scrolls so the given ids (or the whole " +
+      "drawing) fit in the window, never past 100%, and switches to that tab. No other tool " +
+      "moves the view, so call it when the user should look at something: what you changed " +
+      "or are explaining, with the ids that belong together. Nothing in the drawing or the " +
+      "selection changes.",
     inputSchema: z.object({
       tabId,
-      ids: z.array(z.string()).optional().describe("Only fit these elements (or frames)."),
+      ids: z.array(z.string()).optional().describe("Elements or frames to fit."),
       highlight: z
         .boolean()
         .optional()
-        .describe("Also outline the given ids for a moment, so the user sees which you mean."),
+        .describe('Also outline those ids for a moment, to point at them ("these three boxes").'),
     }),
   },
   {
     name: "export_image",
     description:
-      "Save the drawing as a PNG or SVG file named after it (plan.excalidraw -> plan.png) and " +
-      "return the path it was written to, e.g. for a README or slides. The folder is the user's " +
-      "export folder if they set one (a name taken by another drawing's image gets -1, -2, ...), " +
-      "otherwise the drawing's own folder: tell the user the returned path. Use this instead of taking " +
-      "screenshots. The drawing must have been saved once. The file also carries the drawing " +
-      "itself, so it can be opened again in excalidraw-mac (or excalidraw.com) and edited. Set " +
-      "includeImage to also get the PNG back to look at.",
+      "Save the drawing as a PNG or SVG file named after it (plan.excalidraw -> plan.png), " +
+      "e.g. for a README: use it instead of a screenshot. It goes in the user's export " +
+      "folder, else beside the drawing, never over another drawing's image: tell the user " +
+      "the returned path. The drawing must have been saved once. The file carries the " +
+      "drawing, so it can be opened and edited again.",
     inputSchema: z.object({
       tabId,
       format: z.enum(["png", "svg"]).optional().describe('Default "png".'),
@@ -388,15 +357,13 @@ const TOOLS = [
     name: "draw_diagram",
     description:
       "Draw anything with boxes and arrows (a flow, a process, a decision tree, an " +
-      "architecture) from nodes and edges. You give the structure; the app does the layout, in " +
-      "one direction with no crossing back and forth, and places it beside what is already in " +
-      "the drawing. Give a `title` and it is one slide: a titled frame whose id comes back as " +
-      "`slide`, last in the deck unless you say where with `after` or `section` (the reply says where it is). To change a slide, send the whole diagram again with " +
-      "`replace`: what this tool drew is redrawn in the same place, and anything added to the " +
-      "slide by hand is kept. Slides are separate unless you say otherwise: only when the user " +
-      "wants one diagram built up or walked through over several slides, draw each stage as " +
-      "its own slide with `continues` set to the slide before it and the same node ids. The reply shows the slide as a picture, and `inView` says whether " +
-      "the user can see it.",
+      "architecture) from nodes and edges. You give the structure; the app lays it out in " +
+      "one direction and places it beside what is already drawn. With a `title` it is one " +
+      "slide, a titled frame whose id comes back as `slide`; the reply shows it as a " +
+      "picture and says where it is in the deck. To change a slide, send the whole diagram " +
+      "again with `replace`: what was added to it by hand is kept. Slides are separate: " +
+      "only when the user wants one diagram built up or walked through over several slides, " +
+      "draw each stage as its own slide with `continues` and the same node ids.",
     inputSchema: z.object({
       tabId,
       nodes: z
@@ -413,37 +380,34 @@ const TOOLS = [
               .max(400)
               .optional()
               .describe(
-                "Smaller text beside the box (to its right when the flow runs down, under it " +
-                  "when it runs across), for what its label doesn't say " +
-                  '("12-hour preview, not logged").',
+                "Smaller text beside the box, for what its label doesn't say (\"12-hour preview, not " +
+                  'logged").',
               ),
             kind: z
               .enum(["step", "start", "end", "decision", "data"])
               .optional()
               .describe(
-                "What it is, drawn as the usual shape: step (box, default), start and end " +
-                  "(oval), decision (diamond), data (dashed box: a file, a table, saved state).",
+                "Sets the shape: step (box, default), start and end (oval), decision (diamond), data " +
+                  "(dashed box: a file, a table, saved state).",
               ),
             actor: z
               .string()
               .max(80)
               .optional()
               .describe(
-                'Who does this step ("Customer", "Agent", "Database"). Each actor gets its own ' +
-                  "colour, on a node of any kind, and a key is drawn, so don't pick colours " +
-                  "yourself. A node without an actor is left uncoloured.",
+                'Who does the step ("Customer", "Agent", "Database"). Each actor gets its own colour ' +
+                  "and a key is drawn, so don't pick colours yourself.",
               ),
             highlight: z
               .boolean()
               .optional()
               .describe(
-                "Draws the box with a thick red outline: the one box the slide is about (the " +
-                  "contradiction, the step that fails). One a slide.",
+                "A thick red outline, for the one box the slide is about (the step that fails).",
               ),
             shape: z
               .enum(["rectangle", "ellipse", "diamond"])
               .optional()
-              .describe("Overrides the shape that kind gives."),
+              .describe("Overrides kind's shape."),
             backgroundColor: color.optional().describe("Overrides the actor's colour."),
           }),
         )
@@ -459,10 +423,7 @@ const TOOLS = [
             twoWay: z
               .boolean()
               .optional()
-              .describe(
-                "One arrow with a head at each end. For a there-and-back with a label each " +
-                  "way, give two edges instead.",
-              ),
+              .describe("A head at each end. For a label each way, give two edges instead."),
           }),
         )
         .max(160)
@@ -471,23 +432,22 @@ const TOOLS = [
         .array(
           z.object({
             id: z.string(),
-            label: z.string().optional().describe("Title shown on the frame."),
-            nodes: z.array(z.string()).min(1).describe("Ids of the nodes in this group."),
+            label: z.string().optional().describe("Its title."),
+            nodes: z.array(z.string()).min(1).describe("Its node ids."),
           }),
         )
         .max(20)
         .optional()
         .describe(
-          'Boxes around related nodes, e.g. "Control plane" or "Worker node 1", laid out ' +
-            "together: a dashed box on a slide, a titled frame without a title. A node belongs " +
-            "to at most one group.",
+          'Boxes drawn around related nodes, laid out together, e.g. "Control plane". A node is ' +
+            "in at most one.",
         ),
       direction: z
         .enum(["LR", "TB", "RL", "BT"])
         .optional()
         .describe(
-          "The one way the diagram reads: LR = left to right (default; pipelines, timelines), " +
-            "TB = top to bottom (steps with decisions, trees).",
+          "Which way it reads: LR (default; pipelines, timelines) or TB (steps with decisions, " +
+            "trees).",
         ),
       title: z
         .string()
@@ -498,18 +458,17 @@ const TOOLS = [
         .string()
         .optional()
         .describe(
-          "Id of a slide (frame) to redraw with this diagram. Everything in it is replaced; the " +
-            "slide keeps its place, its order and its title unless you give a new one.",
+          "Slide (frame) to redraw with this diagram. It keeps its place, and its title unless " +
+            "you give a new one.",
         ),
       continues: z
         .string()
         .optional()
         .describe(
-          "Id of the slide this one is the next stage of. A node with the same id on both is " +
-            "then the same thing: presented one after the other, it moves to its new place " +
-            "while new nodes fade in, and read_drawing_json shows the pair with the same " +
-            "`sameAs`. The two slides must be next to each other in the deck. Leave it out for " +
-            "a diagram of its own; redrawing with `replace` and no `continues` removes the link.",
+          "The slide this one is the next stage of, which must be next to it in the deck. Nodes " +
+            "with the same id on both are the same thing: presented, they move to their new place " +
+            "while new ones fade in. Redrawing with `replace` and no `continues` removes the " +
+            "link.",
         ),
       ...slidePlace,
       image: slideImage,
@@ -518,12 +477,10 @@ const TOOLS = [
   {
     name: "draw_table",
     description:
-      "Draw a small table as one slide with every cell a box of its own. Use it only when the " +
-      "cells have to be separate shapes: arrows point at single cells, or the user will " +
-      "restyle them one by one. For any other table (things compared, steps with what each " +
-      "found, cases and outcomes, rows of data) use insert_table, which draws one picture " +
-      "with coloured statuses, ticks, marked rows and totals. You give the cells; the " +
-      "app sizes and places them. Redraw with `replace`, as with draw_diagram.",
+      "Draw a small table as one slide with every cell a box of its own. Only for when the " +
+      "cells must be separate shapes: arrows point at single cells, or the user will " +
+      "restyle them one by one. For any other table use insert_table. You give the cells; " +
+      "the app sizes and places them. Redraw with `replace`.",
     inputSchema: z.object({
       tabId,
       title: z
@@ -549,34 +506,33 @@ const TOOLS = [
   {
     name: "arrange_slides",
     description:
-      "Tidy a drawing in one step, and lay its slides out in rows: use it to change how the " +
-      "deck is set out, or to put right what the outline reports. Labels that stick out of " +
-      "their shape are placed again (`refit` in the reply), what lies on a slide without being " +
-      "in its frame is put in it (`framed`), and the slides are laid out so none overlap; a " +
-      "drawing without slides is tidied too. You rarely need it after an edit: a draw or edit " +
-      "that leaves a slide over another arranges the deck itself and says `arranged`. Each slide moves " +
-      "with everything in it, no slide changes section, and the " +
-      "user's view stays on the slide they were looking at. With no arguments each section is a " +
-      "row of its own (named by its title slide, or else by a label above the row) and slides " +
-      "in no section fill rows evenly; arranged the same way twice, nothing moves. `order` also " +
-      "changes the order slides are presented in. Sections, skipping and title slides are set " +
-      "with update_slides.",
+      "Tidy a drawing in one step and lay its slides out in rows: to change how the deck is " +
+      "set out, or to put right what the outline reports. Labels sticking out of their " +
+      "shape are placed again (`refit`), what lies on a slide without being in its frame is " +
+      "put in it (`framed`), and slides are laid out so none overlap; a drawing without " +
+      "slides is tidied too. The reply's `overlaps` and `overflow` are what is still wrong " +
+      "afterwards (empty: nothing), so don't read the outline again. Rarely needed after an " +
+      "edit: one that leaves a slide over another arranges the deck itself and says " +
+      "`arranged`. With no arguments each section is a row of its own and slides in no " +
+      "section fill rows evenly. Slides keep their contents and sections, and the user's " +
+      "view stays on their slide. Sections, skipping and title slides are set with " +
+      "update_slides.",
     inputSchema: z.object({
       tabId,
       order: z
         .array(z.string())
         .optional()
         .describe(
-          "Slide (frame) ids to put first in the deck, in this order; the rest follow as they " +
-            "were. Leave out to keep the current order.",
+          "Slide ids to put first, in this order, which is also the order they are presented " +
+            "in; the rest follow as they were.",
         ),
       rows: z
         .array(z.array(z.string()).max(20))
         .max(30)
         .optional()
         .describe(
-          "Instead of order: the slides of each row, when rows should not follow the " +
-            'sections: [["a", "b", "c"], ["d", "e"]].',
+          "Instead of order: the slides of each row, when rows should not follow sections: " +
+            '[["a", "b"], ["c"]].',
         ),
       perRow: z
         .number()
@@ -591,14 +547,11 @@ const TOOLS = [
   {
     name: "update_slides",
     description:
-      "Change what the deck says about its slides without moving any of them: which section a " +
-      "slide is in, whether it is skipped when presenting (reference material stays in the " +
-      "drawing but is not shown), and where it comes in the order. Neighbouring slides with the " +
-      "same section name form a section, which the Slides panel shows under a heading. " +
-      "`sections` works on whole sections: who is in one, skipping it, its title slide, its " +
-      'name. read_drawing_json with scope "outline" shows each slide\'s section, which are ' +
-      "skipped and which are title slides. Nothing moves on the canvas: call arrange_slides " +
-      "afterwards if the rows should follow.",
+      "Change what the deck says about its slides: a slide's section, whether it is skipped " +
+      "when presenting (it stays in the drawing), and its place in the order. Neighbouring " +
+      "slides with the same section name form a section, shown under a heading in the " +
+      "Slides panel; `sections` works on whole sections. Nothing moves on the canvas: after " +
+      "a change of section or order, call arrange_slides so the rows follow.",
     inputSchema: z.object({
       tabId,
       slides: z
@@ -617,8 +570,8 @@ const TOOLS = [
               .nullable()
               .optional()
               .describe(
-                "Present it right after this slide (null: first). It joins that slide's " +
-                  "section unless you give one.",
+                "Present it right after this slide (null: first), in that slide's section unless one " +
+                  "is given.",
               ),
           }),
         )
@@ -633,17 +586,16 @@ const TOOLS = [
               .max(60)
               .optional()
               .describe(
-                "Its slides, in order: they are put in the section and next to each other in " +
-                  "the deck, and slides of the section left out leave it. Needed to make a " +
-                  "new section. Don't list its title slide.",
+                "Its slides, in order, without its title slide: they are put next to each other, and " +
+                  "slides left out leave the section. Needed for a new section.",
               ),
             skip: z.boolean().optional().describe("Skip, or stop skipping, all of its slides."),
             titleSlide: z
               .boolean()
               .optional()
               .describe(
-                "true adds a slide showing just the section's name, first in the section " +
-                  "(placed beside it; nothing else moves); false deletes the one it has.",
+                "true adds a slide showing just the section's name, first in it; false deletes the " +
+                  "one it has.",
               ),
             rename: z
               .string()
@@ -660,14 +612,11 @@ const TOOLS = [
   {
     name: "add_elements",
     description:
-      "Add shapes, text, arrows, lines, freehand strokes and frames to a drawing at the coordinates you give: for " +
-      "notes and callouts on a drawing, or a layout the other tools can't make. For boxes and " +
-      "arrows draw_diagram places things for you, and for rows and columns draw_table. Arrows " +
-      "attach to shapes named by `from`/`to`, whether made in this call or already in the " +
-      "drawing (ids from read_drawing_json), so they follow the shapes when moved. Every frame " +
-      "is a slide: to turn part of a drawing into one, add a frame with the ids of what is " +
-      "there as its `children`. `inView` in the reply says whether the user can see what was " +
-      "added.",
+      "Add shapes, text, arrows, lines, freehand strokes and frames at the coordinates you " +
+      "give: for notes and callouts, or a layout the other tools can't make (draw_diagram " +
+      "places boxes and arrows for you). Arrows given `from`/`to` stay attached to those " +
+      "shapes, new or already in the drawing. Every frame is a slide: to turn what is " +
+      "already drawn into one, add a frame with those ids as its `children`.",
     inputSchema: z.object({
       tabId,
       elements: z.array(elementSpec).min(1).max(200),
@@ -675,17 +624,19 @@ const TOOLS = [
         .enum(["exact", "auto"])
         .optional()
         .describe(
-          '"exact" (default) keeps your coordinates. "auto" moves the new elements as a group ' +
-            "beside the existing drawing, unless an arrow or a frame connects them to it.",
+          '"exact" (default) keeps your coordinates; "auto" moves the new elements as a group ' +
+            "beside the drawing, unless an arrow or frame ties them to it.",
         ),
     }),
   },
   {
     name: "update_elements",
     description:
-      "Move, resize, rotate, restyle or retext existing elements by id (ids come from read_drawing_json), " +
-      "put them in a frame or take them out, group or lock them, link them, crop a picture, " +
-      "or change what they are drawn over (`layer`).",
+      "Move, resize, rotate, restyle or retext existing elements by id (ids come from " +
+      "read_drawing_json), put them in a frame or take them out, group or lock them, link " +
+      "them, crop a picture, or change what they are drawn over (`layer`). `updatedIds` in " +
+      "the reply are the ones changed: no read or picture is needed to confirm a new label " +
+      "or colour.",
     inputSchema: z.object({ tabId, updates: z.array(elementUpdate).min(1).max(200) }),
   },
   {
@@ -699,12 +650,10 @@ const TOOLS = [
   {
     name: "insert_math",
     description:
-      "Put a LaTeX formula into a drawing (an equation, a matrix, a sum), drawn by MathJax as " +
-      "a picture that keeps its LaTeX: read_drawing_json lists it as an image with `latex`, and the " +
-      "user can double-click it to edit. Base and AMS LaTeX work; LaTeX that can't be read " +
-      "comes back as an error and nothing is added. Without x/y it goes in the middle of the " +
-      "user's view. To change a formula, pass its id as `replace`: it is redrawn in place, at " +
-      "the size the user gave it. Each call is one undo step.",
+      "Put a LaTeX formula into a drawing (an equation, a matrix, a sum) as a picture that " +
+      "keeps its LaTeX: read_drawing_json lists it with `latex`, and the user can " +
+      "double-click it to edit. Base and AMS LaTeX work; LaTeX that can't be read is an " +
+      "error and nothing is added. Change one by passing its id as `replace`.",
     inputSchema: z.object({
       tabId,
       latex: z
@@ -727,14 +676,12 @@ const TOOLS = [
   {
     name: "plot_graph",
     description:
-      "Plot functions of x (y = f(x)) as a graph with a grid, axes and tick labels, e.g. to " +
-      "show a curve next to the formula it comes from. Write functions as people do: " +
-      '"2x^2 - 3", "sin(2x)", "|x - 1|", "e^(-x^2)", "ln(x)"; log is base 10. Several ' +
-      "functions share one graph, with a key. The graph is a picture that keeps its functions: " +
-      "read_drawing_json lists it with `graph`, and the user can double-click it to edit. Without " +
-      "x/y it goes in the middle of the user's view. To change a graph, pass its id as " +
-      "`replace` with the full new functions and ranges; it is redrawn in place at its current " +
-      "size. Each call is one undo step.",
+      "Plot functions of x as a graph with a grid, axes and tick labels, e.g. a curve next " +
+      'to its formula. Write functions as people do: "2x^2 - 3", "sin(2x)", "|x - 1|", ' +
+      '"e^(-x^2)", "ln(x)"; log is base 10. Several share one graph, with a key. The ' +
+      "picture keeps its functions (`graph` in read_drawing_json; the user can double-click " +
+      "it to edit). Change one by passing its id as `replace` with the full new functions " +
+      "and ranges.",
     inputSchema: z.object({
       tabId,
       functions: z
@@ -765,21 +712,20 @@ const TOOLS = [
   {
     name: "insert_code",
     description:
-      "Put a block of source code into a drawing, syntax-highlighted on a light panel in a " +
-      "monospace font, e.g. the function a diagram explains or a Markdown snippet. The block " +
-      "is a picture that keeps its code: read_drawing_json lists it as an image with `code`, and " +
-      "the user can double-click it to edit. Languages: cpp, python, markdown, c, javascript, " +
-      "typescript, bash, json, yaml, sql, plaintext (aliases such as c++ or md work). Without " +
-      "x/y it goes in the middle of the user's view, or with `frameId` under what that slide holds. To change a block, pass its id as " +
-      "`replace` with the full new code; it is redrawn in place, at the size the user gave it. " +
-      "Each call is one undo step.",
+      "Put a block of source code into a drawing, syntax-highlighted in a monospace font, " +
+      "e.g. the function a diagram explains. The picture keeps its code (`code` in " +
+      "read_drawing_json; the user can double-click it to edit). Change one by passing its " +
+      "id as `replace` with the full new code.",
     inputSchema: z.object({
       tabId,
       code: z.string().min(1).max(20000).describe("The code, without Markdown fences."),
       language: z
         .string()
         .optional()
-        .describe('e.g. "cpp" or "markdown"; default "plaintext" (or the replaced block\'s).'),
+        .describe(
+          "cpp, python, markdown, c, javascript, typescript, bash, json, yaml, sql or plaintext " +
+            "(default, or the replaced block's); aliases such as c++ or md work.",
+        ),
       x: z.number().optional().describe("Left edge."),
       y: z.number().optional().describe("Top edge."),
       fontSize: z
@@ -795,51 +741,39 @@ const TOOLS = [
   {
     name: "insert_table",
     description:
-      "The tool for a table. Puts a general-purpose table into a drawing as one picture: " +
-      "things compared by their attributes, a log of steps and what each found, cases and " +
-      "their outcomes, or rows of data. Columns have a type that decides how cells are drawn: text (wraps), code (ids, " +
-      "tool names, dates: monospace), number (right-aligned, digits grouped), badge (a " +
-      "coloured pill for a value from a small set, such as a status: the same value always " +
-      "gets the same colour, and yes/ok/no/denied/medium/low get the colours they suggest) " +
-      "and check (a ticked or empty box, from true/false). Left out, a column's type is " +
-      "worked out from its cells. `highlight` marks the rows that matter, `footer` is a last " +
-      "row in your own words (a rule, a result), and a column's `calculate` puts a count, " +
-      "sum or the like under it. For part of a larger set of rows, give the rows that matter " +
-      "and `totalRows`. For rows that are in a file (CSV, TSV, JSON, JSON Lines), don't read " +
-      "the file and type its rows out: give `file` with its path, and `where` for the rows " +
-      "wanted. A table shows one page of them (25 rows unless `rowsPerPage` says otherwise), " +
-      "and the reply says how many matched and how many pages there are; ask for another with " +
-      "`page`, on a slide of its own or over this one with `replace`. With a file, `columns` " +
-      "is optional: it picks the file's columns by name, in the order given, and sets their " +
-      "types; a `calculate` then adds up the page shown, not the whole file. The picture keeps its table: read_drawing_json lists it with `table`, and " +
-      "the user can double-click it to edit the cells themselves. " +
-      "Without x/y it goes in the middle of the user's view, or with `frameId` under what " +
-      "that slide holds; for a slide of its own, add a titled frame with add_elements first " +
-      "and pass its id. To change a table (a row added or taken out, a status changed, a " +
-      "total wanted), pass its id as `replace` with the full new table; " +
-      "it is redrawn in place, at the size the user gave it. Use draw_table instead only when " +
-      "each cell must be a box of its own that arrows can point at. Each call is one undo step.",
+      "The tool for a table: one picture of things compared by their attributes, a log of " +
+      "steps and what each found, cases and their outcomes, or rows of data. A column's " +
+      "`type` decides how its cells are drawn, and is worked out from them when left out. " +
+      "`highlight` marks the rows that matter, `footer` is a last row in your own words (a " +
+      "rule, a result), and a column's `calculate` puts a count or sum under it. For rows " +
+      "in a file (CSV, TSV, JSON, JSON Lines), don't read the file and type its rows out: " +
+      "give `file`. It shows one page of the matching rows, and the reply says how many " +
+      "matched and how many pages there are; draw another `page` on a slide of its own, or " +
+      "over this one with `replace`. The picture keeps its table (`table` in " +
+      "read_drawing_json; the user can double-click it to edit cells). For a slide of its " +
+      "own, add a titled frame with add_elements first and pass its id as `frameId`. To " +
+      "change a table (a row added or taken out, a status changed, a total wanted), pass " +
+      "its id as `replace` with the full new table. Use draw_table only when each cell must " +
+      "be a box of its own for arrows to point at.",
     // the file is read and cut down to a page here, by the bridge: the app is sent a table
     prepare: prepareTable,
     inputSchema: z.object({
       tabId,
-      kind: z
-        .enum(["general"])
-        .optional()
-        .describe(
-          'The kind of table. "general" (the default, and the only one so far) is a ' +
-            "general-purpose table of any records.",
-        ),
-      title: z
-        .string()
-        .max(200)
-        .optional()
-        .describe("A caption over the table, e.g. the name of the data or the call it came from."),
+      kind: z.enum(["general"]).optional().describe('Only "general" so far (the default).'),
+      title: z.string().max(200).optional().describe("A caption over the table."),
       columns: z
         .array(
           z.object({
             name: z.string().max(100).describe("The heading."),
-            type: z.enum(["text", "code", "number", "badge", "check"]).optional(),
+            type: z
+              .enum(["text", "code", "number", "badge", "check"])
+              .optional()
+              .describe(
+                "text (wraps), code (monospace: ids, tool names, dates), number (right-aligned), " +
+                  "badge (a coloured pill for a status or other value from a small set: the " +
+                  "same value always gets the same colour, and yes/ok/no/denied/medium/low the " +
+                  "colours they suggest) or check (a ticked or empty box, from true/false).",
+              ),
             align: textAlign
               .optional()
               .describe("Default: numbers right, checks centred, else left."),
@@ -863,15 +797,18 @@ const TOOLS = [
             calculate: z
               .enum(["count", "unique", "sum", "average", "min", "max", "checked"])
               .optional()
-              .describe("Shown under the column, worked out from its cells."),
+              .describe(
+                "Shown under the column, worked out from its cells (with `file`: those of the page " +
+                  "shown).",
+              ),
           }),
         )
         .min(1)
         .max(12)
         .optional()
         .describe(
-          "Needed with `rows`. With `file`: the file's columns to show, by name, in this " +
-            "order (left out: its first twelve).",
+          "Needed with `rows`. With `file`, optional: the file's columns to show, by name, in " +
+            "this order, with their types (default: its first twelve).",
         ),
       rows: z
         .array(
@@ -929,16 +866,11 @@ const TOOLS = [
             .max(100)
             .optional()
             .describe(
-              "How many rows a page (one table) shows. Default 25. Don't raise it to fit " +
-                "everything: past about 30 rows a table is too tall to read. Draw the first " +
-                "page, say how many pages there are, and add more pages beside it if asked.",
+              "Rows a page, default 25. Don't raise it to fit everything: past about 30 rows a " +
+                "table is too tall to read. Say how many pages there are and add more beside it if " +
+                "asked.",
             ),
-          page: z
-            .number()
-            .int()
-            .min(1)
-            .optional()
-            .describe("Which page of the matching rows, from 1 (the default)."),
+          page: z.number().int().min(1).optional().describe("Page of the matching rows, from 1."),
           headed: z
             .boolean()
             .optional()
@@ -946,8 +878,8 @@ const TOOLS = [
         })
         .optional()
         .describe(
-          "Rows from a file, instead of `rows`: the rows that match, one page at a time. The " +
-            'picture says which rows of how many it shows ("rows 26–50 of 312").',
+          "Rows from a file instead of `rows`, one page at a time. The picture says which it " +
+            'shows ("rows 26–50 of 312").',
         ),
       highlight: z
         .array(z.number().int().min(1))
@@ -965,17 +897,13 @@ const TOOLS = [
         .int()
         .min(1)
         .optional()
-        .describe(
-          'How many rows there are in all, when only some are given: shown as "6 of 41 rows".',
-        ),
+        .describe('How many rows there are in all when only some are given ("6 of 41 rows").'),
       firstRow: z
         .number()
         .int()
         .min(1)
         .optional()
-        .describe(
-          'With totalRows: where in the whole list the first row given is, shown as "rows 26–50 of 312".',
-        ),
+        .describe('With totalRows: the place of the first row given ("rows 26–50 of 312").'),
       note: z
         .string()
         .max(300)
@@ -991,15 +919,12 @@ const TOOLS = [
   {
     name: "insert_image",
     description:
-      "Put an image file into a drawing: a screenshot you took, a photo, a chart you rendered. " +
-      "Pass the path of a PNG, JPEG, GIF or WebP file of at most 16 MB. The picture is copied " +
-      "into the drawing, so the file can be deleted afterwards; one larger than the user " +
-      "allows (3840 px on its longer side unless they changed it) is shrunk, and `pixels` in " +
-      "the reply is the size kept. Always give `description`: it is " +
-      "kept with the picture and read_drawing_json lists it, which is how you or another agent " +
-      "later know what the picture shows without rendering it. Without x/y it goes in the " +
-      "middle of the user's view, or with `frameId` under what that slide holds. Move, resize " +
-      "or delete it afterwards like any element. Each call is one undo step.",
+      "Put an image file into a drawing: a screenshot you took, a photo, a chart you " +
+      "rendered (PNG, JPEG, GIF or WebP, at most 16 MB). It is copied into the drawing, so " +
+      "the file can be deleted afterwards; one larger than the user allows is shrunk, and " +
+      "`pixels` in the reply is the size kept. Always give `description`: read_drawing_json " +
+      "lists it, which is how you or another agent later know what the picture shows " +
+      "without rendering it.",
     // the file is read here, by the bridge, and its bytes are what the app is sent
     prepare: ({ path, ...rest }, read = readImageFile) => ({ ...rest, ...read(path) }),
     inputSchema: z.object({
@@ -1015,8 +940,8 @@ const TOOLS = [
         .max(2000)
         .optional()
         .describe(
-          "Where the picture came from when it can be found again there, e.g. the URL of the " +
-            "page in a screenshot. Not the file's path.",
+          "Where it can be found again, e.g. the URL of the page in a screenshot. Not the " +
+            "file's path.",
         ),
       x: z.number().optional().describe("Left edge."),
       y: z.number().optional().describe("Top edge."),
@@ -1026,8 +951,8 @@ const TOOLS = [
         .max(4000)
         .optional()
         .describe(
-          "Width on the canvas; the height follows the picture's shape. By default its own " +
-            "size, shrunk to fit 720 by 720.",
+          "Width on the canvas; the height follows. Default: its own size, shrunk to fit 720 by " +
+            "720.",
         ),
       frameId: onSlideId,
     }),
@@ -1036,18 +961,13 @@ const TOOLS = [
     name: "insert_video",
     description:
       "Put a video file on the canvas for the user to watch: a screen recording of what you " +
-      "built, a test run, a demo. Pass the path of an MP4, MOV, M4V or WebM file of any size. " +
-      "The drawing only links to the video. By default the file is first copied into the " +
-      "user's drawings folder, under excalidraw-videos/<drawing name>/, and the link is to that " +
-      "copy, so your own file can be deleted afterwards; `path` in the reply is where it is. " +
-      "Nothing is overwritten: a different video with a taken name gets -1, -2, ... The " +
-      "user plays it in the app (it starts by itself if they turned that on). Always give " +
-      "`description`: read_drawing_json lists it with the path, which is how you or another " +
-      "agent later know what the video shows; view_video_frames shows you stills of it, and " +
-      "view_drawing_image shows only its box. To compare versions, insert each recording and label it with " +
-      "add_elements. Without x/y it goes in the middle of the user's view, or with `frameId` " +
-      "under what that slide holds. Move, resize or delete it afterwards like any element " +
-      "(deleting it leaves the file). Each call is one undo step.",
+      "built, a test run, a demo (MP4, MOV, M4V or WebM, any size). The app copies it into " +
+      "the user's drawings folder and the drawing links to that copy (`path` in the reply), " +
+      "so your file can be deleted afterwards; nothing is overwritten. Always give " +
+      "`description`: read_drawing_json lists it, which is how you or another agent later " +
+      "know what the video shows. You can't watch it: view_video_frames shows you stills. " +
+      "To compare versions, insert each recording and label it with add_elements. Deleting " +
+      "it from the drawing leaves the file.",
     // the bridge works out which file is meant; the app is sent its full path
     prepare: ({ path, ...rest }, resolve = resolveVideoFile) => ({ ...rest, ...resolve(path) }),
     inputSchema: z.object({
@@ -1071,8 +991,8 @@ const TOOLS = [
         .max(4000)
         .optional()
         .describe(
-          "Width on the canvas; the height follows the video's shape. By default its own " +
-            "size, shrunk to fit 720 by 720.",
+          "Width on the canvas; the height follows. Default: its own size, shrunk to fit 720 by " +
+            "720.",
         ),
       frameId: onSlideId,
     }),
@@ -1081,15 +1001,14 @@ const TOOLS = [
     name: "view_video_frames",
     annotations: { readOnlyHint: true },
     description:
-      "Look at a video on the canvas: still pictures of it at the moments you name. You cannot " +
-      "watch a video, so this is how you see one. The user pauses on what they mean and says " +
-      '"this", "here", "this part is wrong": call it with only the video\'s id and you ' +
-      "get the frame they are on (read_drawing_json gives each video's `video.at`, the second " +
-      "they are at, and `video.length`). To see what leads up to it or follows, ask for " +
-      "`count` frames `step` seconds apart; they are centred on `at`. To look through a whole " +
-      "video, take a few spread over its length, then closer ones where something happens. " +
-      "Each picture is labelled with its second. It never moves the user's player. Only for " +
-      "videos: view_drawing_image is for the drawing, and shows a video as an empty box.",
+      "Look at a video on the canvas: still pictures, each labelled with its second. You " +
+      "cannot watch a video, so this is how you see one. When the user pauses on what they " +
+      'mean and says "this", "here" or "this part is wrong", call it with only the video\'s ' +
+      "id: you get the frame they are on. For what leads up to it or follows, ask for " +
+      "`count` frames `step` seconds apart. To look through a whole video " +
+      "(read_drawing_json gives its `video.length`), take a few spread over it, then closer " +
+      "ones where something happens. It never moves the user's player. view_drawing_image " +
+      "shows a video only as an empty box.",
     inputSchema: z.object({
       tabId,
       id: z.string().describe("The video's element id, from read_drawing_json or insert_video."),
@@ -1118,12 +1037,10 @@ const TOOLS = [
   {
     name: "new_tab",
     description:
-      "Get an empty Untitled tab and make it active: one that is already open and blank if there " +
-      "is one, otherwise a new one. Call it only when you are about to draw something that " +
-      "belongs in its own drawing; add related work to the drawing you already have. If you end " +
-      "up not using the tab, close it with close_tab. It is not saved to disk until it is " +
-      "saved: call save_as to keep it. A window holds at most 8 tabs; when it is full this fails " +
-      "and nothing is replaced.",
+      "Get an empty Untitled tab and make it active: a blank one that is already open, else " +
+      "a new one. Only when you are about to draw something that belongs in its own " +
+      "drawing; close_tab it if you end up not using it, and save_as to keep it. Fails, " +
+      "replacing nothing, when the window already has 8 tabs.",
     inputSchema: z.object({}),
   },
   {
@@ -1140,11 +1057,11 @@ const TOOLS = [
   {
     name: "save_as",
     description:
-      "Save an Untitled drawing as a .excalidraw file in the user's drawings folder, after which " +
-      "it autosaves there like any saved drawing. You name the file; the app picks the folder " +
-      "and never overwrites: a taken name gets -1, -2, ... Tell the user the returned path. Fails " +
-      "for a drawing that is already saved (it autosaves already) and when the user has no " +
-      "drawings folder set. Save a new drawing once it has content worth keeping.",
+      "Save an Untitled drawing as a .excalidraw file in the user's drawings folder, where " +
+      "it then autosaves. You name it; the app never overwrites (a taken name gets -1, -2, " +
+      "...): tell the user the returned path. Fails for a drawing that already has a file, " +
+      "and when the user has no drawings folder set. Save a new drawing once it has content " +
+      "worth keeping.",
     inputSchema: z.object({
       tabId,
       fileName: z

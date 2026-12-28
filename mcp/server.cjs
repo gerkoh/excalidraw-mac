@@ -51,40 +51,44 @@ const createServer = ({
     { name: "excalidraw-mac", version: "1.0.0" },
     {
       instructions:
-        "Draws in the user's excalidraw-mac app. Edits land in the open drawing and are " +
-        "autosaved by the app once it has a file (save_as gives an Untitled drawing one), " +
-        "and each tool call is one undo step for the user (⌘Z). " +
-        "Keep related work in one drawing, call new_tab only when about to draw in it, and " +
-        "close_tab any tab you opened but left empty. " +
-        "Call list_tabs first. A reply with `preferences` carries the user's own notes on how " +
-        "they want drawings made (list_tabs always has them, if there are any): follow them " +
-        "over your own habits. " +
-        "The tools read, write or show, one job each. Read: read_drawing_json gives ids and " +
-        "text (and what the user has selected or picked, which is what they mean by " +
-        '"this"); view_drawing_image gives a picture for you to judge layout. Write: ' +
-        "draw_diagram (boxes and arrows) lays out one slide from its content and redraws it " +
-        "with replace; insert_table is the tool for a table (things compared, steps and what " +
-        "each found, cases and outcomes, rows of data): one picture with coloured statuses, " +
-        "ticks, marked rows and totals, redrawn with replace; draw_table is only for a few " +
-        "cells that must each be a box of its own, for arrows to point at; insert_image, " +
+        "Draws in the user's excalidraw-mac app. Use it when the user wants something drawn, " +
+        "diagrammed or sketched, slides or a deck made or changed, a table, code, a formula, " +
+        "a picture or a recording put on the canvas, or when they talk about their drawing: " +
+        '"this", "here", "this slide" and what they selected are in the open drawing, not in ' +
+        "your folder. Edits land in the open drawing and are autosaved by the app once it has " +
+        "a file (save_as gives an Untitled drawing one), and each tool call is one undo step " +
+        "for the user (⌘Z). Tools work on the active tab unless given a tabId. Keep related " +
+        "work in one drawing, call new_tab only when about to draw in it, and close_tab any " +
+        "tab you opened but left empty. Call list_tabs first, or read_drawing_json instead " +
+        "when the request is about what is already drawn. A reply with `preferences` carries " +
+        "the user's own notes on how they want drawings made: follow them over your own " +
+        "habits. Read: read_drawing_json gives ids, text and what the user has selected or " +
+        'picked (what they mean by "this"); view_drawing_image gives a picture for you to ' +
+        "judge layout. Write: draw_diagram lays out anything with boxes and arrows as one " +
+        "slide (who does what too: give nodes an `actor`) and redraws it with replace; " +
+        "insert_table is the tool for a table (things compared, steps and what each found, " +
+        "cases and outcomes, rows of data), redrawn with replace; draw_table is only for a " +
+        "few cells that must each be a box of its own, for arrows to point at; insert_image, " +
         "insert_math, insert_code and plot_graph put in a picture, a formula, code or a " +
-        "graph; insert_video puts a recording on the canvas for the user to watch, and " +
-        "view_video_frames shows you stills of one, by default where the user paused it; add_elements and update_elements place " +
-        "things where you say; update_slides sets sections, skipping and order; " +
-        "arrange_slides lays the slides out in rows. Show: no write moves the user's view, " +
-        "so they may not be looking at what you changed (`inView` in a reply says). Call " +
-        "fit_view on what you changed or are explaining, with the ids that belong together. " +
-        "An edit that makes a slide grow over its neighbour arranges the deck in the same " +
-        "step (`arranged` in the reply): don't call arrange_slides after it. " +
-        "To check a deck, read its outline: `overlaps`, `overflow` and `unframed` there are " +
-        "measured from the drawing and complete, so an empty list means none; don't render " +
-        "every slide to look for them. " +
-        "Check your work through these tools, not by reading the file, which is saved a few " +
-        "seconds later. A slide tool's reply shows the slide: look at it before you tell the " +
-        "user. A slide is a titled frame, and a frame's id means the slide with everything " +
-        "in it. The user presents slides (View > Present Slides) in the deck's order, so " +
-        "frames shouldn't overlap. To frame what is already drawn, pass its ids as a frame's " +
-        "children; never delete and redraw what the user drew.",
+        "graph; insert_video puts a recording on the canvas, and view_video_frames shows you " +
+        "stills of one, by default where the user paused it; add_elements and update_elements " +
+        "add or change single things where you say (a note, an arrow, a slide of plain text, " +
+        "a frame around what is drawn), not a whole diagram; update_slides sets sections, " +
+        "skipping and order: follow a change of section or order with arrange_slides, which " +
+        "lays the slides out in rows. Show: no write moves the user's view. When a reply says " +
+        "`inView: false`, call fit_view with the ids that belong together. A reply is the " +
+        "check on your work: it says what changed, and a slide tool's reply shows the slide. " +
+        "Don't read or render again to confirm an edit; use view_drawing_image only for what " +
+        "you placed by your own coordinates, or when asked how something looks. A slide that " +
+        "grows over its neighbour is arranged in the same step (`arranged` in the reply), so " +
+        "don't call arrange_slides after an edit. To check a deck, read its outline: " +
+        "`overlaps`, `overflow` and `unframed` there are complete, so an empty list means " +
+        "none; one arrange_slides call puts them right, and its reply says what is left. " +
+        "Don't check by reading the file, which is saved a few seconds later. A slide is a " +
+        "titled frame, and a frame's id means the slide with everything in it. Slides are " +
+        "presented in the deck's order, so frames shouldn't overlap. To frame what is already " +
+        "drawn, pass its ids as a frame's children; never delete and redraw what the user " +
+        "drew.",
     },
   );
   const withPreferences = preferencesGiver(preferences);

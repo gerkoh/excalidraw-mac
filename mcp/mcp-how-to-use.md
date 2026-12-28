@@ -17,7 +17,7 @@ Every tool reads, writes or shows. A chain is usually read → write → show.
 | ---------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
 | "what's in this deck?", "which are the title slides?"            | `read_drawing_json` scope `outline`                              | Sections, skipped and title slides are all in the outline        |
 | "explain this", "what do you think of this slide?"               | `read_drawing_json` scope `selection` → `view_drawing_image` ids | "this" is the selection, else the slide picked in the panel      |
-| "where did we mention X?"                                        | `read_drawing_json` find `X`                                     | Each hit's `frameId` is its slide                                |
+| "where did we mention X?"                                        | `read_drawing_json` find `X`                                     | Each hit's `frameId` is its slide, named in `slides`             |
 | "can you see what I selected?", "which slide am I on?"           | `read_drawing_json` scope `selection`                            | Answers both: the selection, and the slide picked in the panel   |
 | "is anything overlapping or spilling out?", "is anything loose?" | `read_drawing_json` scope `outline`                              | `overlaps`, `overflow` and `unframed.ids` answer it: no pictures |
 | "how does slide Y look?"                                         | `view_drawing_image` ids `[slide]`                               | One slide at a time: a whole deck is too small to read           |
@@ -60,7 +60,7 @@ Every tool reads, writes or shows. A chain is usually read → write → show.
 | "give each section a title slide"                                            | `update_slides` sections `[{title, titleSlide: true}]` → `arrange_slides`         |                                                                                                                                         |
 | "don't present the reference slides"                                         | `update_slides` sections `[{title, skip: true}]`                                  | They stay in the drawing; nothing moves                                                                                                 |
 | "rename this section"                                                        | `update_slides` sections `[{title, rename}]`                                      | Its label and title slide follow                                                                                                        |
-| "these slides overlap", "tidy the deck", "fix what's spilling or loose"      | `arrange_slides` with no arguments                                                | One call: re-fits labels, frames loose captions, lays slides out; works without slides too                                              |
+| "these slides overlap", "tidy the deck", "fix what's spilling or loose"      | `arrange_slides` with no arguments                                                | One call: re-fits labels, frames loose captions, lays slides out; its reply says what is still wrong, so no second read                 |
 | "clicking this box should take me to that row / slide"                       | `update_elements` with `linkTo` (the target's id)                                 | Jumps to the target's slide, presenting or from the link in the drawing; `linkTo: "none"` removes it; `read_drawing_json` shows it back |
 | "delete this slide"                                                          | `delete_elements` ids `[slide]` → `arrange_slides`                                | A frame's id is the slide and everything in it                                                                                          |
 
@@ -86,6 +86,31 @@ From one long real session (428 calls over three days, the last 181 with the too
 | Reads returned the most text, about 5 KB each, mostly to learn ids and current words                   | Candidate: a read that returns only ids and words                               |
 | `insert_code` ran three times in a row, each placed by x/y, then `update_elements` to frame the blocks | Fixed: `insert_code` takes `frameId` and places itself                          |
 | Half the requests that changed something ended without `fit_view`                                      | When `inView` is true there is nothing to show                                  |
+
+## Profiled
+
+29 requests of the kinds above (explaining a system, a deck from notes, tables, code and maths, edits to an open
+deck, a deck in a mess, a recording), each put to a fresh agent that had only these tools, before and after the
+2026-12-28 rewording. Counted over all 29: calls to the app, turns, and tokens read. One run each, and a second run of the same wording moves a count by about 5, so only the larger differences mean something.
+
+| Agent                             | Calls    | Turns     | Tokens read | Requests done in the fewest calls |
+| --------------------------------- | -------- | --------- | ----------- | --------------------------------- |
+| Sonnet, tools loaded when needed  | 124 → 86 | 197 → 157 | 6.1M → 5.1M | 17 → 23                           |
+| Sonnet, all tools loaded up front | 128 → 95 | 162 → 128 | 9.7M → 7.6M | 22 → 26                           |
+| Opus, 12 of the requests          | 79 → 42  | 112 → 71  | 2.6M → 2.0M | 2 → 6                             |
+| Haiku                             | 90 → 95  | 181 → 191 | 5.5M → 5.7M | 8 → 14                            |
+
+| What the numbers say                                                                               | What follows                                                                                     |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| A turn costs 30,000 to 65,000 tokens read again; all 23 tool definitions cost 12,000 once          | A call saved is worth more than a definition trimmed: the definitions went from 12,000 to 10,000 |
+| Every request began with `list_tabs`, also when the next call was a read                           | Fixed: the instructions say `read_drawing_json` instead for what is already drawn                |
+| A third of the calls after an edit were a read or a picture to confirm it                          | Fixed: the instructions say a reply is the check, and when a picture is worth taking             |
+| `arrange_slides` was followed by a read of the outline every time                                  | Fixed: its reply lists `overlaps` and `overflow`, empty when nothing is left                     |
+| "where do we mention X?" took a second read to name the slides                                     | Fixed: a `find` names each hit's slide in `slides`                                               |
+| With tools loaded when needed, an agent sees only the instructions and the tools' names            | The instructions open with when to use the app, and say that "this" is in the drawing            |
+| A flow between actors was hand-placed with `add_elements` as a sequence diagram                    | The instructions name `draw_diagram` for it (`actor`), and `add_elements` for single things      |
+| A new slide's boxes were recoloured by hand: the same actor had another colour on the slide before | Open: an actor's colour is picked per slide                                                      |
+| Haiku looked in its folder for "this" and for the deck, and in 5 of 29 never reached the app       | Open: better than 8 of 29, but the instructions alone don't settle it                            |
 
 ## Seen going wrong
 
