@@ -537,7 +537,12 @@ const handlers = {
       const found = summaries.filter((summary) =>
         (summary.text ?? summary.label ?? "").toLowerCase().includes(needle),
       );
-      return { ...about, find, elements: found };
+      // each hit's slide by name, so that no outline is needed to say where it is
+      const on = new Set(found.map((summary) => summary.frameId ?? summary.id));
+      const slides = summaries
+        .filter((summary) => summary.type === "frame" && on.has(summary.id))
+        .map((summary) => ({ id: summary.id, title: summary.label ?? "" }));
+      return { ...about, find, elements: found, ...(slides.length && { slides }) };
     }
     // A big drawing is read slide by slide: the outline first, then the slide that matters.
     const tooMany = scope === "all" && summaries.length > READ_ALL_LIMIT;
@@ -691,11 +696,15 @@ const handlers = {
       (done) => [...done.ids, ...done.refit, ...done.framed],
     );
     followSlide(api, anchor);
+    // what is still wrong afterwards, so that no second read is needed to know it worked
+    const { overlaps, overflow } = outlineDrawing(api.getSceneElements());
     return {
       tabId: tab.id,
       order: result.ids,
       ...(result.refit.length && { refit: result.refit }),
       ...(result.framed.length && { framed: result.framed }),
+      overlaps,
+      overflow,
     };
   },
 

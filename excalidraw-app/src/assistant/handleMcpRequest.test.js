@@ -291,7 +291,12 @@ describe("handleMcpRequest", () => {
     const before = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
     expect(before).toMatchObject({ overflow: [`${slide}:r1c1`], unframed: { ids: ["caption"] } });
     const tidied = await handleMcpRequest(ctx, "arrange_slides");
-    expect(tidied).toMatchObject({ refit: [`${slide}:r1c1`], framed: ["caption"] });
+    expect(tidied).toMatchObject({
+      refit: [`${slide}:r1c1`],
+      framed: ["caption"],
+      overlaps: [],
+      overflow: [],
+    });
     const after = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
     expect(after.overflow).toEqual([]);
     expect(after.unframed.ids).toBeUndefined();
@@ -1234,6 +1239,10 @@ describe("handleMcpRequest", () => {
         ["slide-1:b", "slide-1"],
         ["slide-2:b", "slide-2"],
       ]);
+      expect(found.slides).toEqual([
+        { id: "slide-1", title: "Ticket flow" },
+        { id: "slide-2", title: "Second" },
+      ]);
       const outline = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
       expect(outline.elements).toBeUndefined();
       expect(outline.slides.map((s) => s.title)).toEqual(["Ticket flow", "Second"]);
@@ -1313,7 +1322,12 @@ describe("handleMcpRequest", () => {
         order: ["slide-2"],
         perRow: 1,
       });
-      expect(reply).toEqual({ tabId: "tab-1", order: ["slide-2", "slide-1"] });
+      expect(reply).toEqual({
+        tabId: "tab-1",
+        order: ["slide-2", "slide-1"],
+        overlaps: [],
+        overflow: [],
+      });
       expect(undoable()).toBe(steps + 1);
       const outline = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
       const [second, first] = outline.slides;
