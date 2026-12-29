@@ -740,6 +740,41 @@ describe("a diagram as a slide", () => {
     expect(all.get("slide-2").x).toBeGreaterThan(all.get("slide-1").x + all.get("slide-1").width);
   });
 
+  it("gives an actor the colour it already has in the drawing, and a new one a colour nobody has", () => {
+    const first = drawDiagram([], flow).elements;
+    const fillOf = (elements, id) => byId(elements).get(id).backgroundColor;
+    const [customer, agent] = [fillOf(first, "slide-1:ticket"), fillOf(first, "slide-1:work")];
+    // on the next slide the Agent comes first, and one box is given a colour of its own
+    const next = {
+      title: "What the agent does next",
+      nodes: [
+        { id: "plan", actor: "Agent" },
+        { id: "review", actor: "Reviewer" },
+        { id: "reply", actor: "Customer" },
+        { id: "alarm", actor: "Reviewer", backgroundColor: "#ff0000" },
+      ],
+    };
+    const fills = (elements) =>
+      ["plan", "review", "reply"].map((id) => fillOf(elements, `slide-2:${id}`));
+    const second = drawDiagram(first, next).elements;
+    expect(fills(second).filter((fill) => fill !== fills(second)[1])).toEqual([agent, customer]);
+    // a box the tool was told the colour of doesn't say what its actor's colour is
+    expect(fillOf(drawDiagram(second, next).elements, "slide-3:review")).toBe(fills(second)[1]);
+    // recoloured in the drawing, the actor keeps the colour most of its boxes have
+    const recolour = (elements, ids, backgroundColor) =>
+      elements.map((e) => (ids.includes(e.id) ? { ...e, backgroundColor } : e));
+    const one = recolour(first, ["slide-1:work"], "#123456");
+    expect(fills(drawDiagram(one, next).elements)[0]).toBe(agent);
+    const all = recolour(first, ["slide-1:work", "slide-1:sure", "slide-1:key-2"], "#123456");
+    expect(fills(drawDiagram(all, next).elements)[0]).toBe("#123456");
+    // a slide drawn before its boxes were marked says who is who in its key
+    const unmarked = first.map((e) => ({ ...e, customData: { drawn: true } }));
+    expect(fills(drawDiagram(unmarked, next).elements)).toEqual(fills(second));
+    // redrawn, a slide keeps its colours whatever order its actors now come in
+    const redrawn = drawDiagram(first, { replace: "slide-1", nodes: next.nodes }).elements;
+    expect(fillOf(redrawn, "slide-1:plan")).toBe(agent);
+  });
+
   it("redraws only what it drew: a note added to the slide by hand stays", () => {
     const drawn = drawDiagram([], flow).elements;
     const frame = byId(drawn).get("slide-1");
@@ -793,7 +828,8 @@ describe("a diagram as a slide", () => {
   it("links a node to the node with its id on the slide it continues, and only then", () => {
     const one = drawDiagram([], flow).elements;
     const apart = drawDiagram(one, { ...flow, title: "Another" }).elements;
-    expect(byId(apart).get("slide-2:ticket").customData).toEqual({ drawn: true });
+    expect(byId(apart).get("slide-2:ticket").customData).toMatchObject({ drawn: true });
+    expect(byId(apart).get("slide-2:ticket").customData.carry).toBeUndefined();
     const two = drawDiagram(apart, { ...flow, title: "Next", continues: "slide-1" }).elements;
     const all = byId(two);
     expect(all.get("slide-1:ticket").customData.carry).toBeUndefined();

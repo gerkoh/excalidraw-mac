@@ -752,11 +752,46 @@ const ACTOR_COLORS = [
   "#dee2e6",
 ];
 
+// The colour each actor already has in the drawing, so that it keeps it on the next slide. A box
+// drawn for an actor is marked with its name; of an actor's boxes, the colour most of them have
+// counts, so one recoloured by hand to stand out doesn't change who the actor is. A drawing from
+// before boxes were marked only says it in a slide's key.
+export const actorColorsIn = (existing) => {
+  const live = getNonDeletedElements(existing);
+  const counts = new Map();
+  const count = (actor, color) => {
+    if (!actor || !color || color === "transparent") return;
+    const colors = counts.get(actor) ?? counts.set(actor, new Map()).get(actor);
+    colors.set(color, (colors.get(color) ?? 0) + 1);
+  };
+  for (const element of live) count(element.customData?.actor, element.backgroundColor);
+  for (const element of live) {
+    if (element.customData?.actor || !/(^|:)key-\d+$/.test(element.id)) continue;
+    const label = live.find((other) => other.type === "text" && other.containerId === element.id);
+    if (!counts.has(label?.text)) count(label?.text, element.backgroundColor);
+  }
+  return new Map(
+    [...counts].map(([actor, colors]) => [
+      actor,
+      [...colors].reduce((most, next) => (next[1] > most[1] ? next : most))[0],
+    ]),
+  );
+};
+
 // nodes: [{ id, label, shape?, kind?, actor? }], edges: [{ from, to, label? }]
+// `actorColors` is the colour an actor already has (see actorColorsIn); the others take the
+// colours nobody has yet.
 // With `slide` ({ id, title }), the whole diagram is one titled frame: its elements get the ids
 // "<slide id>:<node id>", so two slides can both have a node called "start", and groups are
 // drawn as dashed boxes (a frame can't hold frames).
-export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = [], slide }) => {
+export const layoutDiagram = ({
+  nodes,
+  edges = [],
+  direction = "LR",
+  groups = [],
+  slide,
+  actorColors = new Map(),
+}) => {
   if (!Array.isArray(nodes) || nodes.length === 0) throw new Error("A diagram needs nodes.");
   const ids = new Set();
   for (const node of nodes) {
@@ -773,7 +808,15 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
   const labelOf = (node) => wrapLabel(node.label ?? node.id, shapeOf(node) === "diamond" ? 9 : 16);
   const eid = (id) => (slide ? `${slide.id}:${id}` : id);
   const actors = [...new Set(nodes.map((node) => node.actor).filter(Boolean))];
-  const actorColor = (actor) => ACTOR_COLORS[actors.indexOf(actor) % ACTOR_COLORS.length];
+  const taken = new Set(actorColors.values());
+  const free = ACTOR_COLORS.filter((color) => !taken.has(color));
+  const fills = new Map(
+    actors.map((actor, index) => [
+      actor,
+      actorColors.get(actor) ?? free.shift() ?? ACTOR_COLORS[index % ACTOR_COLORS.length],
+    ]),
+  );
+  const actorColor = (actor) => fills.get(actor);
 
   // Roughly fits Excalifont at 20px (about 11px a character, 26px a line), with padding.
   const textSize = (text) => {
@@ -959,6 +1002,7 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
 
   const shapes = nodes.map((node) => {
     const { x, y, width, height } = boxes.get(node.id);
+    const own = !node.backgroundColor && node.actor;
     const fill = node.backgroundColor ?? (node.actor ? actorColor(node.actor) : null);
     return {
       id: eid(node.id),
@@ -973,6 +1017,8 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
       ...(node.kind === "data" && { strokeStyle: "dashed" }),
       // the one box the slide is about
       ...(node.highlight && { strokeColor: "#e03131", strokeWidth: 4 }),
+      // who it is, for the next slide to give them the same colour
+      ...(own && { customData: { actor: node.actor } }),
     };
   });
 
@@ -1084,6 +1130,7 @@ export const layoutDiagram = ({ nodes, edges = [], direction = "LR", groups = []
       fontSize: 16,
       backgroundColor: actorColor(actor),
       fillStyle: "solid",
+      customData: { actor },
     });
     keyX += width + 16;
   }
@@ -1207,9 +1254,12 @@ const slideIdFor = (existing) => {
 // Draws a diagram from nodes and edges. With a title it is one slide (a titled frame), and
 // with `replace` it takes the place of a slide that is already there.
 export const drawDiagram = (existing, { title, replace, continues, ...diagram }) => {
-  if (replace === undefined && !title) return addElements(existing, layoutDiagram(diagram));
+  const actorColors = actorColorsIn(existing);
+  if (replace === undefined && !title) {
+    return addElements(existing, layoutDiagram({ ...diagram, actorColors }));
+  }
   return drawSlide(existing, { title, replace, continues }, (slide) =>
-    layoutDiagram({ ...diagram, slide }),
+    layoutDiagram({ ...diagram, slide, actorColors }),
   );
 };
 
