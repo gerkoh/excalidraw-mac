@@ -488,19 +488,20 @@ A drawing can show video files: screen recordings, demos, a take of each version
 
 ### Scripts
 
-| Command                | Description                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| `npm start`            | Launch the Electron app (requires a prior build)                                |
-| `npm run build`        | Build the renderer app for production                                           |
-| `npm run dmg`          | Package the app and a DMG (`scripts/package.mjs`)                               |
-| `npm run smoke`        | Test the packaged app (see [Testing](#testing))                                 |
-| `npm run try`          | Run an unseen copy of the app to try a change by hand (see [Testing](#testing)) |
-| `npm run compile`      | Lint → Test → Format → Build → Package DMG                                      |
-| `npm run lint`         | Run ESLint                                                                      |
-| `npm run format`       | Run Prettier                                                                    |
-| `npm run format:check` | Check formatting without writing (used in CI)                                   |
-| `npm test`             | Run the unit tests once                                                         |
-| `npm run test:watch`   | Run the unit tests in watch mode                                                |
+| Command                | Description                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `npm start`            | Launch the Electron app (requires a prior build)                                       |
+| `npm run build`        | Build the renderer app for production                                                  |
+| `npm run dmg`          | Package the app and a DMG (`scripts/package.mjs`)                                      |
+| `npm run smoke`        | Test the packaged app (see [Testing](#testing))                                        |
+| `npm run try`          | Run an unseen copy of the app to try a change by hand (see [Testing](#testing))        |
+| `npm run profile`      | Count the calls and tokens agents need for a set of requests (see [Testing](#testing)) |
+| `npm run compile`      | Lint → Test → Format → Build → Package DMG                                             |
+| `npm run lint`         | Run ESLint                                                                             |
+| `npm run format`       | Run Prettier                                                                           |
+| `npm run format:check` | Check formatting without writing (used in CI)                                          |
+| `npm test`             | Run the unit tests once                                                                |
+| `npm run test:watch`   | Run the unit tests in watch mode                                                       |
 
 ### Testing
 
@@ -514,6 +515,8 @@ Unit tests never launch Electron or touch your real drawings or electron-store. 
 `npm run smoke` covers what they can't: it runs the packaged app from `dist/` (after `npm run build && npm run dmg`) and checks drawing, autosave, formulas, exports, tab restore, the MCP bridge and the protections in [#6](#6-security). It uses a copy of the app with throwaway data and drawings, so it is safe to run while your own app is open. The copy runs unseen (`--test-in-background`, see `electron/backgroundRun.js`): its window is transparent, never comes to the front and takes neither the keyboard nor the mouse, so you can keep working while it runs. `SMOKE_SHOW=1 npm run smoke` shows the window.
 
 `npm run try` runs the same kind of unseen copy to try a change by hand: `start [app]`, then `call <tool> '<json>'` for one of the MCP tools, `eval '<js>'` for code in the page, `click x y [2]`, `key Escape`, `shot file.png [selector]` for a picture of the page (not of the screen), `ask "…"` to put a request to a fresh Claude Code agent that has only this copy's tools (it prints the tools the agent used), and `stop`.
+
+`npm run profile -- <label>` measures the wording of the MCP tools without a built app: it puts the 29 requests in `scripts/profile/prompts.mjs` to fresh Claude Code agents connected to a stand-in app (the real request handler under jsdom) and records the calls, turns and tokens each took. `--repo <checkout>` picks whose `mcp/server.cjs` the agents use, so a worktree of `main` is the baseline; `score` and `size` compare recorded runs and the size of the tool definitions. It needs the `claude` CLI and Playwright's Chromium (`npx playwright install chromium`), and every request is a paid agent run. See `scripts/profile/README.md`.
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, tests and the renderer build on every pull request and on pushes to `main`. Renovate only automerges once that check is green.
 

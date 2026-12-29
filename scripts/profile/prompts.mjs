@@ -1,4 +1,3 @@
-/* eslint-disable -- work in progress: see scripts/profile/README.md */
 // What the user asks, in their words; the scene it is asked in; and what a good run looks like.
 // want: tools that should be called. not: tools that should not. max: most excalidraw calls
 // a good run needs (from mcp/mcp-how-to-use.md, plus list_tabs where an agent starts cold).

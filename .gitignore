@@ -41,3 +41,6 @@ dist
 # mutation testing (npm run test:strength)
 /.stryker-tmp*
 /reports
+
+# recorded agent runs (npm run profile)
+/scripts/profile/results

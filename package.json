@@ -20,7 +20,8 @@
     "measure": "node scripts/measure.mjs",
     "compile": "npm run lint && npm run test && npm run format && npm run build && npm run dmg",
     "smoke": "node scripts/smoke.mjs",
-    "try": "node scripts/tryapp.mjs"
+    "try": "node scripts/tryapp.mjs",
+    "profile": "node scripts/profile/profile.mjs"
   },
   "dependencies": {
     "electron-store": "^12.0.0"

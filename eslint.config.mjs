@@ -108,6 +108,16 @@ export default [
     },
   },
 
+  // The stand-in app of `npm run profile` (ESM, run by Vitest in jsdom, serves on Node sockets)
+  {
+    files: ["scripts/profile/*.vitest.js"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: { process: "readonly", console: "readonly", setTimeout: "readonly" },
+    },
+  },
+
   // Vite + Vitest config (ESM, Node)
   {
     files: ["vite.config.mjs", "vitest.config.mjs", "mcp/vite.config.mjs", "stryker.config.mjs"],
@@ -153,6 +163,7 @@ export default [
       "mcp/dist/",
       ".stryker-tmp*/",
       "reports/",
+      "scripts/profile/results/",
     ],
   },
 ];

@@ -49,6 +49,13 @@ for you. A session that was already open is no use anyway: it keeps the tools it
    hint proves nothing.
 5. **Stop the copy:** `npm run try -- stop`.
 
+To measure a rewording instead of trying one request, use `npm run profile -- <label>`
+(`scripts/profile/README.md`). It needs no built app: fresh agents are put the 29 requests in
+`scripts/profile/prompts.mjs` against a stand-in app, and their calls, turns and tokens are recorded. Run it on a
+worktree of `main` too (`--repo`) and compare with `npm run profile -- score`. Every request is a paid agent run,
+so use `--only` while iterating. Its pictures are crude: what depends on how a drawing looks is still asked of the
+real app with `npm run try -- ask`.
+
 To test with an agent the user already has open (they will say so), `herdr agent list` shows it, and
 `herdr agent prompt <pane> "/mcp reconnect excalidraw-mac"` then `herdr agent prompt <pane> "<prompt>" --wait`
 asks it. That agent draws in the user's real app, so start with "im doing a smoke test, dont touch my real

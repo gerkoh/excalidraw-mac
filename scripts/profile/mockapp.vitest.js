@@ -1,16 +1,18 @@
-/* eslint-disable -- work in progress: see scripts/profile/README.md */
-// PROFILING ONLY (not committed): the real request handler behind Unix sockets, one fresh
-// "app" per socket, so headless agents can be profiled without a Mac.
-import { expect, it, vi } from "vitest";
+// The stand-in app of `npm run profile`: the real request handler (handleMcpRequest) behind
+// Unix sockets, one fresh "app" per socket, so headless agents can be profiled without a
+// built app. It runs under Vitest for jsdom and the real @excalidraw/excalidraw, with its own
+// config (vitest.config.mjs here); it is not a test and `npm test` doesn't include it.
+// profile.mjs starts it, and it serves until a file called STOP appears in PROFILE_DIR.
+import { it, vi } from "vitest";
 import net from "node:net";
 import fs from "node:fs";
 import path from "node:path";
-import "../test/excalidrawTextStubs";
+import "../../excalidraw-app/src/test/excalidrawTextStubs";
 
-const { handleMcpRequest } = await import("./handleMcpRequest");
+const { handleMcpRequest } = await import("../../excalidraw-app/src/assistant/handleMcpRequest");
 
-const DIR = process.env.MOCK_DIR;
-const COUNT = Number(process.env.MOCK_COUNT ?? 1);
+const DIR = process.env.PROFILE_DIR;
+const COUNT = Number(process.env.PROFILE_COUNT ?? 1);
 const RENDER = path.join(DIR, "render.sock");
 
 const rasterise = (req) =>
@@ -277,7 +279,7 @@ const SCENARIOS = {
   deck: async ({ ctx, session, apis }) => {
     session.tabs[0].filePath = "/Users/you/Drawings/checkout-review.excalidraw";
     const call = (m, p) => handleMcpRequest(ctx, m, p);
-    const a = await call("draw_diagram", {
+    await call("draw_diagram", {
       title: "Checkout today",
       section: "Problem",
       image: false,
@@ -395,7 +397,6 @@ const SCENARIOS = {
       api.getSceneElements().find((e) => e.id === b.slide).y,
     ];
     api.updateScene({ appState: { scrollX: -fx1 + 40, scrollY: -fy1 + 60 } });
-    void a;
   },
   // a deck in a mess: a slide dragged over another, loose notes on no slide
   messy: async (app) => {
@@ -497,9 +498,7 @@ const SCENARIOS = {
 
 const serve = async (index) => {
   const sock = path.join(DIR, `app-${index}.sock`);
-  try {
-    fs.unlinkSync(sock);
-  } catch {}
+  fs.rmSync(sock, { force: true });
   let app = makeApp();
   let log = [];
   const handle = async ({ method, params = {} }) => {
@@ -532,7 +531,7 @@ const serve = async (index) => {
       return { tabs: out, log };
     }
     log.push(method);
-    const { ctx, session } = app;
+    const { ctx } = app;
     if (method === "list_tabs") {
       const { tabs } = await handleMcpRequest(ctx, "list_tabs", {});
       return { tabs: tabs.map((t) => ({ ...t, window: 1, focusedWindow: true })) };
@@ -547,7 +546,8 @@ const serve = async (index) => {
     }
     const result = await handleMcpRequest(ctx, method, forwarded);
     if (method === "view_video_frames") {
-      const { video, times, ...rest } = result;
+      const { times, ...rest } = result;
+      delete rest.video;
       const frames = [];
       for (const seconds of times) {
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#f4f4f4"/><text x="20" y="40" font-size="22" font-family="sans-serif">Checkout — step 2 of 3 (t=${seconds}s)</text><rect x="20" y="70" width="600" height="50" fill="${seconds >= 12 ? "#ffd6d6" : "#fff"}" stroke="#c00"/><text x="30" y="102" font-size="20" font-family="sans-serif" fill="#900">${seconds >= 12 ? "Error: card declined — but total shows $0.00" : "Card number  4242 4242 4242 4242"}</text><rect x="20" y="280" width="160" height="50" fill="#1971c2"/><text x="55" y="312" font-size="20" fill="#fff" font-family="sans-serif">Pay now</text></svg>`;
@@ -570,7 +570,6 @@ const serve = async (index) => {
         ...(params.includeImage && format === "png" && { image: data }),
       };
     }
-    void session;
     return result;
   };
   await new Promise((resolve) =>
@@ -613,7 +612,6 @@ it(
     for (let i = 0; i < COUNT; i += 1) await serve(i);
     fs.writeFileSync(path.join(DIR, "READY"), "");
     while (!fs.existsSync(path.join(DIR, "STOP"))) await new Promise((r) => setTimeout(r, 500));
-    expect(true).toBe(true);
   },
   24 * 3600 * 1000,
 );
