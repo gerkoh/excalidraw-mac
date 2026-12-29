@@ -51,11 +51,13 @@ const createServer = ({
     { name: "excalidraw-mac", version: "1.0.0" },
     {
       instructions:
-        "Draws in the user's excalidraw-mac app. Use it when the user wants something drawn, " +
-        "diagrammed or sketched, slides or a deck made or changed, a table, code, a formula, " +
-        "a picture or a recording put on the canvas, or when they talk about their drawing: " +
-        '"this", "here", "this slide" and what they selected are in the open drawing, not in ' +
-        "your folder. Edits land in the open drawing and are autosaved by the app once it has " +
+        "The user's drawing is open in their excalidraw-mac app, not in a file in your " +
+        "folder. When they talk about a drawing, a deck, a slide, a table or a recording, or " +
+        'say "this", "here" or "these" about something you can\'t see, they mean what is open ' +
+        "or selected there: call read_drawing_json before anything else, and don't search " +
+        "the folder for it. Use these tools too whenever something is to be drawn, diagrammed " +
+        "or sketched, slides or a deck made, or a table, code, a formula, a picture or a " +
+        "recording put on the canvas. Edits land in the open drawing and are autosaved by the app once it has " +
         "a file (save_as gives an Untitled drawing one), and each tool call is one undo step " +
         "for the user (⌘Z). Tools work on the active tab unless given a tabId. Keep related " +
         "work in one drawing, call new_tab only when about to draw in it, and close_tab any " +
