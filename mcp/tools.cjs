@@ -267,10 +267,11 @@ const TOOLS = [
       '`view`. "this slide" is `slide`: the one on screen while presenting, else the one ' +
       'picked in the Slides panel; scope "selection" lists its contents when nothing is ' +
       "selected. A large drawing comes back as an outline: its slides (frames) with ids, " +
-      "titles, sections and how much each holds. The outline also reports `overlaps` " +
-      "(slides lying over each other), `overflow` (labels sticking out of their shape) and " +
-      "`unframed.ids` (what is on no slide), so no picture is needed to check a deck; one " +
-      "arrange_slides call puts all three right. For how something looks, use " +
+      "titles, sections and how much each holds. A deck's read, whole or as an outline, " +
+      "also reports `overlaps` (slides lying over each other), `overflow` (labels sticking " +
+      "out of their shape) and `unframed.ids` (what is on no slide). They are measured, so " +
+      "an empty list means none: to check a deck, one read is enough and a picture adds " +
+      "nothing. One arrange_slides call puts all three right. For how something looks, use " +
       "view_drawing_image.",
     inputSchema: z.object({
       tabId,
@@ -302,7 +303,9 @@ const TOOLS = [
       "Render a drawing to a PNG image that you look at: how it looks, which a list of elements " +
       "does not show (an arrow through a box, a crowded corner, text that wraps badly). The " +
       "user sees nothing change. Pass the id of one slide: it fills the image and its text can " +
-      "be read, while the whole of a large drawing comes out too small to check.",
+      "be read, while the whole of a large drawing comes out too small to check. Not for " +
+      "finding slides that overlap or labels that spill out, before or after a fix: " +
+      "read_drawing_json and arrange_slides report those.",
     inputSchema: z.object({
       tabId,
       ids: z

@@ -81,9 +81,10 @@ const createServer = ({
         "Don't read or render again to confirm an edit; use view_drawing_image only for what " +
         "you placed by your own coordinates, or when asked how something looks. A slide that " +
         "grows over its neighbour is arranged in the same step (`arranged` in the reply), so " +
-        "don't call arrange_slides after an edit. To check a deck, read its outline: " +
-        "`overlaps`, `overflow` and `unframed` there are complete, so an empty list means " +
-        "none; one arrange_slides call puts them right, and its reply says what is left. " +
+        "don't call arrange_slides after an edit. To check a deck, read it once: " +
+        "`overlaps`, `overflow` and `unframed` in the reply are complete, so an empty list " +
+        "means none; one arrange_slides call puts them right, and its reply says what is " +
+        "left, so no picture is needed before or after. " +
         "Don't check by reading the file, which is saved a few seconds later. A slide is a " +
         "titled frame, and a frame's id means the slide with everything in it. Slides are " +
         "presented in the deck's order, so frames shouldn't overlap. To frame what is already " +

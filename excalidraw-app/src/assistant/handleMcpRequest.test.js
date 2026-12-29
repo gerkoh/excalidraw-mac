@@ -290,6 +290,14 @@ describe("handleMcpRequest", () => {
     });
     const before = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
     expect(before).toMatchObject({ overflow: [`${slide}:r1c1`], unframed: { ids: ["caption"] } });
+    // the deck read whole says the same, so checking it takes one read of either kind
+    const { overlaps, overflow, unframed } = before;
+    expect(await handleMcpRequest(ctx, "read_drawing_json")).toMatchObject({
+      elements: expect.any(Array),
+      overlaps,
+      overflow,
+      unframed,
+    });
     const tidied = await handleMcpRequest(ctx, "arrange_slides");
     expect(tidied).toMatchObject({
       refit: [`${slide}:r1c1`],

@@ -571,7 +571,15 @@ const handlers = {
       }
       shown = summaries.filter((summary) => scoped.has(summary.id));
     }
-    return { ...about, ...(scope !== "all" && { scope }), elements: shown };
+    // A deck read whole also says what is wrong with it, as its outline does, so that checking
+    // one takes no second read.
+    const { slides, ...checks } = outlineDrawing(elements);
+    return {
+      ...about,
+      ...(scope !== "all" && { scope }),
+      elements: shown,
+      ...(scope === "all" && slides.length > 0 && checks),
+    };
   },
 
   // The whole drawing, or with ids just those elements (a frame id: that slide), so that one
