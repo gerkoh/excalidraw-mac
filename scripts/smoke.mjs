@@ -1052,9 +1052,14 @@ const checkDeck = async ({ evaluate, send }) => {
   const outline = () => ask("read_drawing_json", { tabId, scope: "outline" });
   const read = async (ids) => (await ask("read_drawing_json", { tabId, ids })).elements;
   const titles = async () => (await outline()).slides.map((slide) => slide.title);
-  const chain = (n) => ({
+  // `who` takes the steps in turn
+  const chain = (n, who) => ({
     direction: "LR",
-    nodes: Array.from({ length: n }, (_, i) => ({ id: `n${i}`, label: `Step ${i}` })),
+    nodes: Array.from({ length: n }, (_, i) => ({
+      id: `n${i}`,
+      label: `Step ${i}`,
+      ...(who && { actor: who[i % who.length] }),
+    })),
     edges: Array.from({ length: n - 1 }, (_, i) => ({ from: `n${i}`, to: `n${i + 1}` })),
   });
   const table = { columns: ["A", "B"], rows: [["one", "two"]], image: false };
@@ -1066,7 +1071,12 @@ const checkDeck = async ({ evaluate, send }) => {
   let story;
 
   await check("deck: slides drawn into their place, sections and hidden slides", async () => {
-    const one = await ask("draw_diagram", { tabId, title: "One", ...chain(2), image: false });
+    const one = await ask("draw_diagram", {
+      tabId,
+      title: "One",
+      ...chain(2, ["Ann", "Bo"]),
+      image: false,
+    });
     const two = await ask("draw_table", { tabId, title: "Two", ...table });
     await ask("update_slides", {
       tabId,
@@ -1102,13 +1112,17 @@ const checkDeck = async ({ evaluate, send }) => {
   });
 
   await check("deck: a slide that grows moves its neighbours in the same step", async () => {
+    const fill = async (id) => (await read([`${story.one}:${id}`]))[0].backgroundColor;
+    const bo = await fill("n1");
     const grown = await ask("draw_diagram", {
       tabId,
       replace: story.one,
-      ...chain(12),
+      ...chain(12, ["Bo", "Ann"]),
       image: false,
     });
     assert(grown.arranged === true, JSON.stringify(grown));
+    // Bo now comes first, and keeps the colour Bo had
+    assert(bo && (await fill("n0")) === bo, `Bo was ${bo} and is now ${await fill("n0")}`);
     const longer = await ask("update_elements", {
       tabId,
       updates: [{ id: `${story.one}:n0`, label: "A step with a name\nthat runs\nto four\nlines" }],
@@ -1347,8 +1361,11 @@ const checkDeck = async ({ evaluate, send }) => {
     assert((await outline()).unframed.ids?.includes("caption"), "the outline missed it");
     const tidied = await ask("arrange_slides", { tabId });
     assert(tidied.framed?.includes("caption"), JSON.stringify(tidied));
-    const state = await outline();
-    assert(!state.unframed.ids && state.overlaps.length === 0, JSON.stringify(state.unframed));
+    // its reply says what is still wrong, and a find says which slide a hit is on
+    assert(tidied.overlaps.length === 0 && tidied.overflow.length === 0, JSON.stringify(tidied));
+    const hit = await ask("read_drawing_json", { tabId, find: "loose" });
+    assert(hit.slides?.[0]?.id === story.hidden, JSON.stringify(hit.slides));
+    assert(!(await outline()).unframed.ids, "still loose");
   });
 
   await check(
