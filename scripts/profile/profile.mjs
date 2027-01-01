@@ -469,6 +469,9 @@ const commands = {
       show: "",
       project: "",
     });
+    // a mark covers every project, so it is not set from a report of one
+    if (options.mark && options.project)
+      throw new UsageError("--mark is for a report of every project: leave out --project");
     const kept = path.join(resultsDir, ".sessions");
     const markFile = path.join(kept, "mark.json");
     const marked = fs.existsSync(markFile) ? JSON.parse(fs.readFileSync(markFile, "utf8")) : null;

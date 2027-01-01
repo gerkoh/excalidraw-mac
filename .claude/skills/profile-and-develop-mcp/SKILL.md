@@ -15,12 +15,22 @@ script to read transcripts yourself. If the report lacks something you need, add
 
 ## 1. Collect
 
-```bash
-npm run profile -- sessions            # since the last mark (the last 7 days the first time)
-npm run profile -- sessions --days 2   # or --since 2027-01-01
-npm run profile -- sessions --project kube   # only sessions started in a folder whose path has "kube"
-npm run profile -- sessions --show 815336b2:14   # one request in full: each call, what it sent and got back
-```
+Asked only to "profile", with nothing else said, don't ask what to look at: take everything since the last
+mark, in every project, and carry on through step 2 on your own. When the user does say a time or a repo,
+that is the scope, and the two can be combined:
+
+| The user says                                    | Run                                                   |
+| ------------------------------------------------ | ----------------------------------------------------- |
+| "profile", "profile the MCP"                     | `npm run profile -- sessions`                         |
+| "the last two days", "this week"                 | `npm run profile -- sessions --days 2`                |
+| "since Monday", "from 1 January"                 | `npm run profile -- sessions --since 2027-01-01`      |
+| "my kube work", "the interview repo"             | `npm run profile -- sessions --project kube`          |
+| "kube, this week"                                | `npm run profile -- sessions --project kube --days 7` |
+| "what the other agent just did", "that last one" | the newest rows of `--days 1`, then `--show <id>`     |
+
+With no mark yet, the first run covers the last 7 days. `--project` takes any part of the path of the folder
+the session was started in. `--show 815336b2:14` prints one request in full: each call, what it sent and what
+came back.
 
 It reads every Claude Code session on this Mac (`~/.claude/projects`), in any project, and keeps the requests
 that called an excalidraw-mac tool. Agents this repo starts to test itself are left out (`--tests` includes
@@ -97,7 +107,8 @@ are fine with it and it is merged:
 npm run profile -- sessions --mark
 ```
 
-The mark is the time of the last request reported, so the next round starts after it. Don't mark sessions
+The mark is the time of the last request reported, so the next round starts after it. It covers every
+project, so it is refused with `--project`: after a round on one repo, leave the mark where it is. Don't mark sessions
 whose detours were left for later: say which were left, and why.
 
 ## What this can't see
