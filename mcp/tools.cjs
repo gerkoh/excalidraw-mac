@@ -87,7 +87,8 @@ const elementSpec = z.object({
     .optional()
     .describe(
       "Frames: ids to put inside, from this call or already drawn. They stay where they are " +
-        "and the frame is sized around them; x, y, width and height make it larger.",
+        "and the frame is sized around them; x, y, width and height make it larger. A slide " +
+        "they were on shrinks to what it still holds.",
     ),
   frameId: z
     .string()
@@ -167,7 +168,7 @@ const elementUpdate = z.object({
     .optional()
     .describe(
       'Frame to put it in (it grows if needed), or "none" to take it out. The element stays ' +
-        "where it is.",
+        "where it is, and a frame it leaves shrinks to what it still holds.",
     ),
   description: z
     .string()

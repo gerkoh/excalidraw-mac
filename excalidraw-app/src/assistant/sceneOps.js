@@ -204,11 +204,43 @@ const setFrame = (elements, ids, frameId) => {
     else if (arrow.frameId && arrow.frameId !== frameId) next.set(arrow.id, null);
   }
   for (const e of elements) if (next.has(e.containerId)) next.set(e.id, next.get(e.containerId));
-  return elements.map((element) =>
+  const moved = elements.map((element) =>
     next.has(element.id) && (element.frameId ?? null) !== next.get(element.id)
       ? newElementWith(element, { frameId: next.get(element.id) })
       : element,
   );
+  return giveUpRoom(elements, moved);
+};
+
+// A frame that things were taken out of gives up the room only they needed: each side they
+// reached past what is left comes in to what is left. A frame left empty keeps its size.
+const giveUpRoom = (before, after) => {
+  const now = new Map(after.map((element) => [element.id, element.frameId ?? null]));
+  const gone = Map.groupBy(
+    before.filter((e) => !e.isDeleted && e.frameId && now.get(e.id) !== e.frameId),
+    (e) => e.frameId,
+  );
+  let elements = after;
+  for (const [frameId, leavers] of gone) {
+    const frame = after.find((e) => e.id === frameId && !e.isDeleted);
+    const left = after.filter((e) => e.frameId === frameId && !e.isDeleted);
+    if (frame?.type !== "frame" || left.length === 0) continue;
+    const [gx1, gy1, gx2, gy2] = getCommonBounds(leavers);
+    const [x1, y1, x2, y2] = getCommonBounds(left);
+    const x = gx1 < x1 ? Math.max(frame.x, x1 - FRAME_PADDING) : frame.x;
+    const y = gy1 < y1 ? Math.max(frame.y, y1 - FRAME_PADDING) : frame.y;
+    const right = frame.x + frame.width;
+    const bottom = frame.y + frame.height;
+    const size = {
+      x,
+      y,
+      width: (gx2 > x2 ? Math.min(right, x2 + FRAME_PADDING) : right) - x,
+      height: (gy2 > y2 ? Math.min(bottom, y2 + FRAME_PADDING) : bottom) - y,
+    };
+    if (["x", "y", "width", "height"].every((key) => size[key] === frame[key])) continue;
+    elements = elements.map((e) => (e.id === frameId ? newElementWith(e, size) : e));
+  }
+  return elements;
 };
 
 // A frame hides whatever sticks out of it, so it grows to hold what is in it. A frame without a

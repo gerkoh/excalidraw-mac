@@ -647,6 +647,27 @@ describe("frames as slides", () => {
     expect(get(elements, "s")).toMatchObject({ x: -28, y: -28, height: 416 });
   });
 
+  it("gives up the room of what leaves a frame, on the sides only it reached", () => {
+    const { elements: before } = addElements(
+      [],
+      [
+        box("a", 0, 0, "Stays"),
+        box("far", 0, 2000, "Leaves"),
+        { id: "s", type: "frame", label: "Slide", children: ["a", "far"] },
+      ],
+    );
+    const tall = get(before, "s");
+    expect(tall.height).toBeGreaterThan(2000);
+    const { elements } = addElements(before, [{ id: "t", type: "frame", children: ["far"] }]);
+    expect(get(elements, "s")).toMatchObject({ x: tall.x, y: tall.y, width: tall.width });
+    expect(get(elements, "s").height).toBe(60 + 2 * 28);
+    // taken out to no frame, the same; and a frame left empty keeps its size
+    const out = updateElements(before, [{ id: "far", frameId: "none" }]);
+    expect(get(out, "s").height).toBe(60 + 2 * 28);
+    const empty = updateElements(out, [{ id: "a", frameId: "none" }]);
+    expect(get(empty, "s").height).toBe(60 + 2 * 28);
+  });
+
   it("moves elements in and out of a frame, and arrows with them", () => {
     const out = updateElements(framed(), [{ id: "b", frameId: "none" }]);
     expect(get(out, "b").frameId).toBeNull();
