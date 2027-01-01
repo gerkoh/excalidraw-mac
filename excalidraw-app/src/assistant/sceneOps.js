@@ -1522,9 +1522,16 @@ const NOT_A_SLIDE = (id) =>
 // title slide or else by a label above it, and slides in no section fill rows evenly.
 // Everything in a slide moves with it. Arranged the same way twice, nothing moves.
 const ARRANGE_GAP = 120;
-export const arrangeSlides = (existing, { order, rows, perRow, gap = ARRANGE_GAP } = {}) => {
+export const arrangeSlides = (drawing, { order, rows, perRow, gap = ARRANGE_GAP } = {}) => {
+  if (slidesOf(getNonDeletedElements(drawing)).length === 0)
+    throw new Error("This drawing has no slides to arrange.");
+  // A slide that doesn't hold all that is on it grows when it is next touched. Grown first,
+  // the rows are set out by the sizes the slides end up with, so arranging once is enough.
+  let existing = drawing;
+  for (const slide of slidesOf(getNonDeletedElements(drawing))) {
+    existing = fitFrame(existing, slide.id, slide);
+  }
   const before = slidesOf(getNonDeletedElements(existing));
-  if (before.length === 0) throw new Error("This drawing has no slides to arrange.");
   const known = new Set(before.map((slide) => slide.id));
   const named = rows?.flat() ?? order ?? [];
   const seen = new Set();

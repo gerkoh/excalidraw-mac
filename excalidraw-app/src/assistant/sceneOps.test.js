@@ -1139,6 +1139,16 @@ describe("arrangeSlides", () => {
     ]);
   });
 
+  it("sets the rows out by the size a slide needs, so that once is enough", () => {
+    // a slide made narrower than what is on it, as an older drawing can have it
+    const tight = deck().map((e) => (e.id === "slide-1" ? { ...e, width: e.width / 2 } : e));
+    const once = arrangeSlides(tight, { perRow: 4 }).elements;
+    expect(outlineDrawing(once).overlaps).toEqual([]);
+    const places = (all) => [...frames(all).values()].map((f) => [f.id, f.x, f.y, f.width]);
+    expect(places(arrangeSlides(once, { perRow: 4 }).elements)).toEqual(places(once));
+    expect(frames(once).get("slide-1").width).toBeGreaterThan(frames(tight).get("slide-1").width);
+  });
+
   it("puts sections given together one after another, in the order given", () => {
     const order = (sections) =>
       outlineDrawing(updateSlides(deck(), { sections }).elements).slides.map((slide) => slide.id);
