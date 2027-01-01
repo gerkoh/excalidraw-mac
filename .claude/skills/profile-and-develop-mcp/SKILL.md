@@ -26,6 +26,18 @@ that called an excalidraw-mac tool. Agents this repo starts to test itself are l
 them). The report is also kept in `scripts/profile/results/.sessions/` (not in git: it holds what the user
 typed).
 
+Choose what to look at; don't take in everything and try to fit it:
+
+- **Start from the printed report only.** It is one row per request. Two weeks of heavy use is about 200
+  rows; if it is longer than that, narrow it with `--days` or `--since` and work through it a stretch at a
+  time.
+- **`--show` only the requests you are going to act on:** the flagged ones, and the few with the most calls.
+  A request with one or two calls and no flag needs no second look.
+- **Never open the transcripts or the kept `.json`** (megabytes of replies and pictures). If the report and
+  `--show` don't tell you enough, that is a gap in `sessions.mjs` to fill.
+- **The user may name the scope** ("the last session", "what the other agent just did"): then report on that
+  and nothing else. The newest rows are at the bottom.
+
 Per request: the calls in order, turns, tokens read, seconds, and flags. A flag is a rule on the calls (the
 rules are `flagsOf` in `sessions.mjs`):
 
