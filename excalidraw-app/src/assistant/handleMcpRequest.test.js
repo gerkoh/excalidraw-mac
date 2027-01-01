@@ -517,8 +517,17 @@ describe("handleMcpRequest", () => {
       apis["tab-1"].updateScene({ appState: { selectedElementIds: { far: true } } });
       const selected = await handleMcpRequest(ctx, "read_drawing_json", { scope: "selection" });
       expect(selected.elements.map((element) => element.id)).toEqual(["far"]);
+      // what is selected is named by id and described once: here, in `elements`
+      expect(selected.selection).toEqual(["far"]);
+      expect(selected.references).toBeUndefined();
       const inView = await handleMcpRequest(ctx, "read_drawing_json", { scope: "view" });
       expect(inView.elements.map((element) => element.id)).toEqual(["api", "db"]);
+      // out of view, so not in `elements`: `references` says what it is
+      expect(inView.selection).toEqual(["far"]);
+      expect(inView.references).toEqual([{ id: "far", type: "text", text: "Later" }]);
+      const outline = await handleMcpRequest(ctx, "read_drawing_json", { scope: "outline" });
+      expect(outline.selection).toEqual(["far"]);
+      expect(outline.references).toEqual([{ id: "far", type: "text", text: "Later" }]);
       await expect(
         handleMcpRequest(ctx, "read_drawing_json", { scope: "everything" }),
       ).rejects.toThrow(/scope/);

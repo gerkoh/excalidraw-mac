@@ -263,7 +263,8 @@ const TOOLS = [
       "Read a drawing as data: its elements (id, type, position, size, text or label, " +
       "colors, arrow connections), the user's selection, the slide they have picked and " +
       "what they can see. It is where ids come from: use it before editing what is there. " +
-      '"this", "these" or "here" mean `selection`, or with nothing selected what is in ' +
+      '"this", "these" or "here" mean `selection`: ids, each described in `elements` or, ' +
+      "when not listed there, in `references`. With nothing selected they mean what is in " +
       '`view`. "this slide" is `slide`: the one on screen while presenting, else the one ' +
       'picked in the Slides panel; scope "selection" lists its contents when nothing is ' +
       "selected. A large drawing comes back as an outline: its slides (frames) with ids, " +

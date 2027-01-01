@@ -468,6 +468,22 @@ const makeRoomForSlideData = async (ctx, tabId) => {
 };
 
 const READ_SCOPES = ["all", "outline", "selection", "view"];
+
+// What a read says about the drawing, with what it lists. `selection` is always ids, and each
+// of them is described once: in `elements` when it is listed there, in `references` when not.
+const withElements = (about, elements, rest) => {
+  const { selection, selectedCount, ...before } = about;
+  const listed = new Set((elements ?? []).map((element) => element.id));
+  const references = selection.filter((selected) => !listed.has(selected.id));
+  return {
+    ...before,
+    selection: selection.map((selected) => selected.id),
+    ...(selectedCount && { selectedCount }),
+    ...(references.length > 0 && { references }),
+    ...rest,
+    ...(elements && { elements }),
+  };
+};
 // Past this many elements a full listing is tens of thousands of tokens, most of it unread.
 const READ_ALL_LIMIT = 250;
 // Below this share of full size, text in a preview can't be read.
@@ -529,7 +545,11 @@ const handlers = {
     if (Array.isArray(ids) && ids.length) {
       const wanted = new Set(withContents(api.getSceneElements(), ids).map((e) => e.id));
       if (wanted.size === 0) throw new Error("None of those ids are in the drawing.");
-      return { ...about, ids, elements: summaries.filter((summary) => wanted.has(summary.id)) };
+      return withElements(
+        about,
+        summaries.filter((summary) => wanted.has(summary.id)),
+        { ids },
+      );
     }
     // Finding something by its words, in a drawing of any size; frameId says which slide.
     if (typeof find === "string" && find.trim()) {
@@ -542,13 +562,12 @@ const handlers = {
       const slides = summaries
         .filter((summary) => summary.type === "frame" && on.has(summary.id))
         .map((summary) => ({ id: summary.id, title: summary.label ?? "" }));
-      return { ...about, find, elements: found, ...(slides.length && { slides }) };
+      return { ...withElements(about, found, { find }), ...(slides.length && { slides }) };
     }
     // A big drawing is read slide by slide: the outline first, then the slide that matters.
     const tooMany = scope === "all" && summaries.length > READ_ALL_LIMIT;
     if (scope === "outline" || tooMany) {
-      return {
-        ...about,
+      return withElements(about, null, {
         scope: "outline",
         ...(tooMany && {
           note:
@@ -556,7 +575,7 @@ const handlers = {
             "are its slides: read one with ids: [its id], or use scope selection or view.",
         }),
         ...outlineDrawing(elements),
-      };
+      });
     }
     let shown = summaries;
     if (scope !== "all") {
@@ -575,9 +594,7 @@ const handlers = {
     // one takes no second read.
     const { slides, ...checks } = outlineDrawing(elements);
     return {
-      ...about,
-      ...(scope !== "all" && { scope }),
-      elements: shown,
+      ...withElements(about, shown, scope !== "all" && { scope }),
       ...(scope === "all" && slides.length > 0 && checks),
     };
   },
