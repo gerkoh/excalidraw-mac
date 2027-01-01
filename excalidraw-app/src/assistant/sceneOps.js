@@ -1647,6 +1647,7 @@ export const updateSlides = (existing, { slides = [], sections = [] } = {}) => {
     if (!known.has(id)) throw new Error(NOT_A_SLIDE(id));
   };
   const touched = [];
+  let placed = null;
   for (const { id, section, skip, after } of slides) {
     check(id);
     touched.push(id);
@@ -1679,8 +1680,17 @@ export const updateSlides = (existing, { slides = [], sections = [] } = {}) => {
       const titleId = current?.titleId && !wanted.has(current.titleId) ? current.titleId : null;
       const members = [...(titleId ? [titleId] : []), ...change.slides];
       const order = listed().map((slide) => slide.id);
+      const others = order.filter((id) => !members.includes(id));
+      // sections given together follow each other in the order given; the first, or one given
+      // alone, stays where it is
+      const ahead = sectionsOf(listed())
+        .find((section) => section.name === placed)
+        ?.ids.findLast((id) => !members.includes(id));
       const start = order.indexOf(current?.ids[0] ?? change.slides[0]);
-      const at = order.slice(0, start).filter((id) => !members.includes(id)).length;
+      const at = ahead
+        ? others.indexOf(ahead) + 1
+        : order.slice(0, start).filter((id) => !members.includes(id)).length;
+      placed = title;
       const leaving = (current?.ids ?? []).filter((id) => !members.includes(id));
       elements = setSlideSection(elements, leaving, null);
       elements = setSlideSection(elements, members, title);

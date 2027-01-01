@@ -1449,6 +1449,61 @@ const checkDeck = async ({ evaluate, send }) => {
       return shown;
     },
   );
+
+  await check("deck: part of a slide made its own slide, then sections in order", async () => {
+    const [was] = await read([story.two]);
+    const low = was.y + was.height + 900;
+    await ask("add_elements", {
+      tabId,
+      elements: ["x", "y"].map((id, i) => ({
+        id: `cmd-${id}`,
+        type: "rectangle",
+        x: was.x + 40 + i * 260,
+        y: low,
+        width: 220,
+        height: 120,
+        label: `Command ${id}`,
+        frameId: story.two,
+      })),
+    });
+    const [grown] = await read([story.two]);
+    assert(grown.height > was.height + 900, `the slide is ${grown.height} high`);
+    // framed on their own, they leave the slide they were on as tall as what it still holds
+    // (the line at its foot, with a frame's usual space under it)
+    await ask("add_elements", {
+      tabId,
+      elements: [
+        { id: "commands", type: "frame", label: "Commands", children: ["cmd-x", "cmd-y"] },
+      ],
+    });
+    const [left] = await read([story.two]);
+    assert(left.height <= was.height + 28, `left ${left.height} high, was ${was.height}`);
+    // sections given together come out in the order given, each behind its title slide
+    const names = ["Commands to know, and when to reach for each", "Hands-on: start a project"];
+    const sectioned = await ask("update_slides", {
+      tabId,
+      sections: [
+        { title: names[0], slides: ["commands"], titleSlide: true },
+        { title: names[1], slides: [story.one], titleSlide: true },
+      ],
+    });
+    const ids = sectioned.slides.map((slide) => (slide.titleSlide ? slide.title : slide.id));
+    const at = ids.indexOf(names[0]);
+    assert(
+      at >= 0 &&
+        ids.slice(at, at + 4).join() === [names[0], "commands", names[1], story.one].join(),
+      ids.join(", "),
+    );
+    // one arrange is enough: a long name fits its title slide, so a second moves nothing
+    const places = async () =>
+      (await outline()).slides.map(({ id, x, y, width }) => [id, x, y, width].join()).join(" ");
+    const arranged = await ask("arrange_slides", { tabId });
+    assert(arranged.overlaps.length === 0, JSON.stringify(arranged.overlaps));
+    const once = await places();
+    await ask("arrange_slides", { tabId });
+    const twice = await places();
+    assert(once === twice, `a second arrange moved slides:\n${once}\n${twice}`);
+  });
 };
 
 const checkPage = async ({ evaluate, errors }) => {

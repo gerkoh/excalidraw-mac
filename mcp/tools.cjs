@@ -555,8 +555,9 @@ const TOOLS = [
       "Change what the deck says about its slides: a slide's section, whether it is skipped " +
       "when presenting (it stays in the drawing), and its place in the order. Neighbouring " +
       "slides with the same section name form a section, shown under a heading in the " +
-      "Slides panel; `sections` works on whole sections. Nothing moves on the canvas: after " +
-      "a change of section or order, call arrange_slides so the rows follow.",
+      "Slides panel; `sections` works on whole sections, and sections given together follow " +
+      "each other in the order given. Nothing moves on the canvas: after a change of section " +
+      "or order, call arrange_slides (no arguments) so the rows follow.",
     inputSchema: z.object({
       tabId,
       slides: z

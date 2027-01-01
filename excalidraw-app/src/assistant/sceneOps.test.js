@@ -1139,6 +1139,31 @@ describe("arrangeSlides", () => {
     ]);
   });
 
+  it("puts sections given together one after another, in the order given", () => {
+    const order = (sections) =>
+      outlineDrawing(updateSlides(deck(), { sections }).elements).slides.map((slide) => slide.id);
+    expect(
+      order([
+        { title: "One", slides: ["slide-1"] },
+        { title: "Two", slides: ["slide-4"] },
+        { title: "Three", slides: ["slide-2"] },
+      ]),
+    ).toEqual(["slide-1", "slide-4", "slide-2", "slide-3"]);
+    // with title slides, each section still follows the one before it
+    const titled = outlineDrawing(
+      updateSlides(deck(), {
+        sections: [
+          { title: "One", slides: ["slide-1"], titleSlide: true },
+          { title: "Two", slides: ["slide-4"], titleSlide: true },
+          { title: "Three", slides: ["slide-2"], titleSlide: true },
+        ],
+      }).elements,
+    ).slides.map((slide) => (slide.titleSlide ? slide.title : slide.id));
+    expect(titled).toEqual(["One", "slide-1", "Two", "slide-4", "Three", "slide-2", "slide-3"]);
+    // a section given alone stays where it is
+    expect(order([{ title: "Two", slides: ["slide-4"] }])).toEqual(order([]));
+  });
+
   it("gives a section a title slide without moving the others, and takes it away", () => {
     const grouped = group(deck(), [{ title: "Story", slides: ["slide-2", "slide-1"] }]).elements;
     expect(labelsOf(grouped).map(([text]) => text)).toEqual(["Story"]);
