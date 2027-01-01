@@ -294,6 +294,19 @@ describe("sections", () => {
     // slides outside a section have none to add
     expect(addSectionTitle(named, "a", {})).toEqual({ elements: named, id: null });
   });
+
+  it("set a name too long for its title slide smaller, when added and when renamed", () => {
+    const long = "A name much too long for the slide ".repeat(8).trim();
+    const big = deck().map((e) => (e.type === "frame" ? { ...e, width: 2000, height: 900 } : e));
+    const sizeOf = (elements, id) => elements.find((e) => e.frameId === id).fontSize;
+    const short = addSectionTitle(startSection(big, "c", "Detail"), "c", {});
+    expect(sizeOf(short.elements, short.id)).toBe(100);
+    const added = addSectionTitle(startSection(big, "c", long), "c", {});
+    expect(sizeOf(added.elements, added.id)).toBeLessThan(100);
+    const renamed = renameSection(short.elements, "c", long);
+    expect(sizeOf(renamed, short.id)).toBe(sizeOf(added.elements, added.id));
+    expect(sizeOf(renameSection(renamed, "c", "Detail"), short.id)).toBe(100);
+  });
 });
 
 describe("several slides at once", () => {

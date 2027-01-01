@@ -218,6 +218,22 @@ export const joinSection = (elements, id) => {
 const textOf = (text, fontSize) =>
   convertToExcalidrawElements([{ type: "text", x: 0, y: 0, text, fontSize }])[0];
 
+// A section's name in the middle of its title slide: large, and smaller when the name is too
+// long for the slide at that size, so the slide never has to grow to hold it.
+const TITLE_MARGIN = 40;
+const titleWords = (name, box) => {
+  let text = textOf(name, Math.max(28, Math.round(box.height / 9)));
+  const room = Math.max(1, box.width - 2 * TITLE_MARGIN);
+  if (text.width > room) {
+    text = textOf(name, Math.max(12, Math.floor((text.fontSize * room) / text.width)));
+  }
+  return {
+    ...text,
+    x: box.x + (box.width - text.width) / 2,
+    y: box.y + (box.height - text.height) / 2,
+  };
+};
+
 const SECTION_LABEL_SIZE = 40;
 // Room a label takes above the row it names.
 export const SECTION_LABEL_SPACE = 80;
@@ -258,14 +274,8 @@ export const renameSection = (elements, id, name) => {
       return newElementWith(element, { name: next });
     }
     if (element.frameId === title.id && element.customData?.sectionTitle) {
-      const { width, height } = textOf(next, element.fontSize);
-      return newElementWith(element, {
-        text: next,
-        originalText: next,
-        width,
-        height,
-        x: title.x + (title.width - width) / 2,
-      });
+      const { text, originalText, fontSize, width, height, x, y } = titleWords(next, title);
+      return newElementWith(element, { text, originalText, fontSize, width, height, x, y });
     }
     return element;
   });
@@ -529,11 +539,8 @@ export const addSectionTitle = (elements, id, appState) => {
       },
     },
   };
-  const text = textOf(section.name, Math.max(28, Math.round(box.height / 9)));
   const words = {
-    ...text,
-    x: box.x + (box.width - text.width) / 2,
-    y: box.y + (box.height - text.height) / 2,
+    ...titleWords(section.name, box),
     frameId: frame.id,
     customData: { sectionTitle: true },
   };
