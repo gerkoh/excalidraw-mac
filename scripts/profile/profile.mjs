@@ -8,7 +8,8 @@
 //   npm run profile -- score <label>…        recorded runs, scored with the rules as they are now
 //   npm run profile -- size [<checkout>] [--each]   size of the tool definitions and instructions
 //   npm run profile -- list                  the requests and their ids
-//   npm run profile -- sessions [--days 7 | --since 2027-01-01] [--show <id>] [--mark] [--tests]
+//   npm run profile -- sessions [--days 7 | --since 2027-01-01] [--project <folder>] [--show <id>]
+//                               [--mark] [--tests]
 //                                            what the user's own sessions cost (sessions.mjs)
 //
 // --repo is the checkout whose mcp/server.cjs the agents start (default: this one), so a git
@@ -466,6 +467,7 @@ const commands = {
       days: "",
       since: "",
       show: "",
+      project: "",
     });
     const kept = path.join(resultsDir, ".sessions");
     const markFile = path.join(kept, "mark.json");
@@ -480,7 +482,11 @@ const commands = {
       process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"),
       "projects",
     );
-    const requests = collect({ root, since, tests: options.tests === true });
+    const found = collect({ root, since, tests: options.tests === true });
+    // the folder a session was started in: its name, or any part of its path
+    const requests = options.project
+      ? found.filter((request) => (request.cwd ?? "").includes(options.project))
+      : found;
     if (options.show) {
       const one = requests.find((request) => request.id === options.show);
       if (!one)
@@ -516,7 +522,7 @@ try {
         "npm run profile -- score [<label>…]\n" +
         "npm run profile -- size [<checkout>] [--each]\n" +
         "npm run profile -- list\n" +
-        "npm run profile -- sessions [--days 7 | --since <date>] [--show <id>] [--mark] [--tests]",
+        "npm run profile -- sessions [--days 7 | --since <date>] [--project <folder>] [--show <id>] [--mark] [--tests]",
     );
   }
   if (["score", "size", "list", "sessions"].includes(first)) await commands[first](rest);

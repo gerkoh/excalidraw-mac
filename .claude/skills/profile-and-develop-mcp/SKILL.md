@@ -18,6 +18,7 @@ script to read transcripts yourself. If the report lacks something you need, add
 ```bash
 npm run profile -- sessions            # since the last mark (the last 7 days the first time)
 npm run profile -- sessions --days 2   # or --since 2027-01-01
+npm run profile -- sessions --project kube   # only sessions started in a folder whose path has "kube"
 npm run profile -- sessions --show 815336b2:14   # one request in full: each call, what it sent and got back
 ```
 
@@ -35,8 +36,8 @@ Choose what to look at; don't take in everything and try to fit it:
   A request with one or two calls and no flag needs no second look.
 - **Never open the transcripts or the kept `.json`** (megabytes of replies and pictures). If the report and
   `--show` don't tell you enough, that is a gap in `sessions.mjs` to fill.
-- **The user may name the scope** ("the last session", "what the other agent just did"): then report on that
-  and nothing else. The newest rows are at the bottom.
+- **The user may name the scope** ("the last session", "what the other agent just did", "my kube work"):
+  then report on that and nothing else, with `--project` for a repo. The newest rows are at the bottom.
 
 Per request: the calls in order, turns, tokens read, seconds, and flags. A flag is a rule on the calls (the
 rules are `flagsOf` in `sessions.mjs`):
