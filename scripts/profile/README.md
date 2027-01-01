@@ -3,8 +3,7 @@
 `npm run profile` counts what a request costs an agent. Each of the 29 requests in `prompts.mjs` is put to a
 fresh headless Claude Code agent that has only the excalidraw-mac tools, and its calls, turns and tokens are
 recorded. The agents talk to a stand-in app, so no built app is needed and nothing touches your app or screen.
-Use it to compare two wordings of `mcp/tools.cjs` or `mcp/server.cjs`; the measurements so far are under
-"Profiled" in `mcp/mcp-how-to-use.md`.
+Use it to compare two wordings of `mcp/tools.cjs` or `mcp/server.cjs`.
 
 ```bash
 npm run profile -- after                          # all 29, this checkout's wording
@@ -13,7 +12,12 @@ npm run profile -- trial --only whats,find --model haiku --tools upfront --paral
 npm run profile -- score before after             # recorded runs, scored with the rules as they are now
 npm run profile -- size [checkout] [--each]       # characters and rough tokens of the tools and instructions
 npm run profile -- list                           # the requests and their ids
+npm run profile -- sessions [--days 7] [--show <id>] [--mark]   # what your own sessions cost
 ```
+
+`sessions` is the other half: it asks no agent. It reads your Claude Code sessions on this Mac, keeps the
+requests that used the excalidraw-mac tools, and reports their calls, turns, tokens and detours, since the
+last `--mark`. `.claude/skills/profile-and-develop-mcp/SKILL.md` says what to do with the report.
 
 - `--repo` is the checkout whose `mcp/server.cjs` the agents start (default: this one). For a before and after,
   make a worktree of `main` (`git worktree add ../main-worktree main`) and pass it. The stand-in app is always
@@ -37,6 +41,7 @@ The stand-in's pictures are crude, so check a wording that depends on how a draw
   and stops what it started.
 - `prompts.mjs`: the requests, the drawing each is asked in, and what a good run looks like.
 - `judge.mjs`: scores a recorded run against its entry in `prompts.mjs`.
+- `sessions.mjs`: reads real sessions and flags their detours (`flagsOf`), for `sessions`.
 - `mockapp.vitest.js`: the stand-in app. The real `handleMcpRequest` behind Unix sockets, one fresh "app" per
   socket, with six starting drawings (`blank`, `deck`, `messy`, `arch`, `table`, `video`). It runs under Vitest
   (for jsdom and the real `@excalidraw/excalidraw`) with `vitest.config.mjs` here. It isn't named `*.test.js`

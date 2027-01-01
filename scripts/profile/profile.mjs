@@ -8,6 +8,8 @@
 //   npm run profile -- score <label>…        recorded runs, scored with the rules as they are now
 //   npm run profile -- size [<checkout>] [--each]   size of the tool definitions and instructions
 //   npm run profile -- list                  the requests and their ids
+//   npm run profile -- sessions [--days 7 | --since 2027-01-01] [--show <id>] [--mark] [--tests]
+//                                            what the user's own sessions cost (sessions.mjs)
 //
 // --repo is the checkout whose mcp/server.cjs the agents start (default: this one), so a git
 // worktree of main is the baseline for a rewording here. The stand-in app is always this
@@ -22,6 +24,7 @@ import zlib from "node:zlib";
 import { judge, scoreLabel } from "./judge.mjs";
 import { PROMPTS } from "./prompts.mjs";
 import { findChromium, startRenderer } from "./render.mjs";
+import { collect, report, show } from "./sessions.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../..");
@@ -452,6 +455,56 @@ const commands = {
     for (const prompt of PROMPTS)
       console.log(`${prompt.id.padEnd(8)} ${prompt.scene.padEnd(6)} ${prompt.ask}`);
   },
+
+  // The user's own Claude Code sessions, from the last mark (or `--days`, `--since`) to now.
+  // The report is printed and kept; `--mark` says these have been dealt with, so the next run
+  // starts after them.
+  async sessions(argv) {
+    const { options } = parseArgs(argv, {
+      mark: "flag",
+      tests: "flag",
+      days: "",
+      since: "",
+      show: "",
+    });
+    const kept = path.join(resultsDir, ".sessions");
+    const markFile = path.join(kept, "mark.json");
+    const marked = fs.existsSync(markFile) ? JSON.parse(fs.readFileSync(markFile, "utf8")) : null;
+    const since = options.since
+      ? Date.parse(options.since)
+      : options.days || !marked
+        ? Date.now() - Number(options.days ?? 7) * 86_400_000
+        : Date.parse(marked.until);
+    if (!Number.isFinite(since)) throw new UsageError("--since takes a date, --days a number");
+    const root = path.join(
+      process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"),
+      "projects",
+    );
+    const requests = collect({ root, since, tests: options.tests === true });
+    if (options.show) {
+      const one = requests.find((request) => request.id === options.show);
+      if (!one)
+        throw new UsageError(`No request ${options.show} since then: check the id, or --days`);
+      console.log(show(one));
+      return;
+    }
+    const text = report(requests, { since });
+    fs.mkdirSync(kept, { recursive: true });
+    const until = requests.at(-1)?.until ?? new Date(since).toISOString();
+    const name = until.slice(0, 16).replace(":", "");
+    fs.writeFileSync(path.join(kept, `${name}.md`), text);
+    fs.writeFileSync(path.join(kept, `${name}.json`), JSON.stringify(requests, null, 2));
+    console.log(text);
+    console.log(`Kept in ${path.relative(process.cwd(), path.join(kept, `${name}.md`))}`);
+    if (options.mark) {
+      // a millisecond past the last request, so it is not reported again
+      const next = new Date(Date.parse(until) + 1).toISOString();
+      fs.writeFileSync(markFile, JSON.stringify({ until: next }));
+      console.log(`Marked: the next run starts after ${next}`);
+    } else if (marked && !options.since && !options.days) {
+      console.log(`Since the mark of ${marked.until}. --mark when these are dealt with.`);
+    }
+  },
 };
 
 const [first, ...rest] = process.argv.slice(2);
@@ -462,10 +515,11 @@ try {
         "[--only id,id] [--parallel 6]\n" +
         "npm run profile -- score [<label>…]\n" +
         "npm run profile -- size [<checkout>] [--each]\n" +
-        "npm run profile -- list",
+        "npm run profile -- list\n" +
+        "npm run profile -- sessions [--days 7 | --since <date>] [--show <id>] [--mark] [--tests]",
     );
   }
-  if (["score", "size", "list"].includes(first)) await commands[first](rest);
+  if (["score", "size", "list", "sessions"].includes(first)) await commands[first](rest);
   else await commands.run([first, ...rest]);
 } catch (err) {
   console.error(err.message);
